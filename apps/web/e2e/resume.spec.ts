@@ -78,8 +78,10 @@ test("resume upload opens resume-only analysis and GitHub review exports both fi
   await expect(page.getByText(/Saved "OpenAI Primary" locally/)).toBeVisible();
 
   await page.goto("/interview/new");
+  await expect(page.getByRole("link", { name: /AI provider OpenAI Primary/ })).toBeVisible();
   await page.getByLabel("Interview source").selectOption("resume");
-  await page.locator('input[type="file"]').setInputFiles({
+  await expect(page.getByLabel("Resume Text")).toBeVisible();
+  await page.getByLabel("Upload Resume").setInputFiles({
     name: "resume.txt",
     mimeType: "text/plain",
     buffer: Buffer.from(resumeText),
