@@ -1,0 +1,179 @@
+"""Pydantic schemas for Interview Planning and Adaptive Interview State."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.analysis.schemas import CandidateProfile, InterviewType, JDAnalysis
+from app.providers.schemas import ProviderInvocationMeta, RuntimeProviderConfig
+
+InterviewIntensity = Literal["standard", "challenging", "intensive"]
+DifficultyLevel = Literal["foundational", "intermediate", "advanced", "staff"]
+CodingLanguage = Literal["python", "javascript", "typescript", "java", "cpp", "go"]
+EvidenceStrength = Literal["none", "weak", "partial", "strong"]
+SessionStatus = Literal[
+    "draft",
+    "ready",
+    "in_progress",
+    "paused",
+    "completed",
+    "error_recoverable",
+]
+
+
+class InterviewStage(BaseModel):
+    id: str
+    title: str
+    category: InterviewType
+    competencies: list[str] = Field(min_length=1)
+    assessment_objectives: list[str] = Field(default_factory=list)
+    question_categories: list[str] = Field(default_factory=list)
+    estimated_minutes: int = Field(default=10, ge=3, le=60)
+    expected_difficulty: DifficultyLevel = "intermediate"
+    evaluation_criteria: list[str] = Field(default_factory=list)
+    requires_coding: bool = False
+
+
+class InterviewPlan(BaseModel):
+    id: str
+    role_title: str
+    interview_type: InterviewType
+    intensity: InterviewIntensity
+    company_environment: str
+    estimated_total_minutes: int = Field(ge=10, le=180)
+    stages: list[InterviewStage] = Field(min_length=1)
+
+
+class CreatePlanRequest(BaseModel):
+    jd_analysis: JDAnalysis
+    candidate_profile: CandidateProfile
+    interview_type: InterviewType = "mixed"
+    intensity: InterviewIntensity = "standard"
+    company_environment: str = "Product Engineering Team"
+    provider_configs: list[RuntimeProviderConfig]
+    preferred_config_id: str | None = None
+    allow_fallback: bool = False
+
+
+class CreatePlanResponse(BaseModel):
+    plan: InterviewPlan
+    meta: ProviderInvocationMeta
+
+
+class CompetencyCoverageItem(BaseModel):
+    competency: str
+    target_depth: int = 2
+    assessed_count: int = 0
+    evidence_strength: EvidenceStrength = "none"
+    notes: list[str] = Field(default_factory=list)
+
+
+class CodeSubmissionPayload(BaseModel):
+    language: CodingLanguage
+    code: str
+    stdout: str = ""
+    stderr: str = ""
+    passed_tests: int = 0
+    total_tests: int = 0
+
+
+class EvaluationSnapshot(BaseModel):
+    evidence_summary: str
+    gaps_detected: list[str] = Field(default_factory=list)
+    incorrect_claims: list[str] = Field(default_factory=list)
+    score_hint: int = Field(ge=0, le=100)
+
+
+class InterviewTurn(BaseModel):
+    id: str
+    turn_index: int
+    stage_id: str
+    role: Literal["interviewer", "candidate"]
+    content: str
+    competency: str | None = None
+    question_type: Literal["primary", "follow_up", "coding", "wrap_up"] | None = None
+    difficulty: DifficultyLevel | None = None
+    code_submission: CodeSubmissionPayload | None = None
+    evaluation_snapshot: EvaluationSnapshot | None = None
+    provider_used: str | None = None
+    model_used: str | None = None
+    created_at: str
+
+
+class CodingTestCase(BaseModel):
+    id: str
+    name: str
+    stdin: str = ""
+    expected_stdout: str = ""
+    hidden: bool = False
+
+
+class CodingTask(BaseModel):
+    id: str
+    title: str
+    prompt: str
+    competency: str
+    recommended_language: CodingLanguage = "python"
+    starter_code: dict[str, str] = Field(default_factory=dict)
+    test_cases: list[CodingTestCase] = Field(default_factory=list)
+
+
+class InterviewStatePayload(BaseModel):
+    id: str
+    title: str
+    status: SessionStatus
+    jd_analysis: JDAnalysis
+    candidate_profile: CandidateProfile
+    interview_plan: InterviewPlan
+    current_stage_index: int = 0
+    current_difficulty: DifficultyLevel = "intermediate"
+    current_question: str | None = None
+    current_competency: str | None = None
+    active_coding_task: CodingTask | None = None
+    turns: list[InterviewTurn] = Field(default_factory=list)
+    follow_up_streak: int = 0
+    competency_coverage: list[CompetencyCoverageItem] = Field(default_factory=list)
+
+
+class StartInterviewRequest(BaseModel):
+    state: InterviewStatePayload
+    provider_configs: list[RuntimeProviderConfig]
+    preferred_config_id: str | None = None
+    allow_fallback: bool = False
+
+
+class SubmitTurnRequest(BaseModel):
+    state: InterviewStatePayload
+    candidate_answer: str = Field(min_length=1, max_length=25000)
+    code_submission: CodeSubmissionPayload | None = None
+    end_early: bool = False
+    provider_configs: list[RuntimeProviderConfig]
+    preferred_config_id: str | None = None
+    allow_fallback: bool = False
+
+
+class AnswerAssessmentOutput(BaseModel):
+    evidence_strength: EvidenceStrength
+    evidence_summary: str
+    gaps_detected: list[str] = Field(default_factory=list)
+    incorrect_claims: list[str] = Field(default_factory=list)
+    off_topic: bool = False
+    recommended_difficulty_delta: Literal[-1, 0, 1] = 0
+    needs_follow_up: bool = False
+    follow_up_focus: str = ""
+    score_hint: int = Field(ge=0, le=100)
+
+
+class GeneratedQuestionOutput(BaseModel):
+    question: str
+    competency: str
+    requires_coding_task: bool = False
+    coding_task: CodingTask | None = None
+
+
+class InterviewTurnResponse(BaseModel):
+    state: InterviewStatePayload
+    interviewer_message: str
+    transition_action: Literal["start", "follow_up", "next_question", "advance_stage", "complete"]
+    assessment: AnswerAssessmentOutput | None = None
+    meta: ProviderInvocationMeta

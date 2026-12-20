@@ -1,0 +1,52 @@
+"""Application settings loaded from environment variables."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed environment settings for Mocklith API."""
+
+    model_config = SettingsConfigDict(
+        env_file=("../../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    mocklith_env: Literal["development", "test", "production"] = "development"
+    log_level: str = "INFO"
+
+    api_host: str = "0.0.0.0"
+    api_port: int = 8100
+    api_cors_origins: str = "http://localhost:3100,http://127.0.0.1:3100"
+
+    database_url: str = "sqlite:///./mocklith_ops.db"
+    code_runner_url: str = "http://localhost:8200"
+    code_runner_internal_token: str = "dev-code-runner-token-change-me"
+
+    max_upload_size_mb: int = Field(default=5, ge=1, le=25)
+    rate_limit_requests_per_minute: int = Field(default=60, ge=5, le=1000)
+
+    admin_username: str = "admin"
+    admin_password: str = "change-me-admin-password"
+    admin_session_secret: str = "change-me-long-random-session-secret-32chars"
+    admin_token_ttl_minutes: int = Field(default=480, ge=15, le=10080)
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS origins."""
+        return [origin.strip() for origin in self.api_cors_origins.split(",") if origin.strip()]
+
+    @property
+    def max_upload_bytes(self) -> int:
+        """Maximum allowed uploaded file size in bytes."""
+        return self.max_upload_size_mb * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached settings instance."""
+    return Settings()

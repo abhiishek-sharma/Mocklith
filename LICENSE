@@ -1,0 +1,56 @@
+Mocklith Source-Available License
+
+Copyright (c) 2026 Mocklith Contributors. All rights reserved except as expressly
+granted below.
+
+1. Scope
+
+These terms apply to the original code, documentation, and assets in this
+version of Mocklith to the extent their copyright holders can grant the rights
+described here. Third-party material remains subject to its own terms. Earlier
+grants, including the MIT grant for material previously released under MIT,
+remain in effect for that material. See LICENSE-MIT for the original notice
+and terms.
+
+2. Limited permissions
+
+Subject to these terms, you may download, install, and run a copy obtained
+from the official Mocklith repository or a distribution authorized by its
+maintainer for your own personal, noncommercial use.
+
+You may also fork the official repository on GitHub, copy the code to a local
+development environment, and modify and run it solely to prepare, test, or
+review a contribution to the official project. You may share those changes
+through a GitHub fork and pull request for that contribution. Keep the
+copyright and license notices in your fork and contribution.
+
+3. Reserved rights
+
+All other rights are reserved. This includes commercial use, service hosting
+for others, selling or sublicensing copies, and publishing or redistributing
+the code or modified versions outside the limited contribution permission.
+These reservations apply to copies and modified versions under any name,
+branding, or theme. Separate written permission from the relevant rights
+holders is required for those activities when they require a license.
+
+Use of the covered material for AI model training or fine-tuning is outside
+the permissions granted by this license. Rights available under applicable
+law, the GitHub Terms of Service, or an earlier license remain in effect.
+The Mocklith name and logo may be used for factual attribution. All other
+branding rights are reserved.
+
+4. Contributions
+
+By intentionally submitting a contribution to the official project for
+inclusion, you confirm that you have the right to submit it and disclose any
+third-party material and its license. You keep ownership of your contribution.
+You grant Abhishek Sharma, the Mocklith maintainer, a worldwide, perpetual,
+irrevocable, nonexclusive, royalty-free copyright license to use, reproduce,
+modify, distribute, and sublicense your contribution as part of Mocklith.
+
+5. Termination and warranty
+
+The permissions you receive under this license terminate if you violate
+these terms. To the extent allowed by applicable law, Mocklith is provided
+as is, without warranties, and its rights holders are not liable for damages
+arising from its use or distribution.

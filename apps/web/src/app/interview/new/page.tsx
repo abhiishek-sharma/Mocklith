@@ -1,0 +1,875 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  FileUp,
+  Loader2,
+  Play,
+  Sparkles,
+} from "lucide-react";
+import { AppShell } from "@/components/layout/app-shell";
+import { Alert } from "@/components/ui/feedback";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { API_BASE_URL } from "@/lib/api-client";
+import { extractDocument } from "@/lib/document-upload";
+import { saveCandidateProfile } from "@/lib/db/dexie";
+import {
+  mapJDAnalysisFromApi,
+  mapJDAnalysisToApi,
+  mapPlanFromApi,
+  mapProfileFromApi,
+  mapProfileToApi,
+  toRuntimeProviderPayload,
+} from "@/lib/mappers";
+import { useAppStore } from "@/stores/app-store";
+import type {
+  CandidateProfile,
+  DifficultyLevel,
+  InterviewIntensity,
+  InterviewPlan,
+  InterviewSessionState,
+  InterviewType,
+  JDAnalysis,
+} from "@/types/mocklith";
+
+type WizardStep = 1 | 2 | 3 | 4;
+
+export default function NewInterviewPage() {
+  const router = useRouter();
+  const { providerConfigs, preferences, upsertSession } = useAppStore();
+
+  const [source, setSource] = useState<"jd" | "resume">("jd");
+  const isResume = source === "resume";
+  const [step, setStep] = useState<WizardStep>(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Step 1: JD Input
+  const [jdText, setJdText] = useState("");
+  const [jdSourceType, setJdSourceType] = useState<"text" | "pdf" | "docx" | "txt">("text");
+
+  // Step 2: Candidate Experience
+  const [resumeText, setResumeText] = useState("");
+  const [linkedinUrl, setLinkedinUrl] = useState("");
+  const [manualSkills, setManualSkills] = useState("");
+  const [manualNotes, setManualNotes] = useState("");
+  const [discoveryQa, setDiscoveryQa] = useState<Array<{ question: string; answer: string }>>([]);
+  const [pendingDiscoveryQ, setPendingDiscoveryQ] = useState<string | null>(null);
+  const [pendingDiscoveryA, setPendingDiscoveryA] = useState("");
+  const [skipExperience, setSkipExperience] = useState(false);
+
+  // Step 3: Analysis Results
+  const [jdAnalysis, setJdAnalysis] = useState<JDAnalysis | null>(null);
+  const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
+
+  // Step 4: Setup & Plan
+  const [interviewType, setInterviewType] = useState<InterviewType>(
+    preferences.defaultInterviewType,
+  );
+  const [intensity, setIntensity] = useState<InterviewIntensity>(preferences.defaultIntensity);
+  const [companyEnvironment, setCompanyEnvironment] = useState("Product Engineering Team");
+  const [selectedConfigId, setSelectedConfigId] = useState<string>("");
+  const [interviewPlan, setInterviewPlan] = useState<InterviewPlan | null>(null);
+
+  const enabledConfigs = providerConfigs.filter((c) => c.enabled);
+
+  async function handleFileExtract(
+    file: File,
+    target: "jd" | "resume",
+  ) {
+    setError(null);
+    setLoading(true);
+    try {
+      const data = await extractDocument(file);
+      if (target === "jd") {
+        setJdText(data.text);
+        setJdSourceType(data.source_type);
+      } else {
+        setResumeText(data.text);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Document extraction failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAnalyzeSource() {
+    const text = isResume ? resumeText : jdText;
+    if (text.trim().length < 20 || text.trim().length > 50000) {
+      setError(`Enter 20 to 50,000 characters of ${isResume ? "resume" : "job description"} text.`);
+      return;
+    }
+    if (enabledConfigs.length === 0) {
+      setError("Please add and enable an AI provider in AI Providers settings first.");
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/v1/analysis/${source}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(isResume ? { raw_text: text.trim() } : { jd_text: text.trim() }),
+          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+          preferred_config_id: selectedConfigId || undefined,
+          allow_fallback: preferences.allowProviderFallback,
+        }),
+      });
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => ({}));
+        throw new Error(body.detail || `Analysis failed (${resp.status})`);
+      }
+      const data = await resp.json();
+      const mapped = mapJDAnalysisFromApi(data.analysis);
+      setInterviewPlan(null);
+      setJdAnalysis(mapped);
+      if (mapped.likelyInterviewCategories.length > 0) {
+        setInterviewType(mapped.likelyInterviewCategories[0]);
+      }
+      if (isResume) {
+        const profile = mapProfileFromApi(data.profile);
+        await saveCandidateProfile(profile);
+        setCandidateProfile(profile);
+        setSkipExperience(false);
+        setStep(3);
+      } else {
+        setStep(2);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Analysis failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAskDiscoveryQuestion() {
+    if (!jdAnalysis || enabledConfigs.length === 0) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/v1/analysis/profile/discovery-question`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jd_analysis: mapJDAnalysisToApi(jdAnalysis),
+          current_profile_notes: [resumeText, manualNotes].filter(Boolean).join("\n"),
+          previous_qa: discoveryQa,
+          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+          preferred_config_id: selectedConfigId || undefined,
+          allow_fallback: preferences.allowProviderFallback,
+        }),
+      });
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => ({}));
+        throw new Error(body.detail || "Could not generate discovery question");
+      }
+      const data = await resp.json();
+      if (data.output.done) {
+        setPendingDiscoveryQ(null);
+      } else {
+        setPendingDiscoveryQ(data.output.question);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Discovery question error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleSaveDiscoveryAnswer() {
+    if (!pendingDiscoveryQ || !pendingDiscoveryA.trim()) return;
+    setDiscoveryQa((prev) => [
+      ...prev,
+      { question: pendingDiscoveryQ, answer: pendingDiscoveryA.trim() },
+    ]);
+    setPendingDiscoveryQ(null);
+    setPendingDiscoveryA("");
+  }
+
+  async function handleProcessProfile(skip = false) {
+    setError(null);
+    setLoading(true);
+    try {
+      const skillsList = manualSkills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const resp = await fetch(`${API_BASE_URL}/api/v1/analysis/profile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          raw_text: resumeText,
+          linkedin_url: linkedinUrl,
+          manual_skills: skillsList,
+          manual_experience_notes: manualNotes,
+          discovery_qa: discoveryQa,
+          skipped: skip,
+          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+          preferred_config_id: selectedConfigId || undefined,
+          allow_fallback: preferences.allowProviderFallback,
+        }),
+      });
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => ({}));
+        throw new Error(body.detail || `Profile processing failed (${resp.status})`);
+      }
+      const data = await resp.json();
+      const mapped = mapProfileFromApi(data.profile);
+      await saveCandidateProfile(mapped);
+      setInterviewPlan(null);
+      setCandidateProfile(mapped);
+      setSkipExperience(skip);
+      setStep(3);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Profile processing failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGeneratePlan() {
+    if (!jdAnalysis || !candidateProfile) return;
+    if (enabledConfigs.length === 0) {
+      setError("Please configure an enabled AI provider first.");
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/v1/interview/plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jd_analysis: mapJDAnalysisToApi(jdAnalysis),
+          candidate_profile: mapProfileToApi(candidateProfile),
+          interview_type: interviewType,
+          intensity,
+          company_environment: companyEnvironment,
+          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+          preferred_config_id: selectedConfigId || undefined,
+          allow_fallback: preferences.allowProviderFallback,
+        }),
+      });
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => ({}));
+        throw new Error(body.detail || `Interview planning failed (${resp.status})`);
+      }
+      const data = await resp.json();
+      setInterviewPlan(mapPlanFromApi(data.plan));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not generate interview plan");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleStartInterview() {
+    if (!jdAnalysis || !candidateProfile || !interviewPlan) return;
+    const sessionId = crypto.randomUUID();
+    const competencies = Array.from(
+      new Set(interviewPlan.stages.flatMap((s) => s.competencies)),
+    );
+    const initialDifficulty: DifficultyLevel =
+      interviewPlan.stages[0]?.expectedDifficulty ?? "intermediate";
+
+    const session: InterviewSessionState = {
+      id: sessionId,
+      title: `${jdAnalysis.jobTitle} (${interviewPlan.interviewType})`,
+      status: "ready",
+      jdRawText: isResume ? "" : jdText,
+      jdSourceType: isResume ? "text" : jdSourceType,
+      jdAnalysis,
+      candidateProfile,
+      interviewPlan,
+      currentStageIndex: 0,
+      currentDifficulty: initialDifficulty,
+      turns: [],
+      followUpStreak: 0,
+      competencyCoverage: competencies.map((comp) => ({
+        competency: comp,
+        targetDepth: 2,
+        assessedCount: 0,
+        evidenceStrength: "none",
+        notes: [],
+      })),
+      activeProviderConfigId: selectedConfigId || enabledConfigs[0]?.id,
+      modelHistory: [],
+      updatedAt: new Date().toISOString(),
+    };
+
+    await upsertSession(session);
+    router.push(`/interview/${sessionId}`);
+  }
+
+  return (
+    <AppShell
+      title="New Interview Setup"
+      subtitle="Practice from a job description or your resume."
+    >
+      <div className="space-y-6">
+        {/* Stepper */}
+        <ol
+          aria-label="Interview setup progress"
+          className={`grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 ${isResume ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}
+        >
+          {[
+            [1, isResume ? "Resume" : "Job Description"],
+            [2, "Your Background"],
+            [3, "Analysis Review"],
+            [4, "Interview Plan"],
+          ].filter(([num]) => !isResume || num !== 2).map(([num, label], index) => {
+            const active = step === num;
+            const completed = step > (num as number);
+            return (
+              <li
+                key={label}
+                aria-current={active ? "step" : undefined}
+                className={`flex items-center gap-2 rounded-xl px-2 py-2 text-xs font-semibold sm:px-3 ${
+                  active
+                    ? "bg-neutral-100 text-brand"
+                    : completed
+                      ? "text-slate-700"
+                      : "text-slate-500"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`grid size-6 shrink-0 place-items-center rounded-full tabular-nums ${
+                    active ? "bg-brand text-white" : completed ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {completed ? <CheckCircle2 className="size-3.5" /> : index + 1}
+                </span>
+                <span>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        {error && <Alert variant="error">{error}</Alert>}
+
+        {/* Step 1: JD Input */}
+        {step === 1 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Choose your interview source</CardTitle>
+              <CardDescription>
+                Paste text or upload a PDF, DOCX, or TXT file (max 5 MB).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="interviewSource">
+                  Interview source
+                </label>
+                <Select
+                  id="interviewSource"
+                  value={source}
+                  disabled={loading}
+                  onChange={(e) => {
+                    setSource(e.target.value as "jd" | "resume");
+                    setError(null);
+                    setInterviewType(preferences.defaultInterviewType);
+                  }}
+                >
+                  <option value="jd">Job description</option>
+                  <option value="resume">Resume</option>
+                </Select>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                  <FileUp className="h-4 w-4" />
+                  {isResume ? "Upload Resume" : "Upload JD (PDF / DOCX / TXT)"}
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.txt"
+                    className="hidden"
+                    key={source}
+                    disabled={loading}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void handleFileExtract(file, source);
+                    }}
+                  />
+                </label>
+                {!isResume && jdSourceType !== "text" && (
+                  <Badge variant="primary">Extracted from {jdSourceType.toUpperCase()}</Badge>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="jdInput">
+                  {isResume ? "Resume Text" : "Job Description Text"}
+                </label>
+                <Textarea
+                  id="jdInput"
+                  rows={10}
+                  value={isResume ? resumeText : jdText}
+                  disabled={loading}
+                  onChange={(e) => {
+                    if (isResume) {
+                      setResumeText(e.target.value);
+                    } else {
+                      setJdText(e.target.value);
+                      setJdSourceType("text");
+                    }
+                  }}
+                  placeholder={isResume ? "Paste your resume…" : "Paste the full job description…"}
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button disabled={loading} onClick={() => void handleAnalyzeSource()}>
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {isResume ? "Analyzing Resume…" : "Analyzing Job Description..."}
+                    </>
+                  ) : (
+                    <>
+                      {isResume ? "Analyze Resume & Continue" : "Analyze JD & Continue"}
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Step 2: Candidate Experience */}
+        {step === 2 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Candidate Background (Optional)</CardTitle>
+              <CardDescription>
+                Add a resume, skills/projects, LinkedIn reference, or skip to practice from the JD
+                alone. Mocklith never fabricates experience.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                  <FileUp className="h-4 w-4" />
+                  Upload Resume (PDF / DOCX / TXT)
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleFileExtract(file, "resume");
+                    }}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleProcessProfile(true)}
+                >
+                  Skip Experience Submission
+                </Button>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="resumeTxt">
+                  Resume / Background Text
+                </label>
+                <Textarea
+                  id="resumeTxt"
+                  rows={5}
+                  value={resumeText}
+                  onChange={(e) => setResumeText(e.target.value)}
+                  placeholder="Paste resume text or upload a file above..."
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="linkedinRef">
+                    LinkedIn URL (reference only — manual fallback provided)
+                  </label>
+                  <Input
+                    id="linkedinRef"
+                    value={linkedinUrl}
+                    onChange={(e) => setLinkedinUrl(e.target.value)}
+                    placeholder="https://www.linkedin.com/in/your-handle"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="manualSkills">
+                    Key Skills (comma-separated)
+                  </label>
+                  <Input
+                    id="manualSkills"
+                    value={manualSkills}
+                    onChange={(e) => setManualSkills(e.target.value)}
+                    placeholder="Python, PostgreSQL, Distributed Systems, React"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="manualNotes">
+                  Manual Experience & Key Projects
+                </label>
+                <Textarea
+                  id="manualNotes"
+                  rows={3}
+                  value={manualNotes}
+                  onChange={(e) => setManualNotes(e.target.value)}
+                  placeholder="Describe recent roles, measurable outcomes, or projects..."
+                />
+              </div>
+
+              {/* Conversational Experience Discovery */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium text-slate-900">
+                      Conversational Experience Discovery
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Optional AI-guided Q&A to surface relevant projects before the interview.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={loading}
+                    onClick={() => void handleAskDiscoveryQuestion()}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Ask Discovery Question
+                  </Button>
+                </div>
+
+                {discoveryQa.map((qa, i) => (
+                  <div key={i} className="rounded-lg bg-white p-3 text-xs border border-slate-200">
+                    <p className="font-medium text-slate-900">Q: {qa.question}</p>
+                    <p className="mt-1 text-slate-600">A: {qa.answer}</p>
+                  </div>
+                ))}
+
+                {pendingDiscoveryQ && (
+                  <div className="space-y-2 rounded-lg border border-neutral-300 bg-white p-3">
+                    <p className="text-xs font-medium text-brand">{pendingDiscoveryQ}</p>
+                    <div className="flex gap-2">
+                      <Input
+                        value={pendingDiscoveryA}
+                        onChange={(e) => setPendingDiscoveryA(e.target.value)}
+                        placeholder="Type your answer..."
+                      />
+                      <Button type="button" size="sm" onClick={handleSaveDiscoveryAnswer}>
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-between">
+                <Button variant="outline" onClick={() => setStep(1)}>
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
+                </Button>
+                <Button disabled={loading} onClick={() => void handleProcessProfile(false)}>
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Processing Profile...
+                    </>
+                  ) : (
+                    <>
+                      Review Analysis
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Step 3: Inspection / Review Screen */}
+        {step === 3 && jdAnalysis && candidateProfile && (
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {isResume ? "Resume Interview Focus" : `JD Analysis: ${jdAnalysis.jobTitle} (${jdAnalysis.seniority})`}
+                </CardTitle>
+                {!isResume && <CardDescription>{jdAnalysis.rawSummary}</CardDescription>}
+              </CardHeader>
+              <CardContent className="grid gap-6 md:grid-cols-2">
+                {!isResume && <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Required Skills (Explicit vs Inferred)
+                  </h4>
+                  <ul className="mt-2 space-y-2">
+                    {jdAnalysis.requiredSkills.map((item, idx) => (
+                      <li key={idx} className="flex items-center justify-between gap-2 text-sm">
+                        <span>{item.text}</span>
+                        <Badge variant={item.source === "explicit" ? "primary" : "warning"}>
+                          {item.source}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </div>}
+
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      {isResume ? "Interview Topics" : "Technical Competencies"}
+                    </h4>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {jdAnalysis.technicalCompetencies.map((c) => (
+                        <Badge key={c}>{c}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Tools & Technologies
+                    </h4>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {jdAnalysis.toolsAndTechnologies.map((t) => (
+                        <Badge key={t} variant="outline">
+                          {t}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Candidate Profile Summary</CardTitle>
+                <CardDescription>
+                  {skipExperience
+                    ? "Background skipped — interview will focus purely on JD competencies."
+                    : candidateProfile.summary}
+                </CardDescription>
+              </CardHeader>
+              {!candidateProfile.skipped && (
+                <CardContent className="grid gap-4 md:grid-cols-2">
+                  <div>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Confirmed Skills
+                    </h4>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {candidateProfile.skills.map((s) => (
+                        <Badge key={s} variant="success">
+                          {s}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      AI-Inferred Skills (Conservative)
+                    </h4>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {candidateProfile.inferredSkills.length === 0 ? (
+                        <span className="text-xs text-slate-500">None</span>
+                      ) : (
+                        candidateProfile.inferredSkills.map((s) => (
+                          <Badge key={s} variant="warning">
+                            {s}
+                          </Badge>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              )}
+            </Card>
+
+            <div className="flex justify-between">
+              <Button variant="outline" onClick={() => setStep(isResume ? 1 : 2)}>
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </Button>
+              <Button
+                onClick={() => {
+                  setStep(4);
+                  if (!interviewPlan) void handleGeneratePlan();
+                }}
+              >
+                Configure Interview & Generate Plan
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 4: Setup & Plan Review */}
+        {step === 4 && jdAnalysis && (
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Interview Configuration</CardTitle>
+                <CardDescription>
+                  Adjust focus or intensity; Mocklith generates the stages automatically.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="iType">
+                    Interview Type
+                  </label>
+                  <Select
+                    id="iType"
+                    value={interviewType}
+                    onChange={(e) => setInterviewType(e.target.value as InterviewType)}
+                  >
+                    <option value="mixed">Mixed</option>
+                    <option value="technical">Technical</option>
+                    <option value="coding">Coding</option>
+                    <option value="system_design">System Design</option>
+                    <option value="behavioral">Behavioral</option>
+                    <option value="managerial">Managerial</option>
+                    <option value="hr">HR</option>
+                    <option value="scenario">Scenario-based</option>
+                    <option value="domain">Domain-specific</option>
+                  </Select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="iInt">
+                    Intensity
+                  </label>
+                  <Select
+                    id="iInt"
+                    value={intensity}
+                    onChange={(e) => setIntensity(e.target.value as InterviewIntensity)}
+                  >
+                    <option value="standard">Standard</option>
+                    <option value="challenging">Challenging</option>
+                    <option value="intensive">Intensive</option>
+                  </Select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="cEnv">
+                    Company Environment
+                  </label>
+                  <Input
+                    id="cEnv"
+                    value={companyEnvironment}
+                    onChange={(e) => setCompanyEnvironment(e.target.value)}
+                    placeholder="e.g. Fast-paced Startup, Regulated FinTech"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="pCfg">
+                    AI Model Preference
+                  </label>
+                  <Select
+                    id="pCfg"
+                    value={selectedConfigId}
+                    onChange={(e) => setSelectedConfigId(e.target.value)}
+                  >
+                    <option value="">Automatic Selection (Recommended)</option>
+                    {enabledConfigs.map((cfg) => (
+                      <option key={cfg.id} value={cfg.id}>
+                        {cfg.name} · {cfg.selectedModel}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </CardContent>
+              <CardContent className="pt-0">
+                <Button
+                  variant="outline"
+                  disabled={loading}
+                  onClick={() => void handleGeneratePlan()}
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Generating Plan...
+                    </>
+                  ) : (
+                    "Regenerate Interview Plan"
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
+
+            {interviewPlan && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>
+                    Interview Plan: {interviewPlan.roleTitle} (~{interviewPlan.estimatedTotalMinutes} min)
+                  </CardTitle>
+                  <CardDescription>
+                    {interviewPlan.stages.length} adaptive stages tailored to {isResume ? "your resume" : "the JD and your background"}.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {interviewPlan.stages.map((stage, idx) => (
+                    <div
+                      key={stage.id}
+                      className="rounded-xl border border-slate-200 p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-900">
+                            Stage {idx + 1}: {stage.title}
+                          </span>
+                          <Badge variant="primary">{stage.category}</Badge>
+                          <Badge variant="outline">{stage.expectedDifficulty}</Badge>
+                          {stage.requiresCoding && <Badge variant="warning">Includes Coding</Badge>}
+                        </div>
+                        <span className="text-xs text-slate-500">~{stage.estimatedMinutes} min</span>
+                      </div>
+                      <p className="mt-2 text-xs text-slate-600">
+                        Competencies: {stage.competencies.join(", ")}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Objectives: {stage.assessmentObjectives.join(" · ")}
+                      </p>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            <div className="flex justify-between">
+              <Button variant="outline" onClick={() => setStep(3)}>
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!interviewPlan || loading}
+                onClick={() => void handleStartInterview()}
+              >
+                <Play className="h-4 w-4" />
+                Start Interview
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </AppShell>
+  );
+}

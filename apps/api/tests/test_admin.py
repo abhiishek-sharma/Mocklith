@@ -1,0 +1,70 @@
+"""Tests for opt-in telemetry consent and protected admin dashboard analytics."""
+
+from fastapi.testclient import TestClient
+
+from app.core.config import get_settings
+from app.main import app
+
+
+def test_admin_auth_and_telemetry_consent() -> None:
+    settings = get_settings()
+
+    with TestClient(app) as client:
+        # Unauthenticated analytics must fail
+        unauth = client.get("/api/v1/admin/analytics")
+        assert unauth.status_code == 401
+
+        # Wrong credentials must fail
+        bad_login = client.post(
+            "/api/v1/admin/login",
+            json={"username": settings.admin_username, "password": "wrong-password"},
+        )
+        assert bad_login.status_code == 401
+
+        # Telemetry without consent must NOT record
+        no_consent = client.post(
+            "/api/v1/telemetry/event",
+            json={
+                "consent": False,
+                "event_type": "interview_started",
+                "provider_id": "openai",
+                "model": "gpt-4o-mini",
+            },
+        )
+        assert no_consent.status_code == 202
+        assert no_consent.json()["recorded"] is False
+
+        # Telemetry with consent records anonymous operational metrics
+        with_consent = client.post(
+            "/api/v1/telemetry/event",
+            json={
+                "consent": True,
+                "event_type": "interview_completed",
+                "provider_id": "openai",
+                "model": "gpt-4o-mini",
+                "feature": "adaptive_interview",
+                "status": "ok",
+                "latency_ms": 420,
+                "duration_seconds": 600,
+            },
+        )
+        assert with_consent.status_code == 202
+        assert with_consent.json()["recorded"] is True
+
+        # Valid admin login + analytics fetch
+        login = client.post(
+            "/api/v1/admin/login",
+            json={"username": settings.admin_username, "password": settings.admin_password},
+        )
+        assert login.status_code == 200
+        token = login.json()["access_token"]
+
+        analytics = client.get(
+            "/api/v1/admin/analytics",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert analytics.status_code == 200
+        body = analytics.json()
+        assert body["interview_counts"]["completed"] >= 1
+        assert body["provider_usage"]["openai"] >= 1
+        assert body["system_health"]["database"] == "ok"

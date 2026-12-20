@@ -1,0 +1,205 @@
+"""Tests for document extraction, JD analysis, and candidate profile processing."""
+
+import io
+
+import docx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.providers.adapters import OpenAICompatibleAdapter
+
+
+def _sample_provider() -> dict:
+    return {
+        "id": "p1",
+        "name": "Test OpenAI",
+        "provider_id": "openai",
+        "base_url": "https://api.openai.com/v1",
+        "api_key": "sk-test",
+        "selected_model": "gpt-4o-mini",
+        "is_default": True,
+        "enabled": True,
+    }
+
+
+def test_extract_txt_and_docx_and_reject_invalid() -> None:
+    with TestClient(app) as client:
+        # TXT
+        resp = client.post(
+            "/api/v1/analysis/extract-document",
+            files={
+                "file": (
+                    "jd.txt",
+                    b"Senior Backend Engineer\nPython   and   FastAPI",
+                    "text/plain",
+                )
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.json()["source_type"] == "txt"
+        assert "Python and FastAPI" in resp.json()["text"]
+
+        # DOCX
+        doc = docx.Document()
+        doc.add_paragraph("Staff Distributed Systems Engineer")
+        buf = io.BytesIO()
+        doc.save(buf)
+        resp_docx = client.post(
+            "/api/v1/analysis/extract-document",
+            files={
+                "file": (
+                    "resume.docx",
+                    buf.getvalue(),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert resp_docx.status_code == 200
+        assert resp_docx.json()["source_type"] == "docx"
+        assert "Staff Distributed Systems Engineer" in resp_docx.json()["text"]
+
+        # Invalid extension
+        resp_bad = client.post(
+            "/api/v1/analysis/extract-document",
+            files={"file": ("malware.exe", b"MZ...", "application/octet-stream")},
+        )
+        assert resp_bad.status_code == 400
+
+        # Invalid PDF header
+        resp_fake_pdf = client.post(
+            "/api/v1/analysis/extract-document",
+            files={"file": ("fake.pdf", b"not a pdf", "application/pdf")},
+        )
+        assert resp_fake_pdf.status_code == 400
+
+
+def test_analyze_jd_returns_explicit_and_inferred(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
+        return """{
+          "job_title": "Senior Backend Engineer",
+          "company_context": "B2B SaaS",
+          "seniority": "Senior",
+          "role_type": "Backend Engineering",
+          "responsibilities": ["Design REST APIs", "Scale PostgreSQL"],
+          "required_skills": [
+            {"text": "Python and FastAPI", "source": "explicit", "importance": "must_have"},
+            {"text": "API observability basics", "source": "inferred", "importance": "must_have"}
+          ],
+          "preferred_skills": [],
+          "technical_competencies": ["API Design", "Database Scaling"],
+          "domain_requirements": ["Multi-tenant SaaS"],
+          "experience_expectations": ["5+ years backend"],
+          "tools_and_technologies": ["Python", "FastAPI", "PostgreSQL"],
+          "likely_interview_categories": ["technical", "coding", "system_design"],
+          "assessment_criteria": ["Correctness", "Scalability"],
+          "raw_summary": "Senior Python/FastAPI role."
+        }"""
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/analysis/jd",
+            json={
+                "jd_text": (
+                    "We are hiring a Senior Backend Engineer with Python, FastAPI, and PostgreSQL."
+                ),
+                "provider_configs": [_sample_provider()],
+            },
+        )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["analysis"]["job_title"] == "Senior Backend Engineer"
+    sources = {item["source"] for item in data["analysis"]["required_skills"]}
+    assert sources == {"explicit", "inferred"}
+    assert data["meta"]["model"] == "gpt-4o-mini"
+
+
+def test_profile_skip_does_not_call_ai() -> None:
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/analysis/profile",
+            json={"skipped": True, "linkedin_url": "https://linkedin.com/in/example"},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["profile"]["skipped"] is True
+    assert body["profile"]["experiences"] == []
+    assert body["meta"] is None
+
+
+def test_analyze_resume_uses_one_extraction_without_a_jd(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+
+    async def fake_complete(self, config, messages, **kwargs):
+        calls.append(messages)
+        return """{
+          "headline": "Backend Engineer",
+          "summary": "Built a FastAPI service.",
+          "skills": ["FastAPI"],
+          "inferred_skills": ["Kubernetes"],
+          "projects": [
+            {"name": "Event Relay", "description": "Built a FastAPI service."},
+            {"name": "Unconfirmed project", "source": "inferred"}
+          ]
+        }"""
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/analysis/resume",
+            json={
+                "raw_text": "Built Event Relay, a FastAPI service for delivering events.",
+                "provider_configs": [_sample_provider()],
+            },
+        )
+
+    assert response.status_code == 200
+    assert len(calls) == 1
+    body = response.json()
+    assert body["analysis"]["source"] == "resume"
+    assert body["analysis"]["technical_competencies"] == ["Event Relay", "FastAPI"]
+    assert body["profile"]["projects"][0]["description"] == "Built a FastAPI service."
+
+
+def test_resume_review_returns_evidence_links_and_escaped_latex(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_complete(self, config, messages, **kwargs):
+        assert "candidate/event-relay" in messages[1].content
+        return r"""{
+          "edits": [
+            {"section": "Projects", "change": "Describe retry handling.",
+             "reason": "The repository shows retries.", "repository": "candidate/event-relay"},
+            {"section": "Experience", "change": "Clarify team size.",
+             "reason": "Ownership is unclear.", "repository": "unknown/project"}
+          ],
+          "draft": {"name": "A & B", "sections": [
+            {"title": "Projects", "entries": [
+              {"title": "event_relay", "bullets": ["Handled 10% retries", "\\input{other-file}"]}
+            ]}
+          ]}
+        }"""
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/analysis/resume/review",
+            json={
+                "resume_text": "Built Event Relay, a service for delivering events.",
+                "provider_configs": [_sample_provider()],
+                "evidence": [{"repository": "candidate/event-relay", "authored_commits": 4}],
+            },
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [edit["repository"] for edit in body["edits"]] == ["candidate/event-relay", ""]
+    assert r"A \& B" in body["latex"]
+    assert r"event\_relay" in body["latex"]
+    assert r"10\%" in body["latex"]
+    assert r"\input{other-file}" not in body["latex"]
+    assert r"\end{document}" in body["latex"]

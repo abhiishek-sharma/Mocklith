@@ -1,0 +1,24 @@
+{
+  "name": "mocklith",
+  "version": "0.1.14",
+  "description": "Local adaptive interview practice and resume review",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "bin": { "mocklith": "scripts/mocklith.mjs" },
+  "files": [
+    "LICENSE-MIT",
+    "scripts/mocklith.mjs",
+    "apps/web/src",
+    "apps/web/package.json",
+    "apps/web/package-lock.json",
+    "apps/web/next.config.ts",
+    "apps/web/postcss.config.mjs",
+    "apps/web/eslint.config.mjs",
+    "apps/web/tsconfig.json",
+    "apps/api/app/**/*.py",
+    "apps/api/pyproject.toml",
+    "packages/shared-config/providers.json",
+    "packages/shared-types/index.ts"
+  ]
+}

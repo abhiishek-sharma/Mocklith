@@ -1,0 +1,102 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mocklith}
+      POSTGRES_USER: ${POSTGRES_USER:-mocklith}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mocklith}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - mocklith_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mocklith} -d ${POSTGRES_DB:-mocklith}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  code-runner:
+    build:
+      context: ./services/code-runner
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      CODE_RUNNER_INTERNAL_TOKEN: ${CODE_RUNNER_INTERNAL_TOKEN:-dev-code-runner-token-change-me}
+      CODE_RUNNER_MAX_CPU_SECONDS: ${CODE_RUNNER_MAX_CPU_SECONDS:-5}
+      CODE_RUNNER_MAX_MEMORY_MB: ${CODE_RUNNER_MAX_MEMORY_MB:-256}
+      CODE_RUNNER_TIMEOUT_SECONDS: ${CODE_RUNNER_TIMEOUT_SECONDS:-8}
+      CODE_RUNNER_MAX_OUTPUT_BYTES: ${CODE_RUNNER_MAX_OUTPUT_BYTES:-65536}
+    ports:
+      - "${CODE_RUNNER_PORT:-8200}:8200"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /var/tmp/mocklith-sandbox:rw,exec,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: "1.0"
+    networks:
+      - sandbox_internal
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8200/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      code-runner:
+        condition: service_healthy
+    environment:
+      MOCKLITH_ENV: ${MOCKLITH_ENV:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mocklith}:${POSTGRES_PASSWORD:-mocklith}@postgres:5432/${POSTGRES_DB:-mocklith}
+      CODE_RUNNER_URL: http://code-runner:8200
+      CODE_RUNNER_INTERNAL_TOKEN: ${CODE_RUNNER_INTERNAL_TOKEN:-dev-code-runner-token-change-me}
+      API_CORS_ORIGINS: http://localhost:${WEB_PORT:-3100},http://127.0.0.1:${WEB_PORT:-3100}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-admin-password}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-change-me-long-random-session-secret-32chars}
+    ports:
+      - "${API_PORT:-8100}:8100"
+    networks:
+      - default
+      - sandbox_internal
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8100}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PORT: 3100
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8100}
+    ports:
+      - "${WEB_PORT:-3100}:3100"
+
+volumes:
+  mocklith_pgdata:
+
+networks:
+  sandbox_internal:
+    internal: true
