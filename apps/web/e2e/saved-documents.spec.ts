@@ -41,6 +41,7 @@ test("saved resumes and job descriptions are reusable after reload", async ({ pa
   await page.getByRole("button", { name: "Load saved resume" }).click();
   await expect(page.getByLabel("Resume text")).toHaveValue(resume);
   await page.goto("/jobs");
+  await page.getByText("Résumé matching").click();
   await page.getByLabel("Saved resumes").selectOption({ label: "engineering-resume" });
   await page.getByRole("button", { name: "Load saved resume" }).click();
   await expect(page.getByRole("button", { name: "Download saved resume" })).toBeVisible();
