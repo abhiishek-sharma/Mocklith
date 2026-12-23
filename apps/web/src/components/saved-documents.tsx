@@ -44,7 +44,9 @@ export function SavedDocuments({
     try {
       const document = await saveDocument({ kind, ...draft });
       setSelectedId(document.id);
-      setMessage(`Saved ${label} on this device.`);
+      setMessage(draft.file && !document.file
+        ? `Saved the text of this ${label}. This browser window cannot keep the original file.`
+        : `Saved ${label} on this device.`);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : `Could not save the ${label}.`);
     } finally {

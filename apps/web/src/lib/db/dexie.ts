@@ -67,7 +67,20 @@ export class MocklithDatabase extends Dexie {
 
 export const db = new MocklithDatabase();
 
-export async function saveDocument(input: Omit<SavedDocument, "id" | "updatedAt" | "title"> & { title?: string }) {
+type DocumentInput = Omit<SavedDocument, "id" | "updatedAt" | "title"> & { title?: string };
+
+export async function saveDocument(input: DocumentInput) {
+  try {
+    return await putDocument(input);
+  } catch (cause) {
+    // A private window in Safari stores text but no files. The text is what matters most.
+    if (!input.file) throw cause;
+    const title = input.title ?? input.file.name.replace(/\.[^.]+$/, "");
+    return putDocument({ ...input, title, file: undefined });
+  }
+}
+
+async function putDocument(input: DocumentInput) {
   const text = input.text.trim();
   if (!text || text.length > 50000) throw new Error("Enter up to 50,000 characters of text to save.");
   return db.transaction("rw", db.documents, async () => {
