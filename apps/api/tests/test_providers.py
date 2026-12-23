@@ -296,6 +296,15 @@ async def test_cut_off_answer_is_asked_for_again_with_more_room(
     [
         (httpx.Response(200, text="<html>Welcome</html>"), "did not return JSON"),
         (httpx.Response(200, json={"choices": [{"message": None}]}), "empty content"),
+        (
+            httpx.Response(429, json={"error": {"message": "Quota exceeded"}}),
+            r"^Provider error \(429\): Quota exceeded$",
+        ),
+        (
+            httpx.Response(400, json=[{"error": {"message": "Bad key"}}]),
+            r"^Provider error \(400\): Bad key$",
+        ),
+        (httpx.Response(502, text="Bad gateway"), "Bad gateway"),
     ],
 )
 async def test_unusable_provider_answers_are_reported_plainly(

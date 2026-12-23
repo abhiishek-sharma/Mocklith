@@ -216,7 +216,8 @@ async def generate_structured_output(
             return schema.model_validate_json(cleaned_repair), repair_meta
         except (ValidationError, ValueError) as second_exc:
             raise ProviderError(
-                f"Structured output validation failed after repair: {str(second_exc)[:250]}",
+                "The model did not reply in the format Mocklith needs, even after a second try. "
+                "Try again, or choose a more capable model.",
                 category="invalid_output",
                 retryable=False,
             ) from second_exc

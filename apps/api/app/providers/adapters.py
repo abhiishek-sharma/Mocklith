@@ -86,15 +86,29 @@ class BaseProviderAdapter(ABC):
         """Discover available model IDs from the provider endpoint if supported."""
 
 
+def _error_message(payload: object, fallback: str) -> str:
+    """The sentence a provider wrote for people, without the JSON around it."""
+    if isinstance(payload, list) and payload:
+        payload = payload[0]
+    if isinstance(payload, dict):
+        error = payload.get("error", payload)
+        if isinstance(error, dict):
+            error = error.get("message") or error.get("detail")
+        if isinstance(error, str) and error.strip():
+            return error.strip()
+    return fallback
+
+
 def _raise_for_httpx_response(resp: httpx.Response) -> None:
     if resp.status_code < 400:
         return
     try:
         payload = resp.json()
-        detail = json.dumps(payload)
-    except Exception:
-        detail = resp.text[:400]
-    category = classify_http_error(resp.status_code, detail)
+        raw = json.dumps(payload)
+        detail = _error_message(payload, raw)
+    except ValueError:
+        raw = detail = resp.text[:400]
+    category = classify_http_error(resp.status_code, raw)
     retryable = category in ("rate_limit", "timeout") or resp.status_code >= 500
     raise ProviderError(
         f"Provider error ({resp.status_code}): {detail[:300]}",
@@ -137,9 +151,10 @@ async def _post_json(
             "The API key contains characters that keys never use. Paste it again.",
             category="auth",
         ) from exc
-    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, OverflowError, ExceptionGroup) as exc:
+        # The last two come from a port number that is out of range.
         raise ProviderError(
-            str(exc) or f"Could not reach {config.base_url}.",
+            f"Could not connect to {config.base_url}: {exc}",
             category="network",
             retryable=isinstance(exc, httpx.HTTPError),
         ) from exc
