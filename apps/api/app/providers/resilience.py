@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import re
 import time
 from collections.abc import AsyncIterator
 from typing import TypeVar
@@ -10,6 +9,7 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 
 from app.providers.adapters import ProviderError, TruncatedOutputError, get_adapter
+from app.providers.lenient import fit, read_json
 from app.providers.schemas import (
     ChatMessage,
     ModelSelectionRequest,
@@ -23,24 +23,6 @@ TModel = TypeVar("TModel", bound=BaseModel)
 
 # How far to raise the output limit when a model stops before finishing its answer.
 TRUNCATION_BUDGET_FACTOR = 4
-
-
-def extract_json_payload(raw_text: str) -> str:
-    """Extract clean JSON object text from markdown code fences or surrounding prose."""
-    # Some locally served reasoning models put their thinking in front of the answer.
-    stripped = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL).strip()
-    if stripped.startswith("```"):
-        lines = stripped.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip().startswith("```"):
-            lines = lines[:-1]
-        stripped = "\n".join(lines).strip()
-    start = stripped.find("{")
-    end = stripped.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        return stripped[start : end + 1]
-    return stripped
 
 
 def _ordered_candidates(
@@ -158,7 +140,8 @@ async def generate_structured_output(
     schema_hint = json.dumps(schema.model_json_schema(), separators=(",", ":"))
     format_rules = (
         "Return ONLY valid JSON conforming strictly to this JSON Schema. "
-        f"Do not wrap in prose.\n{schema_hint}"
+        "Do not wrap in prose, and write every text value as plain text without Markdown.\n"
+        f"{schema_hint}"
     )
     # Several servers accept only one system message, and only as the first one.
     system_parts = [m.content for m in messages if m.role == "system"]
@@ -182,8 +165,7 @@ async def generate_structured_output(
     )
 
     try:
-        cleaned = extract_json_payload(raw_text)
-        return schema.model_validate_json(cleaned), meta
+        return fit(schema, read_json(raw_text)), meta
     except (ValidationError, ValueError) as first_exc:
         repair_messages = [
             *augmented_messages,
@@ -212,8 +194,7 @@ async def generate_structured_output(
             max_retries=1,
         )
         try:
-            cleaned_repair = extract_json_payload(repaired_text)
-            return schema.model_validate_json(cleaned_repair), repair_meta
+            return fit(schema, read_json(repaired_text), fill_missing=True), repair_meta
         except (ValidationError, ValueError) as second_exc:
             raise ProviderError(
                 "The model did not reply in the format Mocklith needs, even after a second try. "
