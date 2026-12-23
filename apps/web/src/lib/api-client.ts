@@ -1,3 +1,5 @@
+import { newId } from "@/lib/utils";
+
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8100";
 
@@ -13,10 +15,15 @@ export interface ApiHealthResponse {
   };
 }
 
+// Tells tabs that share one network address apart for rate limiting. It is random and never stored.
+const CLIENT_ID = newId();
+
 /** `fetch` against the API, with a readable error when the service is not running. */
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(`${API_BASE_URL}${path}`, init);
+    const headers = new Headers(init?.headers);
+    headers.set("X-Mocklith-Client", CLIENT_ID);
+    return await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
   } catch {
     throw new Error(`Could not reach the Mocklith API at ${API_BASE_URL}. Check that it is running.`);
   }

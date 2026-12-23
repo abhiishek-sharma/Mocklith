@@ -28,6 +28,7 @@ import {
   mapProfileToApi,
   toRuntimeProviderPayload,
 } from "@/lib/mappers";
+import { newId } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import type {
   CandidateProfile,
@@ -259,7 +260,7 @@ export default function NewInterviewPage() {
   async function handleStartInterview() {
     if (!jdAnalysis || !candidateProfile || !interviewPlan || loading) return;
     setLoading(true);
-    const sessionId = crypto.randomUUID();
+    const sessionId = newId();
     const competencies = Array.from(
       new Set(interviewPlan.stages.flatMap((s) => s.competencies)),
     );

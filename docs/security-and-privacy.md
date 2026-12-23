@@ -25,7 +25,7 @@
 
 ## 4. Rate Limiting & Backend Protection
 
-- Expensive AI and code-execution endpoints enforce a per-client sliding-window rate limiter (`RATE_LIMIT_REQUESTS_PER_MINUTE`, default `60`).
+- Expensive AI and code-execution endpoints enforce a sliding-window rate limiter per browser tab (`RATE_LIMIT_REQUESTS_PER_MINUTE`, default `60`) and per network address (`RATE_LIMIT_REQUESTS_PER_MINUTE_PER_ADDRESS`, default `3000`). Tabs are told apart by a random ID that is made anew on each page load and never stored.
 - Admin analytics endpoints (`/api/v1/admin/analytics`) require a signed timed Bearer token issued by `/api/v1/admin/login` against `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables.
 - Code execution is isolated in `services/code-runner` and protected by `X-Code-Runner-Token` (`CODE_RUNNER_INTERNAL_TOKEN`).
 

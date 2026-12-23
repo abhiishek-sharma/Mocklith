@@ -23,7 +23,7 @@ import {
   PROVIDER_CATALOG,
   providerConfigFormSchema,
 } from "@/lib/providers/catalog";
-import { maskApiKey } from "@/lib/utils";
+import { maskApiKey, newId } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import type { ProviderConfig, ProviderId } from "@/types/mocklith";
 
@@ -131,7 +131,7 @@ export default function ProviderSettingsPage() {
       existing.apiKey === parsed.data.apiKey &&
       existing.selectedModel === parsed.data.selectedModel;
     const record: ProviderConfig = {
-      id: existing?.id ?? crypto.randomUUID(),
+      id: existing?.id ?? newId(),
       name: parsed.data.name,
       providerId: parsed.data.providerId,
       baseUrl: parsed.data.baseUrl,
