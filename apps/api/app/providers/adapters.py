@@ -46,6 +46,8 @@ CONNECT_TIMEOUT_SECONDS = 10.0
 REQUEST_TIMEOUT_SECONDS = 180.0
 # Models running on the candidate's own computer can take minutes to write a report.
 LOCAL_REQUEST_TIMEOUT_SECONDS = 600.0
+# Loading the certificates for every call would block all other candidates for a moment each time.
+_SSL_CONTEXT = httpx.create_ssl_context()
 
 
 class BaseProviderAdapter(ABC):
@@ -131,7 +133,7 @@ async def _post_json(
         timeout_seconds = LOCAL_REQUEST_TIMEOUT_SECONDS if local else REQUEST_TIMEOUT_SECONDS
     timeout = httpx.Timeout(timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, verify=_SSL_CONTEXT) as client:
             resp = await client.post(url, headers=headers, json=body)
     except (httpx.ConnectTimeout, httpx.ConnectError) as exc:
         raise ProviderError(
@@ -265,7 +267,7 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         }
         try:
             async with (
-                httpx.AsyncClient(timeout=timeout_seconds) as client,
+                httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client,
                 client.stream(
                     "POST",
                     self._endpoint(config, "chat/completions"),
@@ -301,7 +303,7 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         timeout_seconds: float = 15.0,
     ) -> list[str]:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            async with httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client:
                 resp = await client.get(
                     self._endpoint(config, "models"),
                     headers=self._headers(config),
@@ -390,7 +392,7 @@ class AnthropicAdapter(BaseProviderAdapter):
         endpoint = f"{config.base_url.rstrip('/')}/messages"
         try:
             async with (
-                httpx.AsyncClient(timeout=timeout_seconds) as client,
+                httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client,
                 client.stream("POST", endpoint, headers=self._headers(config), json=body) as resp,
             ):
                 if resp.status_code >= 400:
@@ -419,7 +421,7 @@ class AnthropicAdapter(BaseProviderAdapter):
         timeout_seconds: float = 15.0,
     ) -> list[str]:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            async with httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client:
                 resp = await client.get(
                     f"{config.base_url.rstrip('/')}/models",
                     headers=self._headers(config),
@@ -520,7 +522,7 @@ class GeminiAdapter(BaseProviderAdapter):
         payload = self._build_payload(messages, temperature, max_tokens, False)
         try:
             async with (
-                httpx.AsyncClient(timeout=timeout_seconds) as client,
+                httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client,
                 client.stream(
                     "POST", endpoint, headers=self._headers(config), json=payload
                 ) as resp,
@@ -551,7 +553,7 @@ class GeminiAdapter(BaseProviderAdapter):
         timeout_seconds: float = 15.0,
     ) -> list[str]:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            async with httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client:
                 resp = await client.get(
                     f"{config.base_url.rstrip('/')}/models",
                     headers=self._headers(config),

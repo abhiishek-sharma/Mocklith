@@ -10,6 +10,7 @@ from docx.document import Document as DocxDocument
 from docx.section import _Header
 from docx.table import Table, _Cell
 from fastapi import HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from pypdf import PdfReader
 from pypdf.errors import DependencyError, FileNotDecryptedError
 
@@ -97,6 +98,12 @@ async def extract_text_from_upload(file: UploadFile) -> tuple[str, str]:
             detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
         )
 
+    # Parsing is slow, pure CPU work. On the event loop it would hold up everyone else's requests.
+    return await run_in_threadpool(_extract, ext, content)
+
+
+def _extract(ext: str, content: bytes) -> tuple[str, str]:
+    """Return `(source_type, normalized_text)` for a file whose size and extension were checked."""
     if ext == ".pdf":
         if not content.lstrip().startswith(b"%PDF-"):
             raise HTTPException(
