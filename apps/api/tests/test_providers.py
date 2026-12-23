@@ -225,7 +225,7 @@ async def test_rate_limit_retry_respects_provider_wait(
         operation="resume_review",
     )
     if expected_wait is None:
-        with pytest.raises(ProviderError, match="Provider error"):
+        with pytest.raises(ProviderError, match="It answered"):
             await invocation
         assert attempts == 1
         assert waits == []
@@ -425,13 +425,19 @@ async def test_cut_off_answer_is_asked_for_again_with_more_room(
         (httpx.Response(200, json={"choices": [{"message": None}]}), "returned an empty reply"),
         (
             httpx.Response(429, json={"error": {"message": "Quota exceeded"}}),
-            r"^Provider error \(429\): Quota exceeded$",
+            r"no credit left or reached its limit\. It answered \(429\): Quota exceeded$",
         ),
         (
             httpx.Response(400, json=[{"error": {"message": "Bad key"}}]),
-            r"^Provider error \(400\): Bad key$",
+            r"refused the request\. It answered \(400\): Bad key$",
         ),
-        (httpx.Response(502, text="Bad gateway"), "Bad gateway"),
+        (httpx.Response(502, text="Bad gateway"), "Try again in a moment.*Bad gateway"),
+        (httpx.Response(401, json={"error": "No"}), "did not accept your API key"),
+        (httpx.Response(429, text="Slow down"), "too many requests.*Slow down"),
+        (
+            httpx.Response(404, json={"error": {"message": "Gone", "code": "model_not_found"}}),
+            r"does not offer this model.*Gone$",
+        ),
     ],
 )
 async def test_unusable_provider_answers_are_reported_plainly(

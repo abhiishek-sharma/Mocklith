@@ -61,11 +61,12 @@ async def execute_coding_submission(payload: ExecuteCodingRequest) -> dict:
                 detail = resp.text[:300]
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail=f"Code runner error ({resp.status_code}): {detail}",
+                    detail=f"The code runner could not run this ({resp.status_code}): {detail}",
                 )
             return resp.json()
     except httpx.HTTPError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Isolated code-runner service is unreachable: {exc}",
+            detail="The code runner is not answering. Check that it is running. "
+            "You can still send your answer.",
         ) from exc

@@ -236,7 +236,7 @@ def test_followup_and_stream_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     assert '"follow_up_streak":1' in body
 
 
-def test_provider_failure_returns_502_with_category(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_provider_failure_returns_502_with_its_message(monkeypatch: pytest.MonkeyPatch) -> None:
     async def failing_complete(self, config, messages, **kwargs):  # noqa: ANN001
         raise ProviderError("Quota exceeded", category="quota", status_code=429, retryable=False)
 
@@ -252,7 +252,7 @@ def test_provider_failure_returns_502_with_category(monkeypatch: pytest.MonkeyPa
             },
         )
     assert resp.status_code == 502
-    assert "[quota]" in resp.json()["detail"]
+    assert resp.json()["detail"] == "Quota exceeded"
 
 
 def test_resume_interview_start_includes_project_evidence(monkeypatch: pytest.MonkeyPatch) -> None:

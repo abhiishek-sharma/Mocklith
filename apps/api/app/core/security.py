@@ -57,7 +57,7 @@ class SlidingWindowRateLimiter:
             if len(bucket) >= limit:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Rate limit exceeded. Please wait briefly before retrying.",
+                    detail="Too many requests at once. Wait a minute and try again.",
                 )
             bucket.append(now)
             if len(self._hits) > MAX_TRACKED_CLIENTS:

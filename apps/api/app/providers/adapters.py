@@ -108,6 +108,21 @@ def _error_message(payload: object, fallback: str) -> str:
     return fallback
 
 
+def _plain_reason(category: ErrorCategory, status_code: int, raw: str) -> str:
+    """What went wrong and what to do about it, before the service's own words."""
+    if "model_not_found" in raw or "model_decommissioned" in raw:
+        return "The AI service does not offer this model. Choose another one under AI Providers."
+    if category == "auth":
+        return "The AI service did not accept your API key. Check it under AI Providers."
+    if category == "quota":
+        return "Your account at the AI service has no credit left or reached its limit."
+    if category == "rate_limit":
+        return "The AI service is getting too many requests. Wait a minute and try again."
+    if status_code >= 500 or category == "timeout":
+        return "The AI service has a problem right now. Try again in a moment."
+    return "The AI service refused the request."
+
+
 def _raise_for_httpx_response(resp: httpx.Response) -> None:
     if resp.status_code < 400:
         return
@@ -132,7 +147,8 @@ def _raise_for_httpx_response(resp: httpx.Response) -> None:
             if match:
                 retry_after_seconds = float(match.group(1))
     raise ProviderError(
-        f"Provider error ({resp.status_code}): {detail[:300]}",
+        f"{_plain_reason(category, resp.status_code, raw)} "
+        f"It answered ({resp.status_code}): {detail[:300]}",
         category=category,
         status_code=resp.status_code,
         retryable=retryable,
