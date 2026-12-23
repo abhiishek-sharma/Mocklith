@@ -51,7 +51,7 @@ export default function HomePage() {
             <Link href="/resume" className="hidden rounded-sm text-sm font-medium text-slate-700 hover:text-brand md:inline-flex">
               Resume review
             </Link>
-            <Link href="/jobs" aria-label="Job Dashboard" className="rounded-sm text-xs font-medium text-slate-700 hover:text-brand sm:text-sm">
+            <Link href="/jobs" className="rounded-sm text-xs font-medium text-slate-700 hover:text-brand sm:text-sm">
               Jobs
             </Link>
             <Link href="/history" className="hidden rounded-sm text-xs font-medium text-slate-700 hover:text-brand min-[375px]:inline-flex sm:text-sm">
