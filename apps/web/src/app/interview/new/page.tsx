@@ -624,7 +624,7 @@ export default function NewInterviewPage() {
 
               {/* Conversational Experience Discovery */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-medium text-slate-900">
                       Conversational Experience Discovery
@@ -676,7 +676,7 @@ export default function NewInterviewPage() {
                 )}
               </div>
 
-              <div className="flex justify-between">
+              <div className="flex flex-wrap justify-between gap-3">
                 <Button variant="outline" onClick={() => setStep(1)}>
                   <ArrowLeft className="h-4 w-4" />
                   Back
@@ -796,7 +796,7 @@ export default function NewInterviewPage() {
               )}
             </Card>
 
-            <div className="flex justify-between">
+            <div className="flex flex-wrap justify-between gap-3">
               <Button variant="outline" onClick={() => setStep(isResume ? 1 : 2)}>
                 <ArrowLeft className="h-4 w-4" />
                 Back
@@ -955,7 +955,7 @@ export default function NewInterviewPage() {
               </Card>
             )}
 
-            <div className="flex justify-between">
+            <div className="flex flex-wrap justify-between gap-3">
               <Button variant="outline" onClick={() => setStep(3)}>
                 <ArrowLeft className="h-4 w-4" />
                 Back
