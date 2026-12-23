@@ -25,6 +25,11 @@ async def explain_invalid_request(_request: Request, exc: RequestValidationError
     return JSONResponse({"detail": detail}, status_code=422)
 
 
+async def explain_broken_character(_request: Request, _exc: UnicodeEncodeError) -> JSONResponse:
+    """Half an emoji passes as text in JSON, but nothing can store or send it."""
+    return JSONResponse({"detail": "The text holds a broken character."}, status_code=400)
+
+
 def create_app() -> FastAPI:
     """Construct and configure the FastAPI application."""
     settings = get_settings()
@@ -44,6 +49,7 @@ def create_app() -> FastAPI:
     )
 
     app.add_exception_handler(RequestValidationError, explain_invalid_request)
+    app.add_exception_handler(UnicodeEncodeError, explain_broken_character)
     app.include_router(health.router)
     app.include_router(providers.router)
     app.include_router(analysis.router)

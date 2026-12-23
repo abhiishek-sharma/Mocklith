@@ -84,3 +84,12 @@ def test_password_guessing_is_slowed_down() -> None:
     ]
     rate_limiter.reset()
     assert [g.status_code for g in guesses] == [401] * 10 + [429]
+
+
+def test_half_an_emoji_in_the_password_is_refused_not_an_error() -> None:
+    with TestClient(app) as client:
+        body = '{"username": "admin", "password": "\\ud83d"}'
+        response = client.post(
+            "/api/v1/admin/login", content=body, headers={"content-type": "application/json"}
+        )
+    assert response.status_code == 400

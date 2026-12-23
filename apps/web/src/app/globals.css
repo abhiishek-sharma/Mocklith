@@ -22,6 +22,12 @@
   --warning: #d97706;
 }
 
+@layer base {
+  *, ::before, ::after {
+    border-color: var(--border);
+  }
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);

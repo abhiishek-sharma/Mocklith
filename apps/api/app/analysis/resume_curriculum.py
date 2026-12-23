@@ -9,44 +9,56 @@ from pydantic import BaseModel
 
 ResumeArea = Literal["experience", "projects", "skills", "education", "achievements"]
 
-HEADINGS: dict[str, ResumeArea] = {
-    "experience": "experience",
-    "work experience": "experience",
-    "professional experience": "experience",
-    "relevant experience": "experience",
-    "employment": "experience",
-    "employment history": "experience",
-    "projects": "projects",
-    "selected projects": "projects",
-    "personal projects": "projects",
-    "academic projects": "projects",
-    "skills": "skills",
-    "technical skills": "skills",
-    "technologies": "skills",
-    "technical competencies": "skills",
-    "education": "education",
-    "qualifications": "education",
-    "achievements": "achievements",
-    "awards": "achievements",
-    "certifications": "achievements",
-    "publications": "achievements",
-    "honors and awards": "achievements",
+HEADING_AREAS: dict[str, ResumeArea | None] = {
+    **dict.fromkeys(("experience", "employment", "internship", "internships"), "experience"),
+    **dict.fromkeys(("project", "projects", "source"), "projects"),
+    **dict.fromkeys(("skills", "technologies", "competencies", "expertise", "stack"), "skills"),
+    **dict.fromkeys(("education", "qualifications", "academics"), "education"),
+    **dict.fromkeys(
+        ("achievements", "accomplishments", "awards", "honors", "honours", "certifications")
+        + ("certificates", "publications", "patents"),
+        "achievements",
+    ),
+    # Real sections, but nothing in them belongs to one area.
+    **dict.fromkeys(
+        ("summary", "profile", "objective", "interests", "hobbies", "languages", "volunteering")
+        + ("references", "declaration", "contact", "about"),
+        None,
+    ),
 }
-OTHER_HEADINGS = {
-    "summary",
-    "profile",
-    "professional summary",
-    "objective",
-    "interests",
-    "languages",
-    "volunteering",
-}
+# These only say more about a heading: "Relevant work experience", "Open source".
+HEADING_EXTRAS = re.compile(
+    r"academic|activities|additional|and|background|career|core|details|extracurricular|history|"
+    r"industry|key|me|my|notable|open|other|personal|professional|programming|relevant|selected|"
+    r"side|soft|software|tech|technical|tools|training|work"
+)
 BULLET = re.compile(r"^\s*(?:[•●▪◦*–-]\s+|\d+[.)]\s+)")
 CONTACT = re.compile(
     r"^(?:e-?mail|phone|mobile|contact|address)\s*:|^\+?[\d ()-]{8,}$|"
-    r"^(?:https?://|www\.)\S+$|^[^\s@]+@[^\s@]+\.[^\s@]+$",
+    r"^(?:https?://|www\.)\S+$|^(?:\S+\s+){0,11}?[^\s@]+@[^\s@]+\.[^\s@]+(?:\s+\S+){0,11}$",
     re.IGNORECASE,
 )
+NOT_A_TOPIC = re.compile(
+    r"^(?:page \d+(?: of \d+)?|references (?:are )?available.*|(?:c?gpa|percentage)\b.{0,20})$",
+    re.IGNORECASE,
+)
+# A comma inside brackets belongs to one skill: "AWS (EC2, S3)".
+SKILL_SEPARATOR = re.compile(r"[,;|•·](?![^()]*\))")
+
+
+def _heading(text: str) -> tuple[bool, ResumeArea | None]:
+    """Say whether the text is a section heading, and of which area."""
+    words = re.sub(r"[^a-z]+", " ", text.casefold()).split()
+    if not words or len(words) > 5 or re.search(r"\d", text):
+        return False, None
+    if any(word not in HEADING_AREAS and not HEADING_EXTRAS.fullmatch(word) for word in words):
+        return False, None
+    if words[-2:] == ["work", "history"] or words == ["history"]:
+        return True, "experience"
+    if words == ["programming", "languages"]:
+        return True, "skills"
+    named = [word for word in words if word in HEADING_AREAS]
+    return bool(named), HEADING_AREAS[named[0]] if named else None
 
 
 class ResumePoint(BaseModel):
@@ -64,21 +76,28 @@ def resume_points(resume: str) -> list[ResumePoint]:
     points: list[ResumePoint] = []
     seen: set[tuple[ResumeArea | None, str]] = set()
     area: ResumeArea | None = None
-    for line in resume.splitlines():
-        text = BULLET.sub("", line).strip()
-        if not any(character.isalnum() for character in text) or CONTACT.search(text):
+    lines = [BULLET.sub("", line).strip() for line in resume.splitlines()]
+    # The name, job title and address stand above the first heading. They are not topics.
+    above = next((i for i, line in enumerate(lines) if _heading(line.partition(":")[0])[0]), 0)
+    for number, text in enumerate(lines):
+        if not any(character.isalnum() for character in text):
             continue
-        heading = text.rstrip(":").strip().casefold()
-        if heading in HEADINGS or heading in OTHER_HEADINGS:
-            area = HEADINGS.get(heading)
+        if CONTACT.search(text) or NOT_A_TOPIC.match(text):
             continue
-
-        prefix, separator, body = text.partition(":")
-        prefix = prefix.strip().casefold()
-        if separator and (prefix in HEADINGS or prefix in OTHER_HEADINGS):
-            area = HEADINGS.get(prefix)
+        if number < above and len(text.split()) <= 8:
+            continue
+        label, separator, body = text.partition(":")
+        is_heading, heading_area = _heading(label)
+        if is_heading and (separator or label == text):
+            # "Languages: Python, Go" inside the skills is a group of skills.
+            if not (area == "skills" and heading_area is None and body.strip()):
+                area = heading_area
             text = body.strip()
-        items = re.split(r"[,;|]", text) if area == "skills" else [text]
+            if not text:
+                continue
+        elif separator and area == "skills" and body.strip() and len(label.split()) <= 5:
+            text = body.strip()
+        items = SKILL_SEPARATOR.split(text) if area == "skills" else [text]
         for item in items:
             for part in textwrap.wrap(item.strip(), width=400, break_on_hyphens=False):
                 key = (area, part.casefold())

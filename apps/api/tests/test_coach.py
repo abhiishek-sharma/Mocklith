@@ -102,6 +102,39 @@ def test_resume_drill_and_feedback(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
+def test_an_ordinary_resume_becomes_topics_without_its_name_and_headings() -> None:
+    points = resume_points(
+        """ASHA RAO
+Backend Engineer
+Noida, India | asha@example.com | +91 98765 43210
+PROFESSIONAL SUMMARY
+Backend engineer with four years of experience in payments.
+WORK HISTORY
+Senior Engineer, Paytone | Jan 2023 - Present
+• Built an event relay in FastAPI
+Page 1 of 2
+TECHNICAL SKILLS
+Languages: Python, Go
+Tools & Cloud: Docker, AWS (EC2, S3)
+CERTIFICATIONS & AWARDS
+AWS Solutions Architect, 2024
+Education
+B.Tech in Computer Science, 2022
+CGPA: 8.4/10"""
+    )
+    assert [(point.area, point.text) for point in points] == [
+        (None, "Backend engineer with four years of experience in payments."),
+        ("experience", "Senior Engineer, Paytone | Jan 2023 - Present"),
+        ("experience", "Built an event relay in FastAPI"),
+        ("skills", "Python"),
+        ("skills", "Go"),
+        ("skills", "Docker"),
+        ("skills", "AWS (EC2, S3)"),
+        ("achievements", "AWS Solutions Architect, 2024"),
+        ("education", "B.Tech in Computer Science, 2022"),
+    ]
+
+
 def test_curriculum_batches_keep_all_source_points() -> None:
     projects = [f"Built a distinct service for team {index}." for index in range(34)]
     points = resume_points(
