@@ -90,7 +90,9 @@ export default function DashboardPage() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Delete ${session.title}`}
-                        onClick={() => void removeSession(session.id)}
+                        onClick={() => {
+                          if (window.confirm(`Delete "${session.title}"? This cannot be undone.`)) void removeSession(session.id);
+                        }}
                       >
                         <Trash2 className="size-4" />
                       </Button>

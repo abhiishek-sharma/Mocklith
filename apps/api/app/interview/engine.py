@@ -518,7 +518,7 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
     if action == "complete":
         closing = ENDED_EARLY_CLOSING if req.end_early else (
             "That’s the end of this interview. You can review your answers and use the "
-            "skipped topics to plan what to practise next."
+            "skipped topics to plan what to practice next."
         )
         return _finish_interview(state, closing, assessment=assessment, meta=assess_meta)
 

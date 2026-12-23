@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.admin.auth import create_admin_token, require_admin_token, verify_admin_credentials
+from app.admin.auth import (
+    admin_password_is_default,
+    create_admin_token,
+    require_admin_token,
+    verify_admin_credentials,
+)
 from app.admin.service import (
     AdminAnalyticsResponse,
     TelemetryEventInput,
@@ -50,6 +55,11 @@ def admin_login(payload: AdminLoginRequest, request: Request) -> AdminLoginRespo
     """Authenticate an administrator using environment-configured credentials."""
     address = request.client.host if request.client else "unknown"
     rate_limiter.check(f"admin-login {address}", limit=ADMIN_LOGINS_PER_MINUTE)
+    if admin_password_is_default():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Set your own ADMIN_PASSWORD on the server, then restart it to sign in.",
+        )
     if not verify_admin_credentials(payload.username, payload.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

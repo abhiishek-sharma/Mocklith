@@ -99,7 +99,7 @@ export default function ResumePage() {
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Github className="size-4 text-brand" /> GitHub Profile</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Github className="size-4 text-brand" /> GitHub Profile (optional)</CardTitle>
               <CardDescription>
                 Import repository details and commits authored by this account across branches of its owned repositories.
               </CardDescription>
@@ -179,7 +179,7 @@ export default function ResumePage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="order-first lg:order-none">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><FileUp className="size-4 text-brand" /> Your Resume</CardTitle>
               <CardDescription>
@@ -229,6 +229,7 @@ export default function ResumePage() {
                   setReview(null);
                   setError("");
                 }} />
+              <div className="flex flex-wrap gap-2">
               <Button
                 disabled={busy !== null || !resumeText.trim()}
                 onClick={() => void run("review", generateReview)}
@@ -238,15 +239,15 @@ export default function ResumePage() {
               </Button>
               <Button
                 variant="outline"
-                className="ml-2"
                 disabled={busy !== null || resumeText.trim().length < 20 || resumeText.trim().length > 30000}
                 onClick={() => {
                   sessionStorage.setItem("mocklith-coach-resume", resumeText.trim());
                   router.push("/coach");
                 }}
               >
-                Practise this resume
+                Practice this resume
               </Button>
+              </div>
             </CardContent>
           </Card>
         </div>

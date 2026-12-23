@@ -51,3 +51,9 @@ export function newId(): string {
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 }
+
+/** "1 answer" says more to a candidate than a count of turns from both sides. */
+export function answerCount(session: { turns: { role: string }[] }): string {
+  const count = session.turns.filter((turn) => turn.role === "candidate").length;
+  return `${count} ${count === 1 ? "answer" : "answers"} saved`;
+}

@@ -377,7 +377,7 @@ export function CodingWorkspace({
                 {result.test_results.map((tc, index) => (
                   <div
                     key={index}
-                    className="flex items-center justify-between rounded border border-slate-200 bg-white px-3 py-2"
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded border border-slate-200 bg-white px-3 py-2"
                   >
                     <div className="flex items-center gap-2">
                       {tc.passed ? (
@@ -387,7 +387,7 @@ export function CodingWorkspace({
                       )}
                       <span className="font-medium text-slate-800">{tc.name}</span>
                     </div>
-                    <span className="text-slate-500">
+                    <span className="min-w-0 break-words text-slate-600">
                       {describeCase(tc, hiddenCases.has(tc.id))}
                     </span>
                   </div>

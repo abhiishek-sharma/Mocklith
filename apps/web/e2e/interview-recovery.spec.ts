@@ -202,6 +202,7 @@ test("unsent answers and code survive a refresh, and only tested code counts as 
 test("ending without an answer is refused and long answers are named", async ({ page }) => {
   await openRoom(page, { status: "paused", turns: [QUESTION] });
 
+  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: /End & Evaluate/ }).click();
   await expect(page.getByText(/Answer at least one question first/)).toBeVisible();
   await page.getByLabel("Your Response").fill("x".repeat(25_001));

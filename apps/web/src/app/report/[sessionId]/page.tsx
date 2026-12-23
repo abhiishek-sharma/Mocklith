@@ -28,6 +28,7 @@ import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { mapSessionToApiPayload } from "@/lib/session-mapper";
 import { emitOperationalTelemetry } from "@/lib/telemetry";
 import { downloadFile } from "@/lib/utils";
+import { Select } from "@/components/ui/input";
 import { useAppStore } from "@/stores/app-store";
 import type { InterviewReport, InterviewSessionState } from "@/types/mocklith";
 
@@ -43,7 +44,12 @@ export default function InterviewReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
 
+  const [chosenConfigId, setChosenConfigId] = useState<string | null>(null);
+
   const enabledConfigs = providerConfigs.filter((c) => c.enabled);
+  // The interview's own model, unless it was removed since.
+  const configId = chosenConfigId
+    ?? enabledConfigs.find((config) => config.id === session?.activeProviderConfigId)?.id ?? "";
 
   useEffect(() => {
     let active = true;
@@ -78,7 +84,7 @@ export default function InterviewReportPage() {
         {
           state: mapSessionToApiPayload(session),
           provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-          preferred_config_id: session.activeProviderConfigId || undefined,
+          preferred_config_id: configId || undefined,
           allow_fallback: preferences.allowProviderFallback,
         },
         "Report generation failed",
@@ -191,7 +197,7 @@ export default function InterviewReportPage() {
     return (
       <AppShell title="Report Not Found">
         <Alert variant="error">
-          Session not found in local IndexedDB.{" "}
+          This interview is not saved in this browser. It may have been deleted, or done on another device.{" "}
           <Link href="/dashboard" className="underline">
             Return to Dashboard
           </Link>
@@ -210,7 +216,7 @@ export default function InterviewReportPage() {
   return (
     <AppShell
       title={`Evaluation Report — ${session.title}`}
-      subtitle="Evidence-grounded assessment with deterministic PDF, JSON, and transcript exports."
+      subtitle="Your scores, feedback on each answer, and what to practice next."
       actions={
         report && (
           <div className="flex flex-wrap gap-2">
@@ -244,10 +250,21 @@ export default function InterviewReportPage() {
               <CardTitle>Generate Post-Interview Evaluation</CardTitle>
               <CardDescription>
                 Analyze all {session.turns.filter((t) => t.role === "candidate").length} responses
-                against explicit JD competencies and evaluation criteria.
+                against the skills this interview was planned around.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+              {enabledConfigs.length > 1 && (
+                <label className="block max-w-sm space-y-1 text-xs font-medium text-slate-700">
+                  <span>AI model for the report</span>
+                  <Select value={configId} disabled={generating} onChange={(event) => setChosenConfigId(event.target.value)}>
+                    <option value="">Choose automatically</option>
+                    {enabledConfigs.map((config) => (
+                      <option key={config.id} value={config.id}>{config.name} · {config.selectedModel}</option>
+                    ))}
+                  </Select>
+                </label>
+              )}
               <Button
                 variant="primary"
                 disabled={generating}

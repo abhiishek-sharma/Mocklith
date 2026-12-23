@@ -38,6 +38,7 @@ const developerEmail = "abhisheksharmaa1404@gmail.com";
 export default function HomePage() {
   return (
     <div className="flex min-h-dvh flex-col font-sans">
+      <title>Mocklith | Interview practice</title>
       <header className="border-b border-slate-200 bg-white">
         <nav
           aria-label="Main navigation"

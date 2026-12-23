@@ -46,7 +46,7 @@ test("one coach curriculum covers the resume and revisits weak checkpoints", asy
     if (request.lane === "read_code") {
       expect(request.focus).toContain("Trace a code snippet");
       return route.fulfill({ json: {
-        title: "Trace a narrowing check", why: "Practise reading TypeScript.",
+        title: "Trace a narrowing check", why: "Practice reading TypeScript.",
         lesson: "Follow the branches.", prompt: "Which branch runs?",
         code: 'typeof value === "string"', success_check: "Explain the condition.",
       } });
@@ -54,7 +54,7 @@ test("one coach curriculum covers the resume and revisits weak checkpoints", asy
     return route.fulfill({
       json: {
         title: "Explain Event Relay",
-        why: "Practise describing your contribution.",
+        why: "Practice describing your contribution.",
         lesson: "Connect your decision to what you verified.",
         prompt: "How did you check that a retry could not deliver an event twice?",
         code: "",
@@ -84,7 +84,7 @@ test("one coach curriculum covers the resume and revisits weak checkpoints", asy
 
   await page.goto("/resume");
   await page.getByLabel("Resume text").fill(resume);
-  await page.getByRole("button", { name: "Practise this resume" }).click();
+  await page.getByRole("button", { name: "Practice this resume" }).click();
   await expect(page.getByLabel("Resume text")).toHaveValue(resume);
   await expect(page.getByLabel("Coaching model")).toHaveValue("device-coach-hosted-bridge");
   await page.getByLabel("Language to study").selectOption("typescript");

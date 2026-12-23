@@ -7,14 +7,27 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def _serializer() -> URLSafeTimedSerializer:
     settings = get_settings()
-    return URLSafeTimedSerializer(settings.admin_session_secret, salt="mocklith-admin-auth")
+    secret = settings.admin_session_secret
+    if secret == _published_default("admin_session_secret"):
+        # Everyone can read the default, so tie it to the password, which has to be changed.
+        secret += settings.admin_password
+    return URLSafeTimedSerializer(secret, salt="mocklith-admin-auth")
+
+
+def _published_default(field: str) -> str:
+    return str(Settings.model_fields[field].default)
+
+
+def admin_password_is_default() -> bool:
+    """Say whether the password is still the one printed in the public repository."""
+    return get_settings().admin_password == _published_default("admin_password")
 
 
 def verify_admin_credentials(username: str, password: str) -> bool:

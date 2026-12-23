@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import { formatRelativeDate, SESSION_STATUS_LABELS } from "@/lib/utils";
+import { answerCount, formatRelativeDate, SESSION_STATUS_LABELS } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
 export default function HistoryPage() {
@@ -44,7 +44,7 @@ export default function HistoryPage() {
       actions={
         <Link
           href="/interview/new"
-          className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-medium text-white hover:bg-neutral-800"
+          className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-medium text-white hover:bg-brand/90"
         >
           New Interview
         </Link>
@@ -62,7 +62,7 @@ export default function HistoryPage() {
         )}
 
         {/* Progress Overview */}
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Total Sessions</CardDescription>
@@ -82,11 +82,11 @@ export default function HistoryPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-slate-500">
-              Across {reports.length} evaluated report(s)
+              Across {reports.length} {reports.length === 1 ? "report" : "reports"}
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="col-span-2 sm:col-span-1">
             <CardHeader className="pb-2">
               <CardDescription>Latest Recommendation</CardDescription>
               <CardTitle className="flex items-center gap-2 text-lg">
@@ -105,7 +105,7 @@ export default function HistoryPage() {
           <CardHeader>
             <CardTitle>Saved Sessions ({filteredSessions.length})</CardTitle>
             <CardDescription>
-              All records are stored locally in your browser IndexedDB.
+              Your interviews are saved only in this browser.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -175,7 +175,7 @@ export default function HistoryPage() {
                           )}
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
-                          {session.turns.length} turns · Updated{" "}
+                          {answerCount(session)} · Updated{" "}
                           {formatRelativeDate(session.updatedAt)}
                         </p>
                       </div>
@@ -184,7 +184,7 @@ export default function HistoryPage() {
                         {session.status !== "completed" && (
                           <Link
                             href={`/interview/${session.id}`}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-medium text-white hover:bg-neutral-800"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-medium text-white hover:bg-brand/90"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                             Resume
@@ -203,7 +203,9 @@ export default function HistoryPage() {
                           size="sm"
                           variant="ghost"
                           aria-label={`Delete ${session.title}`}
-                          onClick={() => void removeSession(session.id)}
+                          onClick={() => {
+                            if (window.confirm(`Delete "${session.title}" and its report? This cannot be undone.`)) void removeSession(session.id);
+                          }}
                         >
                           <Trash2 className="h-4 w-4 text-red-600" />
                         </Button>

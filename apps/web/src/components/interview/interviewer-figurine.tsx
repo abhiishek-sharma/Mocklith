@@ -45,7 +45,7 @@ export function InterviewerFigurine({
   return (
     <section
       aria-label="Quill interviewer"
-      className="flex flex-col items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 text-center sm:p-3"
+      className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-2 sm:flex-col sm:gap-2 sm:p-3 sm:text-center"
     >
       <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-100 sm:size-24 xl:size-28">
         <QuillCanvas pose={active ? "thinking" : poses[status]} />
@@ -59,11 +59,11 @@ export function InterviewerFigurine({
         />
       </div>
       <div className="min-w-0 space-y-1">
-        <h2 className="text-[11px] font-semibold text-slate-900 sm:text-base">Quill</h2>
+        <h2 className="text-sm font-semibold text-slate-900 sm:text-base">Quill</h2>
         <p
           role="status"
           className={cn(
-            "sr-only items-center justify-center gap-1.5 text-xs leading-snug sm:not-sr-only sm:flex",
+            "flex items-center gap-1.5 text-xs leading-snug sm:justify-center",
             status === "completed" ? "text-emerald-800"
               : readyForAnswer || active ? "text-brand"
                 : "text-slate-600",

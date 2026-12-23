@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { BrandLink } from "@/components/layout/brand-link";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { answerCount, cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
 const NAV_GROUPS = [
@@ -184,6 +184,7 @@ export function AppShell({
         {sidebar(() => mobileMenu.current?.close())}
       </dialog>
 
+      <title>{title ? `${title} | Mocklith` : "Mocklith"}</title>
       <div className="mx-auto grid max-w-[96rem] lg:grid-cols-[14.5rem_minmax(0,1fr)]">
         <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-slate-200 bg-[#f1f0ed] lg:block">
           {sidebar()}
@@ -209,8 +210,8 @@ export function AppShell({
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-brand">Unfinished interview session</p>
-                  <p className="truncate text-xs text-slate-600">
-                    {recoverableSession.title} · {recoverableSession.turns.length} turns saved locally
+                  <p className="break-words text-xs text-slate-600">
+                    {recoverableSession.title} · {answerCount(recoverableSession)}
                   </p>
                 </div>
               </div>

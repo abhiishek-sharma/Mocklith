@@ -8,7 +8,7 @@ import { SavedDocuments } from "@/components/saved-documents";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert } from "@/components/ui/feedback";
+import { Alert, Progress } from "@/components/ui/feedback";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { apiFetch, postJson, readApiResult } from "@/lib/api-client";
 import { buildCurriculum, matchImportedTopics, type CurriculumCheck } from "@/lib/coach-curriculum";
@@ -381,8 +381,7 @@ export default function CoachPage() {
               {curriculum.topics.length > 0 && (
                 <div className="space-y-3">
                   <div>
-                    <progress aria-label="Checkpoints that met the goal" className="h-2 w-full accent-brand"
-                      value={curriculum.readyChecks} max={curriculum.checks.length} />
+                    <Progress label="Checkpoints that met the goal" value={(100 * curriculum.readyChecks) / curriculum.checks.length} />
                     <p className="text-xs text-slate-600">{curriculum.gradedChecks} of {curriculum.checks.length} checkpoints assessed</p>
                   </div>
                   {workspace.claims.some((claim) => claim.source_only) && (

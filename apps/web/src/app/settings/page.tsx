@@ -1,19 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Download, HardDrive, Settings2, ShieldCheck, Trash2 } from "lucide-react";
+import { Download, HardDrive, Settings2, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Alert, Switch } from "@/components/ui/feedback";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
+import { importLocalBackup } from "@/lib/backup";
 import { exportLocalBackupWithoutSecrets } from "@/lib/db/dexie";
 import { fetchJobWatch } from "@/lib/job-watch-client";
+import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import type { CodingLanguage, InterviewIntensity, InterviewType } from "@/types/mocklith";
 
 export default function SettingsPage() {
-  const { preferences, updatePreferences, clearAllData } = useAppStore();
+  const { preferences, updatePreferences, clearAllData, hydrate } = useAppStore();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -27,7 +29,22 @@ export default function SettingsPage() {
     a.download = `mocklith-local-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setNotice("Exported local workspace data (all API keys redacted).");
+    setNotice("Exported your backup. API keys are left out.");
+  }
+
+  async function handleImportBackup(file: File) {
+    setNotice(null);
+    setError(null);
+    try {
+      const { added, keysNeeded } = await importLocalBackup(await file.text());
+      await hydrate();
+      setNotice(
+        `${added === 0 ? "Everything in this backup is already here." : `Added ${added} ${added === 1 ? "item" : "items"} from the backup.`}${
+          keysNeeded ? " Backups hold no API keys, so add yours again under AI Providers." : ""}`,
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not import this backup.");
+    }
   }
 
   async function handleClearAll() {
@@ -37,17 +54,18 @@ export default function SettingsPage() {
       const response = await fetchJobWatch({ method: "PUT", body: "null" });
       if (!response.ok) throw new Error("Could not clear the job watch.");
       await clearAllData();
+      sessionStorage.clear();
       setConfirmClear(false);
-      setNotice("Cleared local workspace data and stopped the background job watch.");
+      setNotice("Cleared local data and stopped the job watch.");
     } catch {
-      setError("Could not finish clearing local workspace data. Try again.");
+      setError("Could not finish deleting your data. Try again.");
     }
   }
 
   return (
     <AppShell
       title="Application Settings"
-      subtitle="Control local history, privacy consent, fallback behavior, and data management."
+      subtitle="Choose what is saved, set interview defaults, and back up or delete your data."
     >
       <div className="max-w-3xl space-y-6">
         {notice && <Alert variant="success">{notice}</Alert>}
@@ -57,7 +75,7 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4 text-brand" /> Privacy & Persistence</CardTitle>
             <CardDescription>
-              Candidate data lives locally in your browser IndexedDB by default.
+              Your interviews, resumes and settings are saved only in this browser.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -65,7 +83,7 @@ export default function SettingsPage() {
               <div>
                 <p className="text-sm font-medium text-slate-900">Save Interview History</p>
                 <p className="text-xs text-slate-500">
-                  When disabled, completed sessions are not kept in your history archive.
+                  When off, a finished interview is not kept after its report.
                 </p>
               </div>
               <Switch
@@ -78,15 +96,15 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <p className="text-sm font-medium text-slate-900">
-                  Anonymous Operational Telemetry Consent
+                  Share Anonymous Usage Counts
                 </p>
                 <p className="text-xs text-slate-500">
-                  When enabled, only aggregate counts, model latency, and error categories are sent
-                  to the admin analytics endpoint — never transcripts, resumes, answers, or keys.
+                  Sends counts, reply times and error types to whoever runs this copy of Mocklith.
+                  Never your transcripts, resumes, answers, or keys.
                 </p>
               </div>
               <Switch
-                label="Anonymous Operational Telemetry Consent"
+                label="Share Anonymous Usage Counts"
                 checked={preferences.telemetryConsent}
                 onCheckedChange={(checked) =>
                   void updatePreferences({ telemetryConsent: checked })
@@ -97,15 +115,15 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-slate-900">
-                  Allow Provider Fallback on Failure
+                  Switch AI Service if One Fails
                 </p>
                 <p className="text-xs text-slate-500">
-                  Permits automatic failover to another enabled provider configuration only if your
-                  primary provider hits rate limits or outages.
+                  Uses another AI service you have set up when the first one is busy or down. Your
+                  interview text then goes to that service too.
                 </p>
               </div>
               <Switch
-                label="Allow Provider Fallback on Failure"
+                label="Switch AI Service if One Fails"
                 checked={preferences.allowProviderFallback}
                 onCheckedChange={(checked) =>
                   void updatePreferences({ allowProviderFallback: checked })
@@ -191,17 +209,27 @@ export default function SettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><HardDrive className="size-4 text-brand" /> Local Data Export & Deletion</CardTitle>
+            <CardTitle className="flex items-center gap-2"><HardDrive className="size-4 text-brand" /> Your Data</CardTitle>
             <CardDescription>
-              Export profiles, sessions, reports, and application history with API keys redacted.
-              Erasing local data also clears saved resumes, job descriptions, filters, and the server-side job watch.
+              A backup holds your interviews, reports, saved text, job tracker and coach progress. It leaves out
+              API keys and original files. Deleting removes all of it from this browser and stops the job watch.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3">
             <Button variant="outline" onClick={() => void handleExportBackup()}>
               <Download className="h-4 w-4" />
-              Export Local Data (JSON)
+              Export Backup
             </Button>
+
+            <label className={cn(buttonVariants({ variant: "outline" }), "focus-within:ring-2 focus-within:ring-brand")}>
+              <Upload className="h-4 w-4" />
+              Import Backup
+              <input type="file" accept=".json,application/json" className="sr-only" onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void handleImportBackup(file);
+              }} />
+            </label>
 
             {!confirmClear ? (
               <Button variant="destructive" onClick={() => setConfirmClear(true)}>

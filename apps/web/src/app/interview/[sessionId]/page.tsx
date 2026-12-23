@@ -80,6 +80,7 @@ export default function InterviewRoomPage() {
   const [showCodingPanel, setShowCodingPanel] = useState(false);
   const [pendingCodeSubmission, setPendingCodeSubmission] = useState<CodeSubmission | null>(null);
   const draftRef = useRef<InterviewDraft>(EMPTY_DRAFT);
+  const lastTurnRef = useRef<HTMLDivElement>(null);
   const draftTimer = useRef<number | undefined>(undefined);
   // The draft as last written to IndexedDB. Anything else is copied aside when the page closes.
   const savedDraftRef = useRef<InterviewDraft>(EMPTY_DRAFT);
@@ -364,11 +365,19 @@ export default function InterviewRoomPage() {
     router.push("/dashboard");
   }
 
+  // Bring the new question into view. A long transcript would otherwise hide it.
+  const lastTurnId = session?.turns.at(-1)?.id;
+  const shownTurnRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (shownTurnRef.current && lastTurnId !== shownTurnRef.current) lastTurnRef.current?.scrollIntoView({ block: "nearest" });
+    shownTurnRef.current = lastTurnId;
+  }, [lastTurnId]);
+
   if (loadingSession) {
     return (
       <AppShell title="Interview Room">
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
-          Loading interview session from IndexedDB...
+          Loading your interview…
         </div>
       </AppShell>
     );
@@ -378,7 +387,7 @@ export default function InterviewRoomPage() {
     return (
       <AppShell title="Session Not Found">
         <Alert variant="error">
-          This interview session was not found in local IndexedDB storage.{" "}
+          This interview is not saved in this browser. It may have been deleted, or started on another device.{" "}
           <Link href="/dashboard" className="underline">
             Return to Dashboard
           </Link>
@@ -390,6 +399,8 @@ export default function InterviewRoomPage() {
   const plan = session.interviewPlan;
   const currentStage = plan?.stages[session.currentStageIndex];
   const readyToBegin = session.turns.length === 0 && session.status !== "completed";
+  // Which model asked only matters once there is more than one.
+  const severalModels = new Set(session.turns.map((turn) => turn.modelUsed).filter(Boolean)).size > 1;
   const underWay = !readyToBegin && session.status !== "completed";
   const assessedCount = session.competencyCoverage.filter((c) => c.assessedCount > 0).length;
   const coveragePct = session.competencyCoverage.length
@@ -436,7 +447,9 @@ export default function InterviewRoomPage() {
                 variant="outline"
                 size="sm"
                 disabled={submitting}
-                onClick={() => void handleSendAnswer(true)}
+                onClick={() => {
+                  if (window.confirm("End this interview now? You can't answer more questions after that.")) void handleSendAnswer(true);
+                }}
               >
                 <StopCircle className="h-4 w-4" />
                 End & Evaluate
@@ -446,7 +459,7 @@ export default function InterviewRoomPage() {
         </div>
       }
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_10rem] sm:gap-4 xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-6">
+      <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_10rem] xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-6">
         {/* Main Conversation & Coding Column */}
         <div className="min-w-0 space-y-4">
           {notice && <Alert variant="warning">{notice}</Alert>}
@@ -466,7 +479,13 @@ export default function InterviewRoomPage() {
 
           {readyToBegin && (
             <Card>
-              <CardContent className="pt-5">
+              <CardContent className="space-y-4 pt-5">
+                <p className="text-sm leading-relaxed text-slate-600">
+                  {plan
+                    ? `${plan.stages.length} ${plan.stages.length === 1 ? "stage" : "stages"}, about ${plan.estimatedTotalMinutes} minutes. `
+                    : ""}
+                  Type your answers. You can skip a question, or save and come back later.
+                </p>
                 <Button
                   variant="primary"
                   className="h-auto min-h-9 max-w-full whitespace-normal"
@@ -511,10 +530,11 @@ export default function InterviewRoomPage() {
               )}
             </CardHeader>
             <CardContent className="divide-y divide-slate-200 py-0">
-              {session.turns.map((turn) => (
+              {session.turns.map((turn, index) => (
                 <div
                   key={turn.id}
-                  className="py-4 text-sm text-slate-900"
+                  ref={index === session.turns.length - 1 ? lastTurnRef : undefined}
+                  className="scroll-mt-20 py-4 text-sm text-slate-900 lg:scroll-mt-6"
                 >
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className={turn.role === "interviewer" ? "font-semibold text-brand" : "font-semibold text-slate-700"}>
@@ -525,7 +545,7 @@ export default function InterviewRoomPage() {
                       {turn.questionType === "follow_up" && (
                         <Badge variant="warning">Follow-up</Badge>
                       )}
-                      {turn.modelUsed && (
+                      {severalModels && turn.modelUsed && (
                         <span className="text-[11px] text-slate-500">{turn.modelUsed}</span>
                       )}
                     </div>
@@ -577,13 +597,13 @@ export default function InterviewRoomPage() {
               </div>
               <Link
                 href="/coach"
-                className="inline-flex h-9 items-center rounded-lg border border-emerald-700 px-4 text-xs font-medium text-emerald-900"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-emerald-700 px-4 text-xs font-medium text-emerald-900"
               >
-                Practise with the coach
+                Practice with the coach
               </Link>
               <Link
                 href={`/report/${session.id}`}
-                className="inline-flex h-9 items-center rounded-lg bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-800"
+                className="inline-flex h-9 items-center justify-center rounded-lg bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-800"
               >
                 Generate & View Evaluation Report
               </Link>
@@ -649,7 +669,7 @@ export default function InterviewRoomPage() {
         </div>
 
         {/* Competency Coverage Sidebar */}
-        <aside className="sticky top-16 space-y-3 self-start lg:top-6">
+        <aside className="order-first space-y-3 self-start sm:sticky sm:top-20 sm:order-none lg:top-6">
           <InterviewerFigurine status={session.status} working={submitting} streaming={Boolean(streamingPreview)} />
           <Card className="hidden xl:block">
             <CardHeader>
@@ -686,7 +706,7 @@ export default function InterviewRoomPage() {
                               : "outline"
                       }
                     >
-                      {item.evidenceStrength}
+                      {item.assessedCount > 0 ? item.evidenceStrength : "not yet"}
                     </Badge>
                   </div>
                 ))}

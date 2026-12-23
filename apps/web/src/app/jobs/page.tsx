@@ -630,8 +630,8 @@ export default function JobsPage() {
                   <Button type="submit" disabled={!ready || loading || readingResume || savingWatch}>{loading ? "Searching…" : "Apply filters"}</Button>
                 </form>
                 <details id="job-resume" className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-                  <summary className="cursor-pointer text-sm font-semibold">Résumé matching</summary>
-                  <p className="text-sm text-slate-600">Upload your resume to match roles and skills. Your résumé file stays on this device.</p>
+                  <summary className="cursor-pointer text-sm font-semibold">Resume matching</summary>
+                  <p className="text-sm text-slate-600">Upload your resume to match roles and skills. Your resume file stays on this device.</p>
                   <label className="block space-y-1 text-sm font-medium">
                     <span>{readingResume ? "Reading resume…" : resume ? "Replace resume" : "Upload resume"}</span>
                     <Input type="file" accept=".pdf,.docx,.txt" disabled={!ready || readingResume || loading || savingWatch} onChange={(event) => {
@@ -649,7 +649,7 @@ export default function JobsPage() {
                   {resume && (
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" checked={useResume} onChange={(event) => setUseResume(event.target.checked)} />
-                      Match only my résumé when searching
+                      Match only my resume when searching
                     </label>
                   )}
                   <SavedDocuments kind="resume" disabled={!ready || readingResume || loading || savingWatch}
@@ -670,7 +670,7 @@ export default function JobsPage() {
                 {results && (
                   <section aria-labelledby="job-matches" className={`space-y-3 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
                     <h2 id="job-matches" className="text-lg font-semibold" aria-live="polite">
-                      {results.watchResults ? "Watch results" : results.tailored ? "Résumé matches" : "Open jobs"} ({matches.length.toLocaleString()})
+                      {results.watchResults ? "Watch results" : results.tailored ? "Resume matches" : "Open jobs"} ({matches.length.toLocaleString()})
                     </h2>
                     {!!results.sources.length && (
                       <details className="text-sm text-slate-600">
@@ -724,9 +724,9 @@ export default function JobsPage() {
                                 </div>
                                 {(job.description || keywordsToReview.length > 0) && (
                                   <details className="min-w-0 basis-full text-sm [overflow-wrap:anywhere]">
-                                    <summary className="cursor-pointer font-medium text-brand">{resumeProfile ? "Job details and résumé fit" : "Job details"}</summary>
+                                    <summary className="cursor-pointer font-medium text-brand">{resumeProfile ? "Job details and resume fit" : "Job details"}</summary>
                                     <div className="mt-3 space-y-3">
-                                      {keywordsToReview.length > 0 && <p className="text-slate-600">Posting keywords absent from your résumé: {keywordsToReview.join(", ")}.</p>}
+                                      {keywordsToReview.length > 0 && <p className="text-slate-600">Posting keywords absent from your resume: {keywordsToReview.join(", ")}.</p>}
                                       {job.description && (
                                         <>
                                           <p className="max-h-64 overflow-auto whitespace-pre-line text-slate-600">{job.description}</p>

@@ -1,10 +1,16 @@
 """Tests for opt-in telemetry consent and protected admin dashboard analytics."""
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.security import rate_limiter
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def own_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "admin_password", "a-password-of-their-own")
 
 
 def test_admin_auth_and_telemetry_consent() -> None:
@@ -93,3 +99,14 @@ def test_half_an_emoji_in_the_password_is_refused_not_an_error() -> None:
             "/api/v1/admin/login", content=body, headers={"content-type": "application/json"}
         )
     assert response.status_code == 400
+
+
+def test_the_published_password_opens_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    default = Settings.model_fields["admin_password"].default
+    monkeypatch.setattr(get_settings(), "admin_password", default)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/admin/login", json={"username": "admin", "password": default}
+        )
+    assert response.status_code == 403
+    assert "ADMIN_PASSWORD" in response.json()["detail"]

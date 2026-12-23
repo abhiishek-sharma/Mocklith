@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -42,6 +42,7 @@ import type {
 } from "@/types/mocklith";
 
 type WizardStep = 1 | 2 | 3 | 4;
+const setupKey = "mocklith-interview-setup";
 
 // The mappers read API payloads field by field and fill in defaults.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -96,6 +97,59 @@ export default function NewInterviewPage() {
   const planIsOutdated = interviewPlan !== null && plannedSetup !== setup;
 
   const enabledConfigs = providerConfigs.filter((c) => c.enabled);
+
+  // Keep the setup in this tab, so leaving the page or a refresh does not lose what was typed or analyzed.
+  const [restored, setRestored] = useState(false);
+  const setupDraft = JSON.stringify({
+    source, step, jdText, jdSourceType, resumeText, linkedinUrl, manualSkills, manualNotes, discoveryQa, pendingDiscoveryQ,
+    pendingDiscoveryA, discoveryDone, skipExperience, jdAnalysis, candidateProfile, chosenType, chosenIntensity,
+    companyEnvironment, selectedConfigId, interviewPlan, plannedSetup,
+  });
+  useEffect(() => {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(setupKey) ?? "null");
+      if (kept) {
+        setSource(kept.source);
+        setStep(kept.step);
+        setJdText(kept.jdText);
+        setJdSourceType(kept.jdSourceType);
+        setResumeText(kept.resumeText);
+        setLinkedinUrl(kept.linkedinUrl);
+        setManualSkills(kept.manualSkills);
+        setManualNotes(kept.manualNotes);
+        setDiscoveryQa(kept.discoveryQa);
+        setPendingDiscoveryQ(kept.pendingDiscoveryQ);
+        setPendingDiscoveryA(kept.pendingDiscoveryA);
+        setDiscoveryDone(kept.discoveryDone);
+        setSkipExperience(kept.skipExperience);
+        setJdAnalysis(kept.jdAnalysis);
+        setCandidateProfile(kept.candidateProfile);
+        setChosenType(kept.chosenType);
+        setChosenIntensity(kept.chosenIntensity);
+        setCompanyEnvironment(kept.companyEnvironment);
+        setSelectedConfigId(kept.selectedConfigId);
+        setInterviewPlan(kept.interviewPlan);
+        setPlannedSetup(kept.plannedSetup);
+      }
+    } catch {
+      sessionStorage.removeItem(setupKey);
+    }
+    setRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      sessionStorage.setItem(setupKey, setupDraft);
+    } catch {
+      // A full or blocked storage only means that the setup is not kept.
+    }
+  }, [restored, setupDraft]);
+
+  function handleStartOver() {
+    if (!window.confirm("Clear this setup and start over?")) return;
+    sessionStorage.removeItem(setupKey);
+    window.location.reload();
+  }
 
   async function handleFileExtract(
     file: File,
@@ -311,6 +365,8 @@ export default function NewInterviewPage() {
 
     try {
       await upsertSession(session);
+      setRestored(false);
+      sessionStorage.removeItem(setupKey);
       router.push(`/interview/${sessionId}`);
     } catch {
       setError("The interview could not be saved in this browser. Check that site storage is allowed.");
@@ -322,6 +378,9 @@ export default function NewInterviewPage() {
     <AppShell
       title="New Interview Setup"
       subtitle="Practice from a job description or your resume."
+      actions={(step > 1 || Boolean(jdText || resumeText)) && (
+        <Button variant="ghost" size="sm" disabled={loading} onClick={handleStartOver}>Start over</Button>
+      )}
     >
       <div className="space-y-6">
         {/* Stepper */}

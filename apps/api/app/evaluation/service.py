@@ -128,8 +128,8 @@ async def generate_interview_report(req: GenerateReportRequest) -> GenerateRepor
                 "including correct_elements, missing_concepts, incorrect_claims, ideal_answer, "
                 "and improvement_guidance.\n"
                 "4. Include competency_scores for every competency listed below and no others.\n"
-                "5. The candidate reads this report to practise. Write to them as 'you'. "
-                "recommendations say what to practise next, never whether to hire them."
+                "5. The candidate reads this report to practice. Write to them as 'you'. "
+                "recommendations say what to practice next, never whether to hire them."
             ),
         ),
         ChatMessage(

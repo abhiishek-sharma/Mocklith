@@ -160,7 +160,7 @@ export default function ProviderSettingsPage() {
     await upsertProviderConfig(record);
     setStatusMessage({
       variant: "success",
-      text: `Saved "${record.name}" locally in IndexedDB. Full secret is masked.`,
+      text: `Saved "${record.name}" locally in this browser. Press Test to check that it works.`,
     });
     setForm(emptyForm(record.providerId));
   }
@@ -233,22 +233,20 @@ export default function ProviderSettingsPage() {
 
   return (
     <AppShell
-      title="AI Provider Settings (BYOK)"
-      subtitle="Configure your own API keys or local Ollama endpoints. Secrets stay in your browser."
+      title="AI Providers"
+      subtitle="Connect Mocklith to an AI service with your own API key, or to a model on your computer."
     >
       <div className="space-y-6">
         <Alert variant="info" className="flex items-start gap-3">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
           <div className="space-y-1 text-xs leading-5">
             <p className="font-semibold text-brand">
-              Security Notice: Browser-Local Credential Storage
+              Your keys stay in this browser
             </p>
             <p>
-              Mocklith stores your API keys locally in browser IndexedDB and never persists them in
-              a server database or exports them. However, browser storage is readable by
-              JavaScript running on this origin and browser extensions with page access. Use
-              scoped/budget-capped API keys, avoid untrusted extensions, and clear local data on
-              shared machines.
+              Mocklith does not save them on a server or put them in exports. Extensions and scripts
+              that can read this page could read them, so use a key with a spending limit, and delete
+              your data after you use a shared computer.
             </p>
           </div>
         </Alert>
@@ -492,7 +490,9 @@ export default function ProviderSettingsPage() {
                           size="sm"
                           variant="ghost"
                           aria-label={`Delete ${config.name}`}
-                          onClick={() => void removeProviderConfig(config.id)}
+                          onClick={() => {
+                            if (window.confirm(`Delete "${config.name}" and its saved key from this browser?`)) void removeProviderConfig(config.id);
+                          }}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-red-600" />
                         </Button>
