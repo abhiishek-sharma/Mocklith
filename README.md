@@ -128,6 +128,19 @@ In **New Interview**, choose **Job description** or **Resume**, then paste your 
 2. Select **Export GitHub JSON** to download profile data, owned repository metadata, branch heads, and published commits GitHub attributes to the account. Commits reachable from multiple branches are deduplicated within each repository. The import covers owned repositories visible to the request. Contributions to repositories owned by other accounts, local commits, and unreachable history are outside that scope. GitHub rate limits or the import limits (1,000 requests, 50,000 commits, or three minutes) can produce a partial export, which the app labels.
 3. Upload or paste your resume and select **Review Resume**. The AI sees the resume and a short summary of up to ten repositories, which may be private if you imported them. GitHub tokens and the full history are kept out of the AI request. **Download sb2nov LaTeX** provides `main.tex`. Upload it to Overleaf and select **XeLaTeX**. The draft uses the [RenderCV sb2nov layout](https://www.overleaf.com/latex/templates/rendercv-sb2nov-theme/gdspgtsnfncm).
 
+## Host it for a class
+
+Start the stack with `docker compose up --build` after setting these in `.env`, with the address your students will open in place of `mocklith.example.edu`:
+
+```bash
+NEXT_PUBLIC_API_URL=http://mocklith.example.edu:8100
+API_CORS_ORIGINS=http://mocklith.example.edu:3100
+ADMIN_PASSWORD=...          # choose your own
+ADMIN_SESSION_SECRET=...    # a long random string
+```
+
+Each student adds their own AI provider, and their interviews stay in their own browser. See [the code runner's settings](docs/code-runner-sandbox.md#many-candidates-at-once) for coding rounds with a large group.
+
 ## Quick Start (Local Development)
 
 ### Prerequisites
