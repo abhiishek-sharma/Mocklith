@@ -209,7 +209,9 @@ async def map_resume(req: MapRequest) -> ResumeMap:
                     ResumeBatch,
                     "Return one learning topic per source_id. Keep distinct resume points "
                     "separate, including points in the same role or project. Write a short label "
-                    "and 1–3 short, specific checkpoints. For a skill, start with a plain-English "
+                    "and 1–3 short, specific checkpoints. A checkpoint is a task that starts with "
+                    "Explain, Describe or Trace, not a statement of what was done. "
+                    "For a skill, start with a plain-English "
                     "fundamental, add a short code tracing checkpoint if it fits, and ask where "
                     "they used the skill. For work or projects, ask what they actually did and how "
                     "they checked the result. Never invent facts, tools, or metrics.",
@@ -254,7 +256,8 @@ async def create_drill(req: DrillRequest) -> PracticeDrill:
         "Use the preferred language only if relevant and never claim the candidate used it. "
         "For read_code, supply a short snippet and ask for a trace or explanation. For resume, "
         "teach how to explain one real contribution and ask about decision, action, or evidence. "
-        "Never ask the candidate to write code. The success check describes the target only.",
+        "Never ask the candidate to write code. The success check describes the target only. "
+        "Write to the candidate as 'you'.",
         "coach_drill",
         1450,
     )
@@ -270,7 +273,9 @@ async def check_drill(req: CheckRequest) -> PracticeFeedback:
         "0 means absent, 1 a major gap, 2 partial, 3 meets expectations, and 4 is complete "
         "and precise. Provide up to three concrete gaps. Give one strength, one correction, "
         "and a short worked example. For resume answers keep the candidate's facts and use "
-        "placeholders for missing numbers. Teach the underlying concept if it was confused. "
+        "placeholders such as [your figure] for missing numbers. "
+        "Teach the underlying concept if it was confused. "
+        "An answer that only says they do not know scores 0. Write to the candidate as 'you'. "
         "Accept plain English. Choose one repeatable next step tied to the largest gap.",
         "coach_feedback",
         1400,
