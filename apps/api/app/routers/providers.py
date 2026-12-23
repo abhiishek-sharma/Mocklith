@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import enforce_rate_limit
-from app.providers.adapters import ProviderError, get_adapter
+from app.providers.adapters import ProviderError, TruncatedOutputError, get_adapter
 from app.providers.capabilities import PROVIDER_CAPABILITIES, get_provider_capabilities
 from app.providers.schemas import (
     ChatMessage,
@@ -54,13 +54,17 @@ async def test_provider_connection(payload: ConnectionTestRequest) -> Connection
 
     try:
         discovered = await adapter.list_models(runtime_cfg, timeout_seconds=10.0)
-        reply = await adapter.complete(
-            runtime_cfg,
-            [ChatMessage(role="user", content="Reply with OK only.")],
-            temperature=0.0,
-            max_tokens=16,
-            timeout_seconds=20.0,
-        )
+        try:
+            reply = await adapter.complete(
+                runtime_cfg,
+                [ChatMessage(role="user", content="Reply with OK only.")],
+                temperature=0.0,
+                max_tokens=256,
+                timeout_seconds=60.0,
+            )
+        except TruncatedOutputError:
+            # The key, endpoint and model all work; the model just spent the short limit thinking.
+            reply = "(still thinking)"
         latency_ms = int((time.perf_counter() - started) * 1000)
         return ConnectionTestResponse(
             ok=True,

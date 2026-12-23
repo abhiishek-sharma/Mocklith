@@ -1,8 +1,10 @@
 """Unified AI provider adapters for OpenAI-compatible, Anthropic, and Google Gemini APIs."""
 
 import json
+import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 
@@ -27,6 +29,25 @@ class ProviderError(Exception):
         self.retryable = retryable
 
 
+class TruncatedOutputError(ProviderError):
+    """The provider answered, but stopped at the token limit before finishing."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The model ran out of output tokens before finishing its answer.",
+            category="invalid_output",
+        )
+
+
+# These families think before they answer, and the thinking counts toward the output limit.
+_REASONING_MODEL = re.compile(r"^(o\d|gpt-([5-9]|\d{2}))")
+REASONING_TOKEN_ALLOWANCE = 8000
+CONNECT_TIMEOUT_SECONDS = 10.0
+REQUEST_TIMEOUT_SECONDS = 180.0
+# Models running on the candidate's own computer can take minutes to write a report.
+LOCAL_REQUEST_TIMEOUT_SECONDS = 600.0
+
+
 class BaseProviderAdapter(ABC):
     """Abstract adapter contract for chat completion, streaming, and model discovery."""
 
@@ -39,7 +60,7 @@ class BaseProviderAdapter(ABC):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
-        timeout_seconds: float = 45.0,
+        timeout_seconds: float | None = None,
     ) -> str:
         """Execute a non-streaming completion and return the assistant text."""
 
@@ -83,6 +104,74 @@ def _raise_for_httpx_response(resp: httpx.Response) -> None:
     )
 
 
+async def _post_json(
+    config: RuntimeProviderConfig,
+    url: str,
+    headers: dict[str, str],
+    body: dict[str, object],
+    timeout_seconds: float | None,
+) -> dict[str, Any]:
+    """POST to a provider and return its JSON object, mapping every failure to ProviderError."""
+    if timeout_seconds is None:
+        local = config.provider_id in ("ollama", "custom")
+        timeout_seconds = LOCAL_REQUEST_TIMEOUT_SECONDS if local else REQUEST_TIMEOUT_SECONDS
+    timeout = httpx.Timeout(timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(url, headers=headers, json=body)
+    except (httpx.ConnectTimeout, httpx.ConnectError) as exc:
+        raise ProviderError(
+            f"Could not reach {config.base_url}. Check the address and that the service is "
+            "running.",
+            category="network",
+            retryable=True,
+        ) from exc
+    except httpx.TimeoutException as exc:
+        raise ProviderError(
+            f"The model did not answer within {timeout_seconds:.0f} seconds.",
+            category="timeout",
+            retryable=True,
+        ) from exc
+    except UnicodeEncodeError as exc:
+        raise ProviderError(
+            "The API key contains characters that keys never use. Paste it again.",
+            category="auth",
+        ) from exc
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        raise ProviderError(
+            str(exc) or f"Could not reach {config.base_url}.",
+            category="network",
+            retryable=isinstance(exc, httpx.HTTPError),
+        ) from exc
+
+    _raise_for_httpx_response(resp)
+    try:
+        data = resp.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise ProviderError(
+            "The endpoint did not return JSON. Check that the base URL points to the API, "
+            "for example one ending in /v1.",
+            category="invalid_output",
+        )
+    return data
+
+
+def _adjust_rejected_body(body: dict[str, object], detail: str) -> bool:
+    """Drop or rename an optional parameter that the model said it does not accept."""
+    if "temperature" in body and "temperature" in detail:
+        del body["temperature"]
+        return True
+    if "max_tokens" in body and "max_completion_tokens" in detail:
+        body["max_completion_tokens"] = body.pop("max_tokens")
+        return True
+    if "response_format" in body and "response_format" in detail:
+        del body["response_format"]
+        return True
+    return False
+
+
 class OpenAICompatibleAdapter(BaseProviderAdapter):
     """Adapter for OpenAI, Groq, OpenRouter, Together, DeepSeek, Mistral, Ollama, and Custom."""
 
@@ -106,36 +195,39 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
-        timeout_seconds: float = 45.0,
+        timeout_seconds: float | None = None,
     ) -> str:
         caps = get_provider_capabilities(config.provider_id)
+        reasoning = bool(_REASONING_MODEL.match(config.selected_model.rpartition("/")[2]))
         body: dict[str, object] = {
             "model": config.selected_model,
             "messages": [m.model_dump() for m in messages],
-            "temperature": temperature,
-            "max_tokens": max_tokens,
         }
+        if not reasoning:
+            body["temperature"] = temperature
+        if config.provider_id == "openai":
+            allowance = REASONING_TOKEN_ALLOWANCE if reasoning else 0
+            body["max_completion_tokens"] = max_tokens + allowance
+        else:
+            body["max_tokens"] = max_tokens
         if json_mode and caps.supports_json_schema:
             body["response_format"] = {"type": "json_object"}
 
-        try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                resp = await client.post(
-                    self._endpoint(config, "chat/completions"),
-                    headers=self._headers(config),
-                    json=body,
-                )
-        except httpx.TimeoutException as exc:
-            raise ProviderError(str(exc), category="timeout", retryable=True) from exc
-        except httpx.HTTPError as exc:
-            raise ProviderError(str(exc), category="network", retryable=True) from exc
+        url = self._endpoint(config, "chat/completions")
+        while True:
+            try:
+                data = await _post_json(config, url, self._headers(config), body, timeout_seconds)
+                break
+            except ProviderError as exc:
+                if exc.status_code != 400 or not _adjust_rejected_body(body, str(exc)):
+                    raise
 
-        _raise_for_httpx_response(resp)
-        data = resp.json()
         choices = data.get("choices") or []
         if not choices:
             raise ProviderError("Provider returned no choices.", category="invalid_output")
-        content = choices[0].get("message", {}).get("content", "")
+        if choices[0].get("finish_reason") == "length":
+            raise TruncatedOutputError
+        content = (choices[0].get("message") or {}).get("content")
         if not isinstance(content, str) or not content.strip():
             raise ProviderError("Provider returned empty content.", category="invalid_output")
         return content
@@ -235,28 +327,21 @@ class AnthropicAdapter(BaseProviderAdapter):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
-        timeout_seconds: float = 45.0,
+        timeout_seconds: float | None = None,
     ) -> str:
         system_text, convo = self._split_messages(messages)
+        # Current models reject `temperature` and count their thinking toward `max_tokens`.
         body: dict[str, object] = {
             "model": config.selected_model,
             "messages": convo,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
+            "max_tokens": max_tokens + REASONING_TOKEN_ALLOWANCE,
         }
         if system_text:
             body["system"] = system_text
         endpoint = f"{config.base_url.rstrip('/')}/messages"
-        try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                resp = await client.post(endpoint, headers=self._headers(config), json=body)
-        except httpx.TimeoutException as exc:
-            raise ProviderError(str(exc), category="timeout", retryable=True) from exc
-        except httpx.HTTPError as exc:
-            raise ProviderError(str(exc), category="network", retryable=True) from exc
-
-        _raise_for_httpx_response(resp)
-        data = resp.json()
+        data = await _post_json(config, endpoint, self._headers(config), body, timeout_seconds)
+        if data.get("stop_reason") == "max_tokens":
+            raise TruncatedOutputError
         blocks = data.get("content") or []
         text_parts = [
             b.get("text", "")
@@ -382,27 +467,25 @@ class GeminiAdapter(BaseProviderAdapter):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
-        timeout_seconds: float = 45.0,
+        timeout_seconds: float | None = None,
     ) -> str:
         endpoint = (
             f"{config.base_url.rstrip('/')}/models/{config.selected_model}:generateContent"
         )
-        payload = self._build_payload(messages, temperature, max_tokens, json_mode)
-        try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                resp = await client.post(endpoint, headers=self._headers(config), json=payload)
-        except httpx.TimeoutException as exc:
-            raise ProviderError(str(exc), category="timeout", retryable=True) from exc
-        except httpx.HTTPError as exc:
-            raise ProviderError(str(exc), category="network", retryable=True) from exc
-
-        _raise_for_httpx_response(resp)
-        data = resp.json()
+        # Gemini counts its thinking toward `maxOutputTokens`.
+        payload = self._build_payload(
+            messages, temperature, max_tokens + REASONING_TOKEN_ALLOWANCE, json_mode
+        )
+        data = await _post_json(config, endpoint, self._headers(config), payload, timeout_seconds)
         candidates = data.get("candidates") or []
         if not candidates:
             raise ProviderError("Gemini returned no candidates.", category="invalid_output")
-        parts = candidates[0].get("content", {}).get("parts") or []
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+        if candidates[0].get("finishReason") == "MAX_TOKENS":
+            raise TruncatedOutputError
+        parts = (candidates[0].get("content") or {}).get("parts") or []
+        text = "".join(
+            p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")
+        ).strip()
         if not text:
             raise ProviderError("Gemini returned empty content.", category="invalid_output")
         return text

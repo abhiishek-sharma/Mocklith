@@ -10,7 +10,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: true,
     supportsModelDiscovery: true,
-    suggestedModels: ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini", "o4-mini"],
+    suggestedModels: ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"],
   },
   {
     id: "anthropic",
@@ -20,7 +20,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: false,
     supportsModelDiscovery: true,
-    suggestedModels: ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"],
+    suggestedModels: ["claude-sonnet-5-6", "claude-haiku-5-5", "claude-sonnet-4-6"],
   },
   {
     id: "gemini",
@@ -30,7 +30,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: true,
     supportsModelDiscovery: true,
-    suggestedModels: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+    suggestedModels: ["gemini-3.8-flash", "gemini-2.5-pro", "gemini-2.5-flash"],
   },
   {
     id: "groq",
@@ -40,7 +40,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: false,
     supportsModelDiscovery: true,
-    suggestedModels: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen-qwq-32b"],
+    suggestedModels: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
   },
   {
     id: "openrouter",
@@ -50,7 +50,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: true,
     supportsModelDiscovery: true,
-    suggestedModels: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.5-flash"],
+    suggestedModels: ["openai/gpt-6-luna", "anthropic/claude-sonnet-5.6", "google/gemini-3.8-flash"],
   },
   {
     id: "together",
@@ -60,10 +60,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: false,
     supportsModelDiscovery: true,
-    suggestedModels: [
-      "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-      "Qwen/Qwen2.5-Coder-32B-Instruct",
-    ],
+    suggestedModels: ["zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4.1-Flash", "Qwen/Qwen3.5-9B"],
   },
   {
     id: "deepseek",
@@ -73,7 +70,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: false,
     supportsModelDiscovery: true,
-    suggestedModels: ["deepseek-chat", "deepseek-reasoner"],
+    suggestedModels: ["deepseek-flash", "deepseek-v4-pro"],
   },
   {
     id: "mistral",
@@ -83,7 +80,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: true,
     supportsModelDiscovery: true,
-    suggestedModels: ["mistral-large-latest", "mistral-small-latest", "codestral-latest"],
+    suggestedModels: ["mistral-large-latest", "mistral-small-latest"],
   },
   {
     id: "ollama",
@@ -129,7 +126,8 @@ export const providerConfigFormSchema = z
     baseUrl: z
       .string()
       .trim()
-      .url("Base URL must be a valid http(s) URL"),
+      .url("Base URL must be a valid http(s) URL")
+      .regex(/^https?:\/\//i, "Base URL must be a valid http(s) URL"),
     apiKey: z.string().trim(),
     selectedModel: z.string().trim().min(1, "Please select or enter a model ID"),
     isDefault: z.boolean().default(false),

@@ -2,13 +2,14 @@
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import AsyncIterator
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.providers.adapters import ProviderError, get_adapter
+from app.providers.adapters import ProviderError, TruncatedOutputError, get_adapter
 from app.providers.schemas import (
     ChatMessage,
     ModelSelectionRequest,
@@ -20,10 +21,14 @@ from app.providers.selector import select_best_model
 
 TModel = TypeVar("TModel", bound=BaseModel)
 
+# How far to raise the output limit when a model stops before finishing its answer.
+TRUNCATION_BUDGET_FACTOR = 4
+
 
 def extract_json_payload(raw_text: str) -> str:
     """Extract clean JSON object text from markdown code fences or surrounding prose."""
-    stripped = raw_text.strip()
+    # Some locally served reasoning models put their thinking in front of the answer.
+    stripped = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL).strip()
     if stripped.startswith("```"):
         lines = stripped.splitlines()
         if lines and lines[0].startswith("```"):
@@ -96,6 +101,7 @@ async def complete_with_resilience(
 
     for idx, cfg in enumerate(candidates):
         adapter = get_adapter(cfg.provider_id)
+        token_budget = max_tokens
         for retry in range(max_retries + 1):
             total_attempts += 1
             started = time.perf_counter()
@@ -104,7 +110,7 @@ async def complete_with_resilience(
                     cfg,
                     messages,
                     temperature=temperature,
-                    max_tokens=max_tokens,
+                    max_tokens=token_budget,
                     json_mode=json_mode,
                 )
                 elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -119,7 +125,12 @@ async def complete_with_resilience(
                 )
             except ProviderError as exc:
                 last_error = exc
-                if exc.retryable and retry < max_retries:
+                if isinstance(exc, TruncatedOutputError) and token_budget == max_tokens:
+                    token_budget = max_tokens * TRUNCATION_BUDGET_FACTOR
+                    continue
+                # A model that was too slow once is likely to be too slow again.
+                retry_limit = min(max_retries, 1) if exc.category == "timeout" else max_retries
+                if exc.retryable and retry < retry_limit:
                     await asyncio.sleep(base_backoff_seconds * (2**retry))
                     continue
                 break
@@ -145,16 +156,15 @@ async def generate_structured_output(
 ) -> tuple[TModel, ProviderInvocationMeta]:
     """Generate and validate structured JSON output against a Pydantic schema with repair."""
     schema_hint = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+    format_rules = (
+        "Return ONLY valid JSON conforming strictly to this JSON Schema. "
+        f"Do not wrap in prose.\n{schema_hint}"
+    )
+    # Several servers accept only one system message, and only as the first one.
+    system_parts = [m.content for m in messages if m.role == "system"]
     augmented_messages = [
-        *messages,
-        ChatMessage(
-            role="system",
-            content=(
-                "Return ONLY valid JSON conforming strictly to this JSON Schema. "
-                "Do not wrap in prose.\n"
-                f"{schema_hint}"
-            ),
-        ),
+        ChatMessage(role="system", content="\n\n".join([*system_parts, format_rules])),
+        *(m for m in messages if m.role != "system"),
     ]
 
     raw_text, meta = await complete_with_resilience(
