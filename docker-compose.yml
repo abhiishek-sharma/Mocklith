@@ -27,6 +27,8 @@ services:
       CODE_RUNNER_MAX_MEMORY_MB: ${CODE_RUNNER_MAX_MEMORY_MB:-256}
       CODE_RUNNER_TIMEOUT_SECONDS: ${CODE_RUNNER_TIMEOUT_SECONDS:-8}
       CODE_RUNNER_MAX_OUTPUT_BYTES: ${CODE_RUNNER_MAX_OUTPUT_BYTES:-65536}
+      # /tmp is mounted noexec, so compiled programs have to run from the sandbox mount.
+      TMPDIR: /var/tmp/mocklith-sandbox
     ports:
       - "${CODE_RUNNER_PORT:-8200}:8200"
     read_only: true
@@ -80,8 +82,8 @@ services:
 
   web:
     build:
-      context: ./apps/web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/web/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8100}
     restart: unless-stopped
