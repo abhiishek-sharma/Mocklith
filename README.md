@@ -42,7 +42,7 @@ Turn a job description or resume into a written mock interview. Mocklith asks fo
 
 ![Mocklith homepage with interview and resume entry points and an interactive feedback preview](docs/screenshots/homepage.png)
 
-The homepage lets you switch between example feedback, an interview plan, and a suggested resume edit.
+The homepage shows how an interview goes and lets you switch between example feedback, an interview plan, and a suggested resume edit.
 
 <details>
 <summary><b>Interview room</b></summary>
@@ -105,10 +105,10 @@ mocklith/
 ## Install from an npm tarball
 
 On macOS, Windows, or Linux, install Node.js 20+ and Python 3.11+ first.
-Download `mocklith-0.1.14.tgz` from the [GitHub release](https://github.com/abhiishek-sharma/Mocklith/releases/tag/v0.1.14), then run these commands from the download directory.
+Download the `.tgz` file from the [latest GitHub release](https://github.com/abhiishek-sharma/Mocklith/releases/latest), then run these commands from the download directory. The same commands update an older version.
 
 ```bash
-npm install -g ./mocklith-0.1.14.tgz
+npm install -g ./mocklith-*.tgz
 mocklith setup
 mocklith start
 ```
@@ -234,7 +234,7 @@ ADMIN_PASSWORD=...          # choose your own
 ADMIN_SESSION_SECRET=...    # a long random string
 ```
 
-The admin page stays closed until you set your own `ADMIN_PASSWORD`. Each student adds their own AI provider, and their interviews stay in their own browser. See [the code runner's settings](docs/code-runner-sandbox.md#many-candidates-at-once) for coding rounds with a large group.
+The admin page stays closed until you set your own `ADMIN_PASSWORD`. Each student adds their own AI provider, and their interviews stay in their own browser. Once `API_CORS_ORIGINS` holds an address other than your own computer, Mocklith connects only to AI services on the public internet. To let students use one on your network, such as a shared Ollama server, set `ALLOWED_PRIVATE_AI_HOSTS=ollama.example.lan:11434`. See [the code runner's settings](docs/code-runner-sandbox.md#many-candidates-at-once) for coding rounds with a large group.
 
 ## Quick Start (Local Development)
 
