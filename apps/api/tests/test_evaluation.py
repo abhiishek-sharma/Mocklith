@@ -1,5 +1,8 @@
 """Tests for post-interview evaluation scoring, recommendation bands, and report generation."""
 
+import copy
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,117 +18,120 @@ def test_recommendation_band_thresholds() -> None:
     assert map_score_to_recommendation(40) == "Not Recommended"
 
 
-def test_generate_report_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
-        return """{
-          "technical_score": 82,
-          "problem_solving_evaluation": "Structured decomposition of edge cases.",
-          "written_communication_evaluation": "Clear and concise written explanations.",
-          "competency_scores": [
-            {
-              "competency": "API Design",
-              "score": 86,
-              "evidence_level": "strong",
-              "summary": "Demonstrated idempotency and pagination design."
-            }
-          ],
-          "strengths": ["Clear trade-off reasoning"],
-          "weaknesses": ["Missed rate-limit header conventions"],
-          "knowledge_gaps": ["Retry-After header semantics"],
-          "recommendations": ["Practice RFC 9110 caching/rate-limit headers"],
-          "job_readiness_assessment": "Ready for senior backend interviews.",
-          "question_evaluations": [
-            {
-              "question_id": "q1",
-              "question": "How do you design idempotent REST APIs?",
-              "candidate_response": "Use an Idempotency-Key header stored atomically.",
-              "competency_assessed": "API Design",
-              "score": 86,
-              "evaluation": "Accurate atomic persistence approach.",
-              "correct_elements": ["Idempotency-Key header", "Atomic DB constraint"],
-              "missing_concepts": ["TTL expiration policy"],
-              "incorrect_claims": [],
-              "ideal_answer": "Persist request hash and response atomically with TTL.",
-              "improvement_guidance": "Discuss key TTL and payload mismatch handling."
-            }
-          ]
-        }"""
+EVALUATION = """{
+  "technical_score": 82,
+  "problem_solving_evaluation": "Structured decomposition of edge cases.",
+  "written_communication_evaluation": "Clear and concise written explanations.",
+  "competency_scores": [
+    {
+      "competency": "API Design",
+      "score": 86,
+      "evidence_level": "strong",
+      "summary": "Demonstrated idempotency and pagination design."
+    }
+  ],
+  "strengths": ["Clear trade-off reasoning"],
+  "weaknesses": ["Missed rate-limit header conventions"],
+  "knowledge_gaps": ["Retry-After header semantics"],
+  "recommendations": ["Practice RFC 9110 caching/rate-limit headers"],
+  "job_readiness_assessment": "Ready for senior backend interviews.",
+  "question_evaluations": [
+    {
+      "question_id": "q1",
+      "question": "How do you design idempotent REST APIs?",
+      "candidate_response": "Use an Idempotency-Key header stored atomically.",
+      "competency_assessed": "API Design",
+      "score": 86,
+      "evaluation": "Accurate atomic persistence approach.",
+      "correct_elements": ["Idempotency-Key header", "Atomic DB constraint"],
+      "missing_concepts": ["TTL expiration policy"],
+      "incorrect_claims": [],
+      "ideal_answer": "Persist request hash and response atomically with TTL.",
+      "improvement_guidance": "Discuss key TTL and payload mismatch handling."
+    }
+  ]
+}"""
 
-    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
-
-    payload = {
-        "state": {
-            "id": "sess-eval-1",
-            "title": "Backend Engineer",
-            "status": "completed",
-            "jd_analysis": {
-                "job_title": "Backend Engineer",
-                "seniority": "Senior",
-                "role_type": "Backend",
-                "raw_summary": "Backend role.",
-                "assessment_criteria": ["API correctness"],
-            },
-            "candidate_profile": {"skipped": True},
-            "interview_plan": {
-                "id": "plan-1",
-                "role_title": "Backend Engineer",
-                "interview_type": "technical",
-                "intensity": "standard",
-                "company_environment": "SaaS",
-                "estimated_total_minutes": 25,
-                "stages": [
-                    {
-                        "id": "stage-1",
-                        "title": "APIs",
-                        "category": "technical",
-                        "competencies": ["API Design"],
-                    }
-                ],
-            },
-            "turns": [
+PAYLOAD = {
+    "state": {
+        "id": "sess-eval-1",
+        "title": "Backend Engineer",
+        "status": "completed",
+        "jd_analysis": {
+            "job_title": "Backend Engineer",
+            "seniority": "Senior",
+            "role_type": "Backend",
+            "raw_summary": "Backend role.",
+            "assessment_criteria": ["API correctness"],
+        },
+        "candidate_profile": {"skipped": True},
+        "interview_plan": {
+            "id": "plan-1",
+            "role_title": "Backend Engineer",
+            "interview_type": "technical",
+            "intensity": "standard",
+            "company_environment": "SaaS",
+            "estimated_total_minutes": 25,
+            "stages": [
                 {
-                    "id": "q1",
-                    "turn_index": 1,
-                    "stage_id": "stage-1",
-                    "role": "interviewer",
-                    "content": "How do you design idempotent REST APIs?",
-                    "competency": "API Design",
-                    "created_at": "2026-01-01T00:00:00Z",
-                },
-                {
-                    "id": "a1",
-                    "turn_index": 2,
-                    "stage_id": "stage-1",
-                    "role": "candidate",
-                    "content": "Use an Idempotency-Key header stored atomically.",
-                    "competency": "API Design",
-                    "created_at": "2026-01-01T00:01:00Z",
-                },
-            ],
-            "competency_coverage": [
-                {
-                    "competency": "API Design",
-                    "assessed_count": 1,
-                    "evidence_strength": "strong",
+                    "id": "stage-1",
+                    "title": "APIs",
+                    "category": "technical",
+                    "competencies": ["API Design"],
                 }
             ],
         },
-        "provider_configs": [
+        "turns": [
             {
-                "id": "p1",
-                "name": "OpenAI",
-                "provider_id": "openai",
-                "base_url": "https://api.openai.com/v1",
-                "api_key": "sk-test",
-                "selected_model": "gpt-4o-mini",
-                "is_default": True,
-                "enabled": True,
+                "id": "q1",
+                "turn_index": 1,
+                "stage_id": "stage-1",
+                "role": "interviewer",
+                "content": "How do you design idempotent REST APIs?",
+                "competency": "API Design",
+                "created_at": "2026-01-01T00:00:00Z",
+            },
+            {
+                "id": "a1",
+                "turn_index": 2,
+                "stage_id": "stage-1",
+                "role": "candidate",
+                "content": "Use an Idempotency-Key header stored atomically.",
+                "competency": "API Design",
+                "created_at": "2026-01-01T00:01:00Z",
+            },
+        ],
+        "competency_coverage": [
+            {
+                "competency": "API Design",
+                "assessed_count": 1,
+                "evidence_strength": "strong",
             }
         ],
-    }
+    },
+    "provider_configs": [
+        {
+            "id": "p1",
+            "name": "OpenAI",
+            "provider_id": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "api_key": "sk-test",
+            "selected_model": "gpt-4o-mini",
+            "is_default": True,
+            "enabled": True,
+        }
+    ],
+}
+
+
+def test_generate_report_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
+        return EVALUATION
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
 
     with TestClient(app) as client:
-        resp = client.post("/api/v1/evaluation/report", json=payload)
+        resp = client.post("/api/v1/evaluation/report", json=PAYLOAD)
     assert resp.status_code == 200
     report = resp.json()["report"]
     assert report["schema_version"] == "1.0.0"
@@ -133,3 +139,51 @@ def test_generate_report_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     assert report["hiring_recommendation"] == "Hire"
     assert "Simulated Interview Assessment" in report["simulated_assessment_notice"]
     assert len(report["question_evaluations"]) == 1
+
+
+def test_report_covers_every_answer_even_when_the_model_skips_some(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
+        evaluation = json.loads(EVALUATION)
+        evaluation["question_evaluations"][0] = {
+            "question_id": "Q2",
+            "score": 90,
+            "evaluation": "Good.",
+            "ideal_answer": "Use cursors.",
+            "improvement_guidance": "None.",
+        }
+        evaluation["competency_scores"].append(
+            {
+                "competency": "Leadership",
+                "score": 0,
+                "evidence_level": "insufficient",
+                "summary": "Not discussed.",
+            }
+        )
+        return json.dumps(evaluation)
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+    payload = copy.deepcopy(PAYLOAD)
+    state = payload["state"]
+    question, answer = state["turns"]
+    answer["evaluation_snapshot"] = {"evidence_summary": "Mostly right.", "score_hint": 65}
+    state["turns"] += [
+        {**question, "id": "q2", "turn_index": 3, "content": "How do you paginate?"},
+        {**answer, "id": "a2", "turn_index": 4, "content": "With cursors."},
+        # Asked, but the candidate ended the interview before answering.
+        {**question, "id": "q3", "turn_index": 5, "content": "How do you cache?"},
+    ]
+    state["competency_coverage"].append({"competency": "Leadership", "assessed_count": 0})
+
+    with TestClient(app) as client:
+        report = client.post("/api/v1/evaluation/report", json=payload).json()["report"]
+
+    first, second = report["question_evaluations"]
+    assert (first["score"], first["evaluation"]) == (65, "Mostly right.")
+    assert (second["score"], second["question"]) == (90, "How do you paginate?")
+    assert second["candidate_response"] == "With cursors."
+    # The competency nobody asked about neither lowers the score nor shows up as a zero.
+    assert report["overall_score"] == 84
+    assert [c["competency"] for c in report["competency_scores"]] == ["API Design"]
+    assert "Leadership" in report["recommendations"][-1]

@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = Field(default=5, ge=1, le=25)
     rate_limit_requests_per_minute: int = Field(default=60, ge=5, le=1000)
     mocklith_coach_local_model: str = ""
+    rate_limit_requests_per_minute_per_address: int = Field(default=3000, ge=5)
 
     admin_username: str = "admin"
     admin_password: str = "change-me-admin-password"

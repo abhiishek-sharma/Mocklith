@@ -8,7 +8,8 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.providers.adapters import ProviderError, get_adapter
+from app.providers.adapters import ProviderError, TruncatedOutputError, get_adapter
+from app.providers.lenient import fit, read_json
 from app.providers.schemas import (
     ChatMessage,
     ModelSelectionRequest,
@@ -21,22 +22,8 @@ from app.providers.selector import select_best_model
 TModel = TypeVar("TModel", bound=BaseModel)
 MAX_RATE_LIMIT_WAIT_SECONDS = 30
 
-
-def extract_json_payload(raw_text: str) -> str:
-    """Extract clean JSON object text from markdown code fences or surrounding prose."""
-    stripped = raw_text.strip()
-    if stripped.startswith("```"):
-        lines = stripped.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip().startswith("```"):
-            lines = lines[:-1]
-        stripped = "\n".join(lines).strip()
-    start = stripped.find("{")
-    end = stripped.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        return stripped[start : end + 1]
-    return stripped
+# How far to raise the output limit when a model stops before finishing its answer.
+TRUNCATION_BUDGET_FACTOR = 4
 
 
 def _ordered_candidates(
@@ -82,7 +69,7 @@ async def complete_with_resilience(
     output_schema: dict | None = None,
     max_retries: int = 2,
     base_backoff_seconds: float = 0.4,
-    timeout_seconds: float = 45.0,
+    timeout_seconds: float | None = None,
 ) -> tuple[str, ProviderInvocationMeta]:
     """Execute a completion with exponential backoff and optional fallback."""
     candidates = _ordered_candidates(
@@ -100,6 +87,7 @@ async def complete_with_resilience(
 
     for idx, cfg in enumerate(candidates):
         adapter = get_adapter(cfg.provider_id)
+        token_budget = max_tokens
         for retry in range(max_retries + 1):
             total_attempts += 1
             started = time.perf_counter()
@@ -108,7 +96,7 @@ async def complete_with_resilience(
                     cfg,
                     messages,
                     temperature=temperature,
-                    max_tokens=max_tokens,
+                    max_tokens=token_budget,
                     json_mode=json_mode,
                     output_schema=output_schema,
                     timeout_seconds=timeout_seconds,
@@ -125,9 +113,13 @@ async def complete_with_resilience(
                 )
             except ProviderError as exc:
                 last_error = exc
-                if exc.category == "invalid_output" and retry > 0:
-                    break
-                if exc.retryable and retry < max_retries:
+                if isinstance(exc, TruncatedOutputError) and token_budget == max_tokens:
+                    token_budget = max_tokens * TRUNCATION_BUDGET_FACTOR
+                    continue
+                # A model that was too slow or gave nothing twice is likely to do so again.
+                slow_or_empty = exc.category in ("timeout", "invalid_output")
+                retry_limit = min(max_retries, 1) if slow_or_empty else max_retries
+                if exc.retryable and retry < retry_limit:
                     backoff = base_backoff_seconds * (2**retry)
                     if exc.retry_after_seconds is not None:
                         backoff = max(backoff, exc.retry_after_seconds)
@@ -156,21 +148,21 @@ async def generate_structured_output(
     coding_required: bool = False,
     temperature: float = 0.1,
     max_tokens: int = 2500,
-    timeout_seconds: float = 45.0,
+    timeout_seconds: float | None = None,
 ) -> tuple[TModel, ProviderInvocationMeta]:
     """Generate and validate structured JSON output against a Pydantic schema with repair."""
     output_schema = schema.model_json_schema()
     schema_hint = json.dumps(output_schema, separators=(",", ":"))
+    format_rules = (
+        "Return ONLY valid JSON conforming strictly to this JSON Schema. "
+        "Do not wrap in prose, and write every text value as plain text without Markdown.\n"
+        f"{schema_hint}"
+    )
+    # Several servers accept only one system message, and only as the first one.
+    system_parts = [m.content for m in messages if m.role == "system"]
     augmented_messages = [
-        *messages,
-        ChatMessage(
-            role="system",
-            content=(
-                "Return ONLY valid JSON conforming strictly to this JSON Schema. "
-                "Do not wrap in prose.\n"
-                f"{schema_hint}"
-            ),
-        ),
+        ChatMessage(role="system", content="\n\n".join([*system_parts, format_rules])),
+        *(m for m in messages if m.role != "system"),
     ]
 
     raw_text, meta = await complete_with_resilience(
@@ -190,8 +182,7 @@ async def generate_structured_output(
     )
 
     try:
-        cleaned = extract_json_payload(raw_text)
-        return schema.model_validate_json(cleaned), meta
+        return fit(schema, read_json(raw_text)), meta
     except (ValidationError, ValueError) as first_exc:
         repair_messages = [
             *augmented_messages,
@@ -222,11 +213,11 @@ async def generate_structured_output(
             timeout_seconds=timeout_seconds,
         )
         try:
-            cleaned_repair = extract_json_payload(repaired_text)
-            return schema.model_validate_json(cleaned_repair), repair_meta
+            return fit(schema, read_json(repaired_text), fill_missing=True), repair_meta
         except (ValidationError, ValueError) as second_exc:
             raise ProviderError(
-                f"Structured output validation failed after repair: {str(second_exc)[:250]}",
+                "The model did not reply in the format Mocklith needs, even after a second try. "
+                "Try again, or choose a more capable model.",
                 category="invalid_output",
                 retryable=False,
             ) from second_exc

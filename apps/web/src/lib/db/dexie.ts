@@ -1,9 +1,11 @@
 import Dexie, { type Table } from "dexie";
 import type { JobFitProfile } from "@/lib/job-fit";
 import type { JobApplication, JobSearchFilters } from "@/lib/job-search";
+import { newId } from "@/lib/utils";
 import type {
   AppPreferences,
   CandidateProfile,
+  InterviewDraft,
   InterviewReport,
   InterviewSessionState,
   ProviderConfig,
@@ -74,7 +76,7 @@ export async function saveDocument(input: Omit<SavedDocument, "id" | "updatedAt"
     const firstLine = text.split("\n")[0];
     const document: SavedDocument = {
       ...input,
-      id: existing?.id ?? crypto.randomUUID(),
+      id: existing?.id ?? newId(),
       title: (input.title?.trim() || existing?.title || fileTitle || firstLine).slice(0, 100),
       text,
       file: input.file ?? existing?.file,
@@ -180,8 +182,16 @@ export async function saveSession(session: InterviewSessionState): Promise<void>
   });
 }
 
+/** Save unsent work without marking the session as changed. */
+export async function saveSessionDraft(id: string, draft: InterviewDraft): Promise<void> {
+  await db.sessions.update(id, { draft });
+}
+
 export async function deleteSession(id: string): Promise<void> {
-  await db.transaction("rw", db.sessions, db.reports, async () => {
+  await db.transaction("rw", db.sessions, db.reports, db.candidateProfiles, async () => {
+    const session = await db.sessions.get(id);
+    // The saved profile holds resume details, so it goes with the interview it was made for.
+    if (session?.candidateProfile) await db.candidateProfiles.delete(session.candidateProfile.id);
     await db.sessions.delete(id);
     await db.reports.where("sessionId").equals(id).delete();
   });

@@ -2,8 +2,10 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.database import init_db
@@ -15,6 +17,12 @@ async def lifespan(_app: FastAPI):
     """Initialize operational database tables on startup."""
     init_db()
     yield
+
+
+async def explain_invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Name what is wrong without repeating the input, which may hold an API key or broken text."""
+    detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 def create_app() -> FastAPI:
@@ -35,6 +43,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    app.add_exception_handler(RequestValidationError, explain_invalid_request)
     app.include_router(health.router)
     app.include_router(providers.router)
     app.include_router(analysis.router)

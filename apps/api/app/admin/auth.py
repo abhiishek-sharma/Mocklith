@@ -20,8 +20,9 @@ def _serializer() -> URLSafeTimedSerializer:
 def verify_admin_credentials(username: str, password: str) -> bool:
     """Compare supplied admin credentials in constant time."""
     settings = get_settings()
-    user_ok = secrets.compare_digest(username.strip(), settings.admin_username)
-    pass_ok = secrets.compare_digest(password, settings.admin_password)
+    # compare_digest only accepts non-ASCII text as bytes.
+    user_ok = secrets.compare_digest(username.strip().encode(), settings.admin_username.encode())
+    pass_ok = secrets.compare_digest(password.encode(), settings.admin_password.encode())
     return user_ok and pass_ok
 
 

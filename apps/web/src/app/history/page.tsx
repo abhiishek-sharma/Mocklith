@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import { formatRelativeDate } from "@/lib/utils";
+import { formatRelativeDate, SESSION_STATUS_LABELS } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
 export default function HistoryPage() {
@@ -123,6 +123,7 @@ export default function HistoryPage() {
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="all">All Statuses</option>
+                <option value="ready">Ready</option>
                 <option value="completed">Completed</option>
                 <option value="in_progress">In Progress</option>
                 <option value="paused">Paused</option>
@@ -165,7 +166,7 @@ export default function HistoryPage() {
                                   : "warning"
                             }
                           >
-                            {session.status.replace("_", " ")}
+                            {SESSION_STATUS_LABELS[session.status]}
                           </Badge>
                           {rep && (
                             <Badge variant="primary">

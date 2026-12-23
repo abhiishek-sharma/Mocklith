@@ -159,7 +159,8 @@ def test_local_coach_uses_ollama_even_without_a_saved_provider(
         assert config.base_url == "http://127.0.0.1:11434/v1"
         assert config.selected_model == model
         assert not config.api_key
-        assert kwargs["timeout_seconds"] == 120
+        # The adapter then allows a model on this computer ten minutes.
+        assert kwargs["timeout_seconds"] is None
         return json.dumps(lesson)
 
     monkeypatch.setattr(OpenAICompatibleAdapter, "list_models", list_models)

@@ -222,6 +222,19 @@ they appear in **Applications** with any recruiter feedback. To remove a
 bookmark, use **Remove** beside it in **Saved jobs**. Mocklith keeps the
 résumé file and tracker on your device.
 
+## Host it for a class
+
+Start the stack with `docker compose up --build` after setting these in `.env`, with the address your students will open in place of `mocklith.example.edu`:
+
+```bash
+NEXT_PUBLIC_API_URL=http://mocklith.example.edu:8100
+API_CORS_ORIGINS=http://mocklith.example.edu:3100
+ADMIN_PASSWORD=...          # choose your own
+ADMIN_SESSION_SECRET=...    # a long random string
+```
+
+Each student adds their own AI provider, and their interviews stay in their own browser. See [the code runner's settings](docs/code-runner-sandbox.md#many-candidates-at-once) for coding rounds with a large group.
+
 ## Quick Start (Local Development)
 
 ### Prerequisites

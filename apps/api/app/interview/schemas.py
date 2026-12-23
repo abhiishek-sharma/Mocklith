@@ -22,7 +22,7 @@ SessionStatus = Literal[
 
 
 class InterviewStage(BaseModel):
-    id: str
+    id: str = ""
     title: str
     category: InterviewType
     competencies: list[str] = Field(min_length=1)
@@ -35,12 +35,12 @@ class InterviewStage(BaseModel):
 
 
 class InterviewPlan(BaseModel):
-    id: str
+    id: str = ""
     role_title: str
     interview_type: InterviewType
     intensity: InterviewIntensity
     company_environment: str
-    estimated_total_minutes: int = Field(ge=10, le=180)
+    estimated_total_minutes: int = Field(default=30, ge=10, le=180)
     stages: list[InterviewStage] = Field(min_length=1)
 
 
@@ -166,7 +166,7 @@ class AnswerAssessmentOutput(BaseModel):
 
 
 class GeneratedQuestionOutput(BaseModel):
-    question: str
+    question: str = Field(min_length=1)
     competency: str
     requires_coding_task: bool = False
     coding_task: CodingTask | None = None
@@ -177,4 +177,5 @@ class InterviewTurnResponse(BaseModel):
     interviewer_message: str
     transition_action: Literal["start", "follow_up", "next_question", "advance_stage", "complete"]
     assessment: AnswerAssessmentOutput | None = None
+    # Absent when an interview ends without an answer to assess.
     meta: ProviderInvocationMeta | None = None

@@ -21,6 +21,8 @@ from app.providers.adapters import ProviderError
 
 router = APIRouter(prefix="/api/v1/interview", tags=["interview"])
 
+HEARTBEAT_SECONDS = 15.0
+
 
 @router.post(
     "/plan",
@@ -79,13 +81,18 @@ async def stream_interview_turn(payload: SubmitTurnRequest) -> StreamingResponse
     """Stream the adaptive interviewer's response and emit the updated structured state."""
 
     async def event_stream() -> AsyncIterator[str]:
+        turn = asyncio.create_task(submit_candidate_turn(payload))
         try:
-            result = await submit_candidate_turn(payload)
+            # A slow model stays silent for minutes, and proxies close connections that do.
+            while not (await asyncio.wait({turn}, timeout=HEARTBEAT_SECONDS))[0]:
+                yield ": waiting\n\n"
+            result = turn.result()
             words = result.interviewer_message.split(" ")
+            pause = min(0.01, 1 / len(words))
             for idx, word in enumerate(words):
                 chunk = word if idx == 0 else f" {word}"
                 yield f"event: token\ndata: {json.dumps({'text': chunk})}\n\n"
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(pause)
             yield f"event: state\ndata: {result.model_dump_json()}\n\n"
             yield "event: done\ndata: {}\n\n"
         except ProviderError as exc:
@@ -94,5 +101,8 @@ async def stream_interview_turn(payload: SubmitTurnRequest) -> StreamingResponse
         except ValueError as exc:
             err_payload = json.dumps({"category": "bad_request", "detail": str(exc)})
             yield f"event: error\ndata: {err_payload}\n\n"
+        finally:
+            # The candidate may have left, and the model call costs them money.
+            turn.cancel()
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

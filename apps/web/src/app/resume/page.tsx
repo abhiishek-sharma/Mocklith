@@ -9,10 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/feedback";
 import { Input, Textarea } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
+import { postJson } from "@/lib/api-client";
 import type { SavedDocument } from "@/lib/db/dexie";
-import { extractDocument, readApiResult } from "@/lib/document-upload";
+import { extractDocument } from "@/lib/document-upload";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
+import { downloadFile } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
 interface GitHubSnapshot {
@@ -35,24 +36,6 @@ interface ResumeReview {
     }>;
   };
   latex: string;
-}
-
-function download(filename: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-async function post<T>(path: string, payload: object, failure: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/analysis/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return readApiResult(response, failure);
 }
 
 export default function ResumePage() {
@@ -81,7 +64,7 @@ export default function ResumePage() {
   }
 
   async function importProfile() {
-    const data = await post<GitHubSnapshot>("github", {
+    const data = await postJson<GitHubSnapshot>("/api/v1/analysis/github", {
       profile: profile.trim(),
       token: token.trim() || undefined,
     }, "GitHub import failed");
@@ -99,7 +82,7 @@ export default function ResumePage() {
     if (text.length < 20 || text.length > 50000) {
       throw new Error("Enter 20 to 50,000 characters of resume text.");
     }
-    const result = await post<ResumeReview>("resume/review", {
+    const result = await postJson<ResumeReview>("/api/v1/analysis/resume/review", {
       resume_text: text,
       evidence: snapshot?.review_evidence ?? [],
       provider_configs: configs.map(toRuntimeProviderPayload),
@@ -186,7 +169,7 @@ export default function ResumePage() {
                   {!snapshot.complete && <Alert variant="warning">Partial import. {snapshot.warnings.join(" ")}</Alert>}
                   <Button
                     variant="outline"
-                    onClick={() => download(`github-${snapshot.profile.login}.json`, JSON.stringify(snapshot, null, 2), "application/json")}
+                    onClick={() => downloadFile(`github-${snapshot.profile.login}.json`, JSON.stringify(snapshot, null, 2), "application/json")}
                   >
                     <Download className="h-4 w-4" /> Export GitHub JSON
                   </Button>
@@ -310,7 +293,7 @@ export default function ResumePage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              <Button onClick={() => download("main.tex", review.latex, "application/x-tex;charset=utf-8")}>
+              <Button onClick={() => downloadFile("main.tex", review.latex, "application/x-tex;charset=utf-8")}>
                 <Download className="h-4 w-4" /> Download sb2nov LaTeX
               </Button>
               {review.draft && (

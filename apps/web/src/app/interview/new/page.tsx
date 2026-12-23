@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
+import { postJson } from "@/lib/api-client";
 import { extractDocument } from "@/lib/document-upload";
 import { saveCandidateProfile, saveDocument, type SavedDocument } from "@/lib/db/dexie";
 import {
@@ -29,6 +29,7 @@ import {
   mapProfileToApi,
   toRuntimeProviderPayload,
 } from "@/lib/mappers";
+import { newId } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import type {
   CandidateProfile,
@@ -41,6 +42,10 @@ import type {
 } from "@/types/mocklith";
 
 type WizardStep = 1 | 2 | 3 | 4;
+
+// The mappers read API payloads field by field and fill in defaults.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type ApiResult = any;
 
 export default function NewInterviewPage() {
   const router = useRouter();
@@ -66,6 +71,7 @@ export default function NewInterviewPage() {
   const [discoveryQa, setDiscoveryQa] = useState<Array<{ question: string; answer: string }>>([]);
   const [pendingDiscoveryQ, setPendingDiscoveryQ] = useState<string | null>(null);
   const [pendingDiscoveryA, setPendingDiscoveryA] = useState("");
+  const [discoveryDone, setDiscoveryDone] = useState(false);
   const [skipExperience, setSkipExperience] = useState(false);
 
   // Step 3: Analysis Results
@@ -73,13 +79,21 @@ export default function NewInterviewPage() {
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
 
   // Step 4: Setup & Plan
-  const [interviewType, setInterviewType] = useState<InterviewType>(
-    preferences.defaultInterviewType,
-  );
-  const [intensity, setIntensity] = useState<InterviewIntensity>(preferences.defaultIntensity);
+  // Saved defaults load after the first render, so only a choice made here is kept in state.
+  const [chosenType, setChosenType] = useState<InterviewType | null>(null);
+  const [chosenIntensity, setChosenIntensity] = useState<InterviewIntensity | null>(null);
+  const intensity = chosenIntensity ?? preferences.defaultIntensity;
   const [companyEnvironment, setCompanyEnvironment] = useState("Product Engineering Team");
   const [selectedConfigId, setSelectedConfigId] = useState<string>("");
   const [interviewPlan, setInterviewPlan] = useState<InterviewPlan | null>(null);
+  const [plannedSetup, setPlannedSetup] = useState("");
+
+  // "Mixed" is the unset default. Then the type that the job description points to is a better start.
+  const suggestedType =
+    preferences.defaultInterviewType === "mixed" ? jdAnalysis?.likelyInterviewCategories[0] : undefined;
+  const interviewType = chosenType ?? suggestedType ?? preferences.defaultInterviewType;
+  const setup = JSON.stringify([interviewType, intensity, companyEnvironment.trim()]);
+  const planIsOutdated = interviewPlan !== null && plannedSetup !== setup;
 
   const enabledConfigs = providerConfigs.filter((c) => c.enabled);
 
@@ -119,30 +133,19 @@ export default function NewInterviewPage() {
     setError(null);
     setLoading(true);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/analysis/${source}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...(isResume ? { raw_text: text.trim() } : { jd_text: text.trim() }),
-          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-          preferred_config_id: selectedConfigId || undefined,
-          allow_fallback: preferences.allowProviderFallback,
-        }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || `Analysis failed (${resp.status})`);
-      }
-      const data = await resp.json();
+      const data = await postJson<ApiResult>(`/api/v1/analysis/${source}`, {
+        ...(isResume ? { raw_text: text.trim() } : { jd_text: text.trim() }),
+        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+        preferred_config_id: selectedConfigId || undefined,
+        allow_fallback: preferences.allowProviderFallback,
+      }, "Analysis failed");
       const mapped = mapJDAnalysisFromApi(data.analysis);
       setInterviewPlan(null);
       setJdAnalysis(mapped);
-      if (mapped.likelyInterviewCategories.length > 0) {
-        setInterviewType(mapped.likelyInterviewCategories[0]);
-      }
+      setChosenType(null);
       if (isResume) {
         const profile = mapProfileFromApi(data.profile);
-        await saveCandidateProfile(profile);
+        if (preferences.saveHistory) await saveCandidateProfile(profile);
         setCandidateProfile(profile);
         setSkipExperience(false);
         setStep(3);
@@ -168,32 +171,25 @@ export default function NewInterviewPage() {
   }
 
   async function handleAskDiscoveryQuestion() {
-    if (!jdAnalysis || enabledConfigs.length === 0) return;
+    if (!jdAnalysis) return;
+    if (enabledConfigs.length === 0) {
+      setError("Please add and enable an AI provider in AI Providers settings first.");
+      return;
+    }
+    if (pendingDiscoveryA.trim()) handleSaveDiscoveryAnswer();
     setError(null);
     setLoading(true);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/analysis/profile/discovery-question`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jd_analysis: mapJDAnalysisToApi(jdAnalysis),
-          current_profile_notes: [resumeText, manualNotes].filter(Boolean).join("\n"),
-          previous_qa: discoveryQa,
-          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-          preferred_config_id: selectedConfigId || undefined,
-          allow_fallback: preferences.allowProviderFallback,
-        }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || "Could not generate discovery question");
-      }
-      const data = await resp.json();
-      if (data.output.done) {
-        setPendingDiscoveryQ(null);
-      } else {
-        setPendingDiscoveryQ(data.output.question);
-      }
+      const data = await postJson<ApiResult>("/api/v1/analysis/profile/discovery-question", {
+        jd_analysis: mapJDAnalysisToApi(jdAnalysis),
+        current_profile_notes: [resumeText, manualNotes].filter(Boolean).join("\n"),
+        previous_qa: answeredQuestions(),
+        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+        preferred_config_id: selectedConfigId || undefined,
+        allow_fallback: preferences.allowProviderFallback,
+      }, "Could not generate discovery question");
+      setDiscoveryDone(Boolean(data.output.done));
+      setPendingDiscoveryQ(data.output.done ? null : data.output.question);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Discovery question error");
     } finally {
@@ -201,12 +197,17 @@ export default function NewInterviewPage() {
     }
   }
 
+  /** Saved answers, plus one that is typed but not saved yet. */
+  function answeredQuestions() {
+    const answer = pendingDiscoveryA.trim();
+    return pendingDiscoveryQ && answer
+      ? [...discoveryQa, { question: pendingDiscoveryQ, answer }]
+      : discoveryQa;
+  }
+
   function handleSaveDiscoveryAnswer() {
     if (!pendingDiscoveryQ || !pendingDiscoveryA.trim()) return;
-    setDiscoveryQa((prev) => [
-      ...prev,
-      { question: pendingDiscoveryQ, answer: pendingDiscoveryA.trim() },
-    ]);
+    setDiscoveryQa(answeredQuestions());
     setPendingDiscoveryQ(null);
     setPendingDiscoveryA("");
   }
@@ -220,28 +221,19 @@ export default function NewInterviewPage() {
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const resp = await fetch(`${API_BASE_URL}/api/v1/analysis/profile`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          raw_text: resumeText,
-          linkedin_url: linkedinUrl,
-          manual_skills: skillsList,
-          manual_experience_notes: manualNotes,
-          discovery_qa: discoveryQa,
-          skipped: skip,
-          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-          preferred_config_id: selectedConfigId || undefined,
-          allow_fallback: preferences.allowProviderFallback,
-        }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || `Profile processing failed (${resp.status})`);
-      }
-      const data = await resp.json();
+      const data = await postJson<ApiResult>("/api/v1/analysis/profile", {
+        raw_text: resumeText,
+        linkedin_url: linkedinUrl,
+        manual_skills: skillsList,
+        manual_experience_notes: manualNotes,
+        discovery_qa: answeredQuestions(),
+        skipped: skip,
+        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+        preferred_config_id: selectedConfigId || undefined,
+        allow_fallback: preferences.allowProviderFallback,
+      }, "Profile processing failed");
       const mapped = mapProfileFromApi(data.profile);
-      await saveCandidateProfile(mapped);
+      if (preferences.saveHistory) await saveCandidateProfile(mapped);
       setInterviewPlan(null);
       setCandidateProfile(mapped);
       setSkipExperience(skip);
@@ -262,26 +254,18 @@ export default function NewInterviewPage() {
     setError(null);
     setLoading(true);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/interview/plan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jd_analysis: mapJDAnalysisToApi(jdAnalysis),
-          candidate_profile: mapProfileToApi(candidateProfile),
-          interview_type: interviewType,
-          intensity,
-          company_environment: companyEnvironment,
-          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-          preferred_config_id: selectedConfigId || undefined,
-          allow_fallback: preferences.allowProviderFallback,
-        }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || `Interview planning failed (${resp.status})`);
-      }
-      const data = await resp.json();
+      const data = await postJson<ApiResult>("/api/v1/interview/plan", {
+        jd_analysis: mapJDAnalysisToApi(jdAnalysis),
+        candidate_profile: mapProfileToApi(candidateProfile),
+        interview_type: interviewType,
+        intensity,
+        company_environment: companyEnvironment,
+        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+        preferred_config_id: selectedConfigId || undefined,
+        allow_fallback: preferences.allowProviderFallback,
+      }, "Interview planning failed");
       setInterviewPlan(mapPlanFromApi(data.plan));
+      setPlannedSetup(setup);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate interview plan");
     } finally {
@@ -290,8 +274,9 @@ export default function NewInterviewPage() {
   }
 
   async function handleStartInterview() {
-    if (!jdAnalysis || !candidateProfile || !interviewPlan) return;
-    const sessionId = crypto.randomUUID();
+    if (!jdAnalysis || !candidateProfile || !interviewPlan || loading) return;
+    setLoading(true);
+    const sessionId = newId();
     const competencies = Array.from(
       new Set(interviewPlan.stages.flatMap((s) => s.competencies)),
     );
@@ -318,13 +303,19 @@ export default function NewInterviewPage() {
         evidenceStrength: "none",
         notes: [],
       })),
-      activeProviderConfigId: selectedConfigId || enabledConfigs[0]?.id,
+      // Empty keeps the automatic model selection that the candidate left on.
+      activeProviderConfigId: selectedConfigId || undefined,
       modelHistory: [],
       updatedAt: new Date().toISOString(),
     };
 
-    await upsertSession(session);
-    router.push(`/interview/${sessionId}`);
+    try {
+      await upsertSession(session);
+      router.push(`/interview/${sessionId}`);
+    } catch {
+      setError("The interview could not be saved in this browser. Check that site storage is allowed.");
+      setLoading(false);
+    }
   }
 
   return (
@@ -395,7 +386,7 @@ export default function NewInterviewPage() {
                   onChange={(e) => {
                     setSource(e.target.value as "jd" | "resume");
                     setError(null);
-                    setInterviewType(preferences.defaultInterviewType);
+                    setChosenType(null);
                   }}
                 >
                   <option value="jd">Job description</option>
@@ -493,13 +484,15 @@ export default function NewInterviewPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
                   <FileUp className="h-4 w-4" />
-                  Upload Resume (PDF / DOCX / TXT)
+                  {loading ? "Please wait…" : "Upload Resume (PDF / DOCX / TXT)"}
                   <input
                     type="file"
                     accept=".pdf,.docx,.txt"
                     className="hidden"
+                    disabled={loading}
                     onChange={(e) => {
                       const file = e.target.files?.[0];
+                      e.target.value = "";
                       if (file) void handleFileExtract(file, "resume");
                     }}
                   />
@@ -508,6 +501,7 @@ export default function NewInterviewPage() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={loading}
                   onClick={() => void handleProcessProfile(true)}
                 >
                   Skip Experience Submission
@@ -599,11 +593,18 @@ export default function NewInterviewPage() {
                   </div>
                 ))}
 
+                {discoveryDone && (
+                  <p role="status" className="text-xs text-slate-600">
+                    That is enough background. Select Review Analysis to continue.
+                  </p>
+                )}
+
                 {pendingDiscoveryQ && (
                   <div className="space-y-2 rounded-lg border border-neutral-300 bg-white p-3">
                     <p className="text-xs font-medium text-brand">{pendingDiscoveryQ}</p>
                     <div className="flex gap-2">
                       <Input
+                        aria-label="Your answer"
                         value={pendingDiscoveryA}
                         onChange={(e) => setPendingDiscoveryA(e.target.value)}
                         placeholder="Type your answer..."
@@ -744,7 +745,7 @@ export default function NewInterviewPage() {
               <Button
                 onClick={() => {
                   setStep(4);
-                  if (!interviewPlan) void handleGeneratePlan();
+                  if (!interviewPlan || planIsOutdated) void handleGeneratePlan();
                 }}
               >
                 Configure Interview & Generate Plan
@@ -772,7 +773,7 @@ export default function NewInterviewPage() {
                   <Select
                     id="iType"
                     value={interviewType}
-                    onChange={(e) => setInterviewType(e.target.value as InterviewType)}
+                    onChange={(e) => setChosenType(e.target.value as InterviewType)}
                   >
                     <option value="mixed">Mixed</option>
                     <option value="technical">Technical</option>
@@ -793,7 +794,7 @@ export default function NewInterviewPage() {
                   <Select
                     id="iInt"
                     value={intensity}
-                    onChange={(e) => setIntensity(e.target.value as InterviewIntensity)}
+                    onChange={(e) => setChosenIntensity(e.target.value as InterviewIntensity)}
                   >
                     <option value="standard">Standard</option>
                     <option value="challenging">Challenging</option>
@@ -843,9 +844,14 @@ export default function NewInterviewPage() {
                       Generating Plan...
                     </>
                   ) : (
-                    "Regenerate Interview Plan"
+                    interviewPlan ? "Regenerate Interview Plan" : "Generate Interview Plan"
                   )}
                 </Button>
+                {planIsOutdated && !loading && (
+                  <p role="status" className="mt-2 text-xs text-amber-800">
+                    You changed the setup after this plan was made. Regenerate the plan to use it.
+                  </p>
+                )}
               </CardContent>
             </Card>
 
@@ -879,9 +885,11 @@ export default function NewInterviewPage() {
                       <p className="mt-2 text-xs text-slate-600">
                         Competencies: {stage.competencies.join(", ")}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Objectives: {stage.assessmentObjectives.join(" · ")}
-                      </p>
+                      {stage.assessmentObjectives.length > 0 && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Objectives: {stage.assessmentObjectives.join(" · ")}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </CardContent>
@@ -895,7 +903,7 @@ export default function NewInterviewPage() {
               </Button>
               <Button
                 variant="primary"
-                disabled={!interviewPlan || loading}
+                disabled={!interviewPlan || planIsOutdated || loading}
                 onClick={() => void handleStartInterview()}
               >
                 <Play className="h-4 w-4" />

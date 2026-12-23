@@ -176,7 +176,6 @@ async def coach_output(
             operation=operation,
             allow_fallback=req.allow_fallback and not req.use_local_model,
             max_tokens=max_tokens,
-            timeout_seconds=120.0 if req.use_local_model else 45.0,
         )
     except ProviderError as exc:
         if req.use_local_model and exc.category == "network":

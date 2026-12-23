@@ -1,6 +1,7 @@
 """Tests for AI provider adapters, selection, retry/backoff, fallback, and schema repair."""
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -15,6 +16,7 @@ from app.providers.adapters import (
     ProviderError,
     _raise_for_httpx_response,
 )
+from app.providers.capabilities import PROVIDER_CAPABILITIES
 from app.providers.resilience import complete_with_resilience, generate_structured_output
 from app.providers.schemas import ChatMessage, ModelSelectionRequest, RuntimeProviderConfig
 from app.providers.selector import select_best_model
@@ -323,3 +325,186 @@ def test_groq_connection_test_keeps_models_after_missing_model_error(
     assert body["discovered_models"] == [replacement]
     assert retired in body["message"]
     assert "choose another model" in body["message"]
+
+
+def _serve(monkeypatch: pytest.MonkeyPatch, *responses: httpx.Response) -> list[dict]:
+    """Answer provider HTTP calls in order and record each request body."""
+    bodies: list[dict] = []
+    queue = iter(responses)
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return next(queue)
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "app.providers.adapters.httpx.AsyncClient",
+        lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(handle)),
+    )
+    return bodies
+
+
+def _openai_reply(content: str | None, finish_reason: str = "stop") -> httpx.Response:
+    return httpx.Response(
+        200, json={"choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
+    )
+
+
+HELLO = [ChatMessage(role="user", content="Hello")]
+
+
+async def test_reasoning_models_get_the_parameters_they_accept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bodies = _serve(monkeypatch, *(_openai_reply("Hi") for _ in range(3)))
+    adapter = OpenAICompatibleAdapter()
+    for provider_id, model in [
+        ("openai", "gpt-6-luna"),
+        ("openai", "gpt-4o-mini"),
+        ("ollama", "llama3.1:8b"),
+    ]:
+        await adapter.complete(_cfg("c", provider_id, model), HELLO, max_tokens=100)
+    assert "temperature" not in bodies[0]
+    assert "max_tokens" not in bodies[0]
+    assert bodies[0]["max_completion_tokens"] > 1000
+    assert bodies[1]["temperature"] == 0.2
+    assert bodies[1]["max_completion_tokens"] == 100
+    assert bodies[2]["max_tokens"] == 100
+
+
+async def test_rejected_parameters_are_dropped_and_the_call_is_repeated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(message: str) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"message": message}})
+
+    bodies = _serve(
+        monkeypatch,
+        refuse("Use 'max_completion_tokens' instead of 'max_tokens'."),
+        refuse("Unsupported value: 'temperature' does not support 0.2."),
+        _openai_reply("Hi"),
+    )
+    reply = await OpenAICompatibleAdapter().complete(_cfg("c", "custom", "my-model"), HELLO)
+    assert reply == "Hi"
+    assert "max_completion_tokens" in bodies[2]
+    assert "temperature" not in bodies[2]
+
+
+async def test_anthropic_request_leaves_out_temperature(monkeypatch: pytest.MonkeyPatch) -> None:
+    bodies = _serve(
+        monkeypatch,
+        httpx.Response(
+            200, json={"content": [{"type": "thinking"}, {"type": "text", "text": "Hi"}]}
+        ),
+    )
+    reply = await AnthropicAdapter().complete(_cfg("c", "anthropic", "any-model"), HELLO)
+    assert reply == "Hi"
+    assert "temperature" not in bodies[0]
+
+
+async def test_cut_off_answer_is_asked_for_again_with_more_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bodies = _serve(monkeypatch, _openai_reply('{"a": "b', "length"), _openai_reply("whole"))
+    text, meta = await complete_with_resilience(
+        [_cfg("c", "groq", "openai/gpt-oss-120b")],
+        HELLO,
+        task_type="final_report",
+        operation="test",
+        max_tokens=1000,
+    )
+    assert text == "whole"
+    assert meta.attempts == 2
+    assert [body["max_completion_tokens"] for body in bodies] == [1000, 4000]
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (httpx.Response(200, text="<html>Welcome</html>"), "did not return JSON"),
+        (httpx.Response(200, json={"choices": [{"message": None}]}), "returned an empty reply"),
+        (
+            httpx.Response(429, json={"error": {"message": "Quota exceeded"}}),
+            r"^Provider error \(429\): Quota exceeded$",
+        ),
+        (
+            httpx.Response(400, json=[{"error": {"message": "Bad key"}}]),
+            r"^Provider error \(400\): Bad key$",
+        ),
+        (httpx.Response(502, text="Bad gateway"), "Bad gateway"),
+    ],
+)
+async def test_unusable_provider_answers_are_reported_plainly(
+    monkeypatch: pytest.MonkeyPatch, response: httpx.Response, message: str
+) -> None:
+    _serve(monkeypatch, response)
+    with pytest.raises(ProviderError, match=message):
+        await OpenAICompatibleAdapter().complete(_cfg("c", "custom", "m"), HELLO)
+
+
+@pytest.mark.parametrize(
+    ("base_url", "api_key", "category"),
+    [
+        ("http://localhost:99999/v1", "", "network"),
+        ("http://127.0.0.1:9/v1", "", "network"),
+        ("http://127.0.0.1:9/v1", "sk-“quoted”", "auth"),
+    ],
+)
+def test_connection_test_explains_a_bad_address_or_key(
+    base_url: str, api_key: str, category: str
+) -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/providers/test",
+            json={
+                "provider_id": "custom",
+                "base_url": base_url,
+                "api_key": api_key,
+                "model": "m",
+            },
+        )
+    assert response.status_code == 200
+    assert response.json()["ok"] is False
+    assert response.json()["error_category"] == category
+
+
+def test_connection_test_passes_when_the_model_only_had_room_to_think(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def no_models(self, config, **kwargs):  # noqa: ANN001
+        return []
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "list_models", no_models)
+    _serve(monkeypatch, _openai_reply("", "length"))
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/providers/test",
+            json={"provider_id": "custom", "base_url": "http://x/v1", "model": "m"},
+        )
+    assert response.json()["ok"] is True
+
+
+async def test_schema_is_part_of_one_leading_system_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bodies = _serve(
+        monkeypatch, _openai_reply('<think>{maybe}</think>{"title": "Engineer", "score": 1}')
+    )
+    result, _ = await generate_structured_output(
+        [_cfg("c", "ollama", "qwen3:8b")],
+        [ChatMessage(role="system", content="Be brief."), *HELLO],
+        _SampleSchema,
+        task_type="jd_analysis",
+        operation="test",
+    )
+    assert result.title == "Engineer"
+    assert [m["role"] for m in bodies[0]["messages"]] == ["system", "user"]
+
+
+def test_suggested_models_match_the_shared_catalog() -> None:
+    catalog = json.loads(
+        (Path(__file__).parents[3] / "packages/shared-config/providers.json").read_text()
+    )
+    assert {p["id"]: p["suggestedModels"] for p in catalog["providers"]} == {
+        provider_id: caps.suggested_models for provider_id, caps in PROVIDER_CAPABILITIES.items()
+    }

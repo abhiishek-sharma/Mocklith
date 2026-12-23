@@ -1,3 +1,4 @@
+import { newId } from "@/lib/utils";
 import type { CoachClaim, CoachLane, CoachWorkspace } from "@/types/mocklith";
 
 export function buildCurriculum({ claims, attempts }: CoachWorkspace) {
@@ -51,6 +52,6 @@ export function matchImportedTopics(incoming: Omit<CoachClaim, "id">[], existing
       && normalize(claim.evidence) === normalize(point.evidence));
     if (prior) unused.delete(prior);
     if (prior?.mastery?.length && !prior.source_only) return prior;
-    return { ...point, area, id: prior?.id ?? crypto.randomUUID() };
+    return { ...point, area, id: prior?.id ?? newId() };
   });
 }

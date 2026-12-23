@@ -10,12 +10,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/feedback";
 import { Input, Select, Textarea } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
+import { apiFetch, postJson, readApiResult } from "@/lib/api-client";
 import { buildCurriculum, matchImportedTopics, type CurriculumCheck } from "@/lib/coach-curriculum";
 import type { SavedDocument } from "@/lib/db/dexie";
-import { extractDocument, readApiResult } from "@/lib/document-upload";
+import { extractDocument } from "@/lib/document-upload";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { GROQ_QWEN_MODEL } from "@/lib/providers/catalog";
+import { newId } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import type {
   CoachClaim, CoachDrill, CoachFeedback, CoachLane, CoachPractice, CoachRating, CoachResumeArea,
@@ -99,7 +100,7 @@ export default function CoachPage() {
     let poll: number | undefined;
     async function checkLocal() {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/coach/local-model`, {
+        const response = await apiFetch("/api/v1/coach/local-model", {
           signal: controller.signal, cache: "no-store",
         });
         const status = await readApiResult<{ model: string; installed: boolean }>(response, "Could not check the local coach");
@@ -164,17 +165,12 @@ export default function CoachPage() {
 
   async function askCoach<T>(path: string, payload: object): Promise<T> {
     if (!canUseCoach) throw new Error("Choose an available coaching model, or add one in AI Providers.");
-    const response = await fetch(`${API_BASE_URL}/api/v1/coach/${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...payload,
-        use_local_model: useLocalModel,
-        provider_configs: useLocalModel ? [] : coachConfigs.map(toRuntimeProviderPayload),
-        allow_fallback: useBridge || (!preferredId && preferences.allowProviderFallback),
-      }),
-    });
-    return readApiResult<T>(response, "The coach could not finish");
+    return postJson<T>(`/api/v1/coach/${path}`, {
+      ...payload,
+      use_local_model: useLocalModel,
+      provider_configs: useLocalModel ? [] : coachConfigs.map(toRuntimeProviderPayload),
+      allow_fallback: useBridge || (!preferredId && preferences.allowProviderFallback),
+    }, "The coach could not finish");
   }
 
   async function mapResume() {
@@ -232,7 +228,7 @@ export default function CoachPage() {
         ...workspace,
         practice: undefined,
         attempts: [{
-          id: crypto.randomUUID(), lane: practice.lane, claimId: practice.claimId, criterion: practice.criterion,
+          id: newId(), lane: practice.lane, claimId: practice.claimId, criterion: practice.criterion,
           title: practice.drill.title, feedback, completedAt: new Date().toISOString(),
         }, ...workspace.attempts],
       },
@@ -442,7 +438,7 @@ export default function CoachPage() {
               <form className="flex gap-2" onSubmit={(event) => {
                 event.preventDefault();
                 if (!claimLabel.trim()) return;
-                const claim = { id: crypto.randomUUID(), label: claimLabel.trim(), evidence: "" };
+                const claim = { id: newId(), label: claimLabel.trim(), evidence: "" };
                 void run("Adding topic", async () => {
                   await updatePreferences({ coach: { ...workspace, claims: [...workspace.claims, claim] } });
                   setChosenCheckId(JSON.stringify([claim.id, undefined]));

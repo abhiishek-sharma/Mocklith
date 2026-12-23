@@ -10,9 +10,10 @@ from app.analysis.github import RepositoryEvidence
 from app.providers.resilience import generate_structured_output
 from app.providers.schemas import ChatMessage, RuntimeProviderConfig
 
+# A longer entry title is prose, and is set as a paragraph instead of a heading.
 HEADING_LENGTH = 180
-ShortText = Annotated[str, StringConstraints(max_length=HEADING_LENGTH)]
-Bullet = Annotated[str, StringConstraints(min_length=1, max_length=300)]
+ShortText = Annotated[str, StringConstraints(max_length=240)]
+Bullet = Annotated[str, StringConstraints(min_length=1, max_length=600)]
 
 
 class ResumeReviewRequest(BaseModel):
@@ -34,7 +35,7 @@ class ResumeEntry(BaseModel):
     title: str = Field(description="Short heading, such as a job title or project name")
     subtitle: ShortText = ""
     dates: ShortText = ""
-    bullets: list[Bullet] = Field(default_factory=list, max_length=5)
+    bullets: list[Bullet] = Field(default_factory=list, max_length=12)
 
 
 class ResumeSection(BaseModel):
@@ -91,7 +92,7 @@ async def review_resume(req: ResumeReviewRequest) -> dict:
         task_type="profile_extraction",
         operation="resume_review",
         allow_fallback=req.allow_fallback,
-        max_tokens=3200,
+        max_tokens=6000,
     )
     repositories = {item.repository for item in req.evidence}
     source = " ".join(req.resume_text.split())
@@ -174,7 +175,8 @@ def render_sb2nov(draft: ResumeDraft) -> str:
                 parts.append(r"\end{tabularx}\par")
             if entry.bullets:
                 parts.append(r"\begin{itemize}")
-                parts.extend(rf"\item {latex_text(bullet)}" for bullet in entry.bullets)
+                # The braces stop a bullet that opens with "[" from being read as a custom label.
+                parts.extend(rf"\item{{}} {latex_text(bullet)}" for bullet in entry.bullets)
                 parts.append(r"\end{itemize}")
             parts.append(r"\vspace{2pt}")
     return "\n".join([*parts, r"\end{document}", ""])
