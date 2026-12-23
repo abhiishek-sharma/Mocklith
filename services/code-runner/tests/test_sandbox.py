@@ -85,8 +85,7 @@ def test_typescript_can_read_stdin_with_node_modules() -> None:
 @pytest.mark.skipif(not shutil.which("go"), reason="Go is not installed")
 def test_go_program_builds_from_an_empty_cache() -> None:
     code = (
-        'package main\nimport "fmt"\n'
-        "func main() { var n int; fmt.Scan(&n); fmt.Println(n * 2) }\n"
+        'package main\nimport "fmt"\nfunc main() { var n int; fmt.Scan(&n); fmt.Println(n * 2) }\n'
     )
     assert _execute("go", code, stdin="21\n")["stdout"] == "42\n"
 
@@ -141,3 +140,13 @@ def test_trailing_spaces_on_a_line_do_not_fail_a_test_case() -> None:
     case = {"id": "1", "name": "rows", "stdin": "", "expected_stdout": "1 2\n3 4"}
     body = _execute("python", "print('1 2 ')\nprint('3 4 ')", test_cases=[case])
     assert body["passed_tests"] == 1
+
+
+def test_code_with_half_an_emoji_is_refused_with_a_reason() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/execute",
+            content='{"language": "python", "source_code": "print(\'\\ud83d\')"}',
+            headers={"Content-Type": "application/json"},
+        )
+    assert response.status_code == 422

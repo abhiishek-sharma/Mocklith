@@ -6,7 +6,7 @@ Untrusted candidate code is **never** executed inside the main `apps/api` proces
 
 1. **Separate Service Boundary**: `apps/api` communicates with `services/code-runner` over HTTP authenticated by `X-Code-Runner-Token`.
 2. **Ephemeral Working Directories**: Every execution creates a fresh temporary directory (`mocklith-sandbox-*`) that is deleted automatically upon completion.
-3. **Stripped Environment**: Candidate code receives only `PATH`, `HOME`, `TMPDIR`, `LANG`, and `PYTHONDONTWRITEBYTECODE`. Host secrets (including `CODE_RUNNER_INTERNAL_TOKEN` and `ADMIN_SESSION_SECRET`) are excluded.
+3. **Stripped Environment**: Candidate code receives only `PATH`, `HOME`, `TMPDIR`, `LANG`, and `PYTHONDONTWRITEBYTECODE`. Host secrets (including `CODE_RUNNER_INTERNAL_TOKEN` and `ADMIN_SESSION_SECRET`) are excluded, and the runner hides its own `/proc` entries so submissions cannot read them there.
 4. **Resource & Timeout Caps**:
    - Wall-clock execution timeout (`CODE_RUNNER_TIMEOUT_SECONDS`, default `8s`) with process-group termination (`os.killpg(..., SIGKILL)`).
    - POSIX CPU time limit (`ulimit -t`, `CODE_RUNNER_MAX_CPU_SECONDS`, default `5s`).
@@ -15,6 +15,7 @@ Untrusted candidate code is **never** executed inside the main `apps/api` proces
    - Test cases stop running after the first timeout, or once they have used 30 seconds in total.
    - Stdout/stderr truncation (`CODE_RUNNER_MAX_OUTPUT_BYTES`, default `65536`).
    - At most `CODE_RUNNER_MAX_PARALLEL` submissions run at once (default: one per CPU, `1` in Docker Compose). The others wait up to `CODE_RUNNER_QUEUE_SECONDS` (default `60`), so a busy moment never pushes correct code over its time limit.
+   - Nothing outlives a submission: processes it left running are killed, and its work directory and the directories in `CODE_RUNNER_SCRATCH_DIRS` are emptied. Name only directories that nothing else uses. Docker Compose sets it, and it is empty by default.
 5. **Container Hardening (`docker-compose.yml`)**:
    - Dedicated `internal: true` Docker network (`sandbox_internal`) with no outbound internet egress.
    - `read_only: true` root filesystem with size-capped `tmpfs` mounts.

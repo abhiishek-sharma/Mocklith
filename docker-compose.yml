@@ -31,8 +31,12 @@ services:
       CODE_RUNNER_QUEUE_SECONDS: ${CODE_RUNNER_QUEUE_SECONDS:-60}
       # /tmp is mounted noexec, so compiled programs have to run from the sandbox mount.
       TMPDIR: /var/tmp/mocklith-sandbox
+      # Every place a submission can write to. Cleared after each one.
+      CODE_RUNNER_SCRATCH_DIRS: /tmp,/var/tmp/mocklith-sandbox,/dev/shm
     ports:
       - "${CODE_RUNNER_PORT:-8200}:8200"
+    # The runner ignores other signals, which submissions could send, and has nothing to save.
+    stop_signal: SIGKILL
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=128m

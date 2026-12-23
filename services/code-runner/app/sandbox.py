@@ -7,12 +7,13 @@ import signal
 import subprocess
 import tempfile
 import time
-from contextlib import suppress
 from pathlib import Path
 from typing import IO, Literal
 
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app import isolation
 
 CodingLanguage = Literal["python", "javascript", "typescript", "java", "cpp", "go"]
 
@@ -29,6 +30,8 @@ class RunnerSettings(BaseSettings):
     code_runner_queue_seconds: int = 60
     # A read-only Go build cache with the standard library already compiled.
     code_runner_go_cache: str = ""
+    # Comma-separated. Emptied after every submission, so only for directories nothing else uses.
+    code_runner_scratch_dirs: str = ""
 
 
 class TestCaseInput(BaseModel):
@@ -134,14 +137,13 @@ def _run_subprocess(
     ):
         stdin_file.write(stdin_data.encode("utf-8", errors="replace"))
         stdin_file.seek(0)
-        proc = subprocess.Popen(
+        proc = isolation.start(
             limited_cmd,
             cwd=cwd,
             stdin=stdin_file,
             stdout=out_file,
             stderr=err_file,
             env=env,
-            start_new_session=True,
         )
         note = ""
         try:
@@ -155,14 +157,14 @@ def _run_subprocess(
                 note = f"\nExecution exceeded CPU limit ({cpu_seconds}s)."
             elif exit_code in (-signal.SIGXFSZ, 128 + signal.SIGXFSZ):
                 note = "\nExecution stopped: the program wrote too much output."
+            elif exit_code == -signal.SIGKILL:
+                note = "\nExecution stopped: the program used too much memory."
         except subprocess.TimeoutExpired:
             timed_out = True
             exit_code = 124
             note = f"\nExecution timed out after {timeout_seconds}s."
         finally:
-            with suppress(OSError):
-                os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
+            isolation.finish(proc)
         out = _read_capped(out_file, max_output_bytes)
         err = _read_capped(err_file, max_output_bytes) + note
 
@@ -420,108 +422,112 @@ def _comparable(output: str) -> list[str]:
     return [line.rstrip() for line in output.strip().splitlines()]
 
 
-def execute_sandboxed(req: ExecuteRequest, settings: RunnerSettings | None = None) -> ExecuteResponse:
+def execute_sandboxed(
+    req: ExecuteRequest, settings: RunnerSettings | None = None
+) -> ExecuteResponse:
     """Execute candidate code in an ephemeral sandbox directory and return structured output."""
     cfg = settings or RunnerSettings()
-    with tempfile.TemporaryDirectory(prefix="mocklith-sandbox-") as tmp_dir:
-        workdir = Path(tmp_dir)
-        safe_env = _build_safe_env(tmp_dir)
-        run_cmd, compile_err = _prepare_commands(req.language, req.code, workdir, cfg, safe_env)
-        if compile_err is not None:
-            return compile_err
-        assert run_cmd is not None
-        # Node, the JVM and Go reserve far more address space than they use, so only Python and C++
-        # can be capped this way. Node and the JVM get heap flags instead.
-        memory_mb = cfg.code_runner_max_memory_mb if req.language in ("python", "cpp") else 0
+    workdir = tempfile.mkdtemp(prefix="mocklith-sandbox-")
+    isolation.claim(workdir)
+    try:
+        return _execute_in(workdir, req, cfg)
+    finally:
+        isolation.release(workdir, [d for d in cfg.code_runner_scratch_dirs.split(",") if d])
 
-        if not req.test_cases:
-            rc, out, err, timed_out, elapsed = _run_subprocess(
-                run_cmd,
-                cwd=tmp_dir,
-                stdin_data=req.stdin,
-                env=safe_env,
-                timeout_seconds=cfg.code_runner_timeout_seconds,
-                cpu_seconds=cfg.code_runner_max_cpu_seconds,
-                memory_mb=memory_mb,
-                max_output_bytes=cfg.code_runner_max_output_bytes,
-            )
-            status_val = "timeout" if timed_out else ("ok" if rc == 0 else "runtime_error")
-            return ExecuteResponse(
-                status=status_val,
-                language=req.language,
-                stdout=out,
-                stderr=err,
-                exit_code=rc,
-                execution_time_ms=elapsed,
-                timed_out=timed_out,
-            )
 
-        results: list[TestCaseResult] = []
-        total_ms = 0
-        any_timeout = False
-        for tc in req.test_cases:
-            if any_timeout or total_ms > MAX_TEST_SECONDS * 1000:
-                results.append(
-                    TestCaseResult(
-                        id=tc.id,
-                        name=tc.name,
-                        passed=False,
-                        stdout="",
-                        stderr="Not run: an earlier test case used up the time limit.",
-                        expected_stdout=tc.expected_stdout,
-                        exit_code=124,
-                        execution_time_ms=0,
-                    )
-                )
-                continue
-            rc, out, err, timed_out, elapsed = _run_subprocess(
-                run_cmd,
-                cwd=tmp_dir,
-                stdin_data=tc.stdin,
-                env=safe_env,
-                timeout_seconds=cfg.code_runner_timeout_seconds,
-                cpu_seconds=cfg.code_runner_max_cpu_seconds,
-                memory_mb=memory_mb,
-                max_output_bytes=cfg.code_runner_max_output_bytes,
-            )
-            total_ms += elapsed
-            any_timeout = any_timeout or timed_out
-            passed = (
-                not timed_out
-                and rc == 0
-                and _comparable(out) == _comparable(tc.expected_stdout)
-            )
+def _execute_in(tmp_dir: str, req: ExecuteRequest, cfg: RunnerSettings) -> ExecuteResponse:
+    workdir = Path(tmp_dir)
+    safe_env = _build_safe_env(tmp_dir)
+    run_cmd, compile_err = _prepare_commands(req.language, req.code, workdir, cfg, safe_env)
+    if compile_err is not None:
+        return compile_err
+    assert run_cmd is not None
+    # Node, the JVM and Go reserve far more address space than they use, so only Python and C++
+    # can be capped this way. Node and the JVM get heap flags instead.
+    memory_mb = cfg.code_runner_max_memory_mb if req.language in ("python", "cpp") else 0
+
+    if not req.test_cases:
+        rc, out, err, timed_out, elapsed = _run_subprocess(
+            run_cmd,
+            cwd=tmp_dir,
+            stdin_data=req.stdin,
+            env=safe_env,
+            timeout_seconds=cfg.code_runner_timeout_seconds,
+            cpu_seconds=cfg.code_runner_max_cpu_seconds,
+            memory_mb=memory_mb,
+            max_output_bytes=cfg.code_runner_max_output_bytes,
+        )
+        status_val = "timeout" if timed_out else ("ok" if rc == 0 else "runtime_error")
+        return ExecuteResponse(
+            status=status_val,
+            language=req.language,
+            stdout=out,
+            stderr=err,
+            exit_code=rc,
+            execution_time_ms=elapsed,
+            timed_out=timed_out,
+        )
+
+    results: list[TestCaseResult] = []
+    total_ms = 0
+    any_timeout = False
+    for tc in req.test_cases:
+        if any_timeout or total_ms > MAX_TEST_SECONDS * 1000:
             results.append(
                 TestCaseResult(
                     id=tc.id,
                     name=tc.name,
-                    passed=passed,
-                    stdout=out,
-                    stderr=err,
+                    passed=False,
+                    stdout="",
+                    stderr="Not run: an earlier test case used up the time limit.",
                     expected_stdout=tc.expected_stdout,
-                    exit_code=rc,
-                    timed_out=timed_out,
-                    execution_time_ms=elapsed,
+                    exit_code=124,
+                    execution_time_ms=0,
                 )
             )
+            continue
+        rc, out, err, timed_out, elapsed = _run_subprocess(
+            run_cmd,
+            cwd=tmp_dir,
+            stdin_data=tc.stdin,
+            env=safe_env,
+            timeout_seconds=cfg.code_runner_timeout_seconds,
+            cpu_seconds=cfg.code_runner_max_cpu_seconds,
+            memory_mb=memory_mb,
+            max_output_bytes=cfg.code_runner_max_output_bytes,
+        )
+        total_ms += elapsed
+        any_timeout = any_timeout or timed_out
+        passed = not timed_out and rc == 0 and _comparable(out) == _comparable(tc.expected_stdout)
+        results.append(
+            TestCaseResult(
+                id=tc.id,
+                name=tc.name,
+                passed=passed,
+                stdout=out,
+                stderr=err,
+                expected_stdout=tc.expected_stdout,
+                exit_code=rc,
+                timed_out=timed_out,
+                execution_time_ms=elapsed,
+            )
+        )
 
-        passed_count = sum(1 for r in results if r.passed)
-        overall_status = (
-            "timeout"
-            if any_timeout
-            else ("ok" if passed_count == len(results) else "runtime_error")
-        )
-        first_out = results[0].stdout if results else ""
-        first_err = next((r.stderr for r in results if r.stderr), "")
-        return ExecuteResponse(
-            status=overall_status,
-            language=req.language,
-            stdout=first_out,
-            stderr=first_err,
-            exit_code=0 if passed_count == len(results) else 1,
-            execution_time_ms=total_ms,
-            timed_out=any_timeout,
-            test_results=results,
-            passed_tests=passed_count,
-            total_tests=len(results),
-        )
+    passed_count = sum(1 for r in results if r.passed)
+    overall_status = (
+        "timeout" if any_timeout else ("ok" if passed_count == len(results) else "runtime_error")
+    )
+    first_out = results[0].stdout if results else ""
+    first_err = next((r.stderr for r in results if r.stderr), "")
+    return ExecuteResponse(
+        status=overall_status,
+        language=req.language,
+        stdout=first_out,
+        stderr=first_err,
+        exit_code=0 if passed_count == len(results) else 1,
+        execution_time_ms=total_ms,
+        timed_out=any_timeout,
+        test_results=results,
+        passed_tests=passed_count,
+        total_tests=len(results),
+    )

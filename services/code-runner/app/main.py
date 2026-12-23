@@ -3,19 +3,38 @@
 import asyncio
 import secrets
 import shutil
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app import isolation
 from app.sandbox import ExecuteRequest, ExecuteResponse, RunnerSettings, execute_sandboxed
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    isolation.protect_runner()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Mocklith Code Runner",
     version="0.1.0",
     description="Isolated sandbox execution service for coding interviews.",
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def explain_invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Name what is wrong without repeating the input, which may be text JSON cannot carry."""
+    detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 # Runs that share a CPU slow each other down until correct programs hit their time limit, so extra
