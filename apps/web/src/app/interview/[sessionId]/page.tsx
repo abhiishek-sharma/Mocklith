@@ -81,10 +81,20 @@ export default function InterviewRoomPage() {
   const [pendingCodeSubmission, setPendingCodeSubmission] = useState<CodeSubmission | null>(null);
   const draftRef = useRef<InterviewDraft>(EMPTY_DRAFT);
   const draftTimer = useRef<number | undefined>(undefined);
+  // The draft as last written to IndexedDB. Anything else is copied aside when the page closes.
+  const savedDraftRef = useRef<InterviewDraft>(EMPTY_DRAFT);
   // The provider can be switched while a turn is being processed.
   const activeConfigIdRef = useRef("");
 
   const enabledConfigs = providerConfigs.filter((c) => c.enabled);
+
+  const saveDraft = useCallback(async () => {
+    window.clearTimeout(draftTimer.current);
+    const draft = draftRef.current;
+    if (draft === savedDraftRef.current) return;
+    await saveSessionDraft(sessionId, draft);
+    savedDraftRef.current = draft;
+  }, [sessionId]);
 
   useEffect(() => {
     let active = true;
@@ -95,7 +105,10 @@ export default function InterviewRoomPage() {
         setSession(found);
         setActiveConfigId(found.activeProviderConfigId || "");
         activeConfigIdRef.current = found.activeProviderConfigId || "";
-        draftRef.current = takeLeavingDraft(sessionId) ?? found.draft ?? EMPTY_DRAFT;
+        savedDraftRef.current = found.draft ?? EMPTY_DRAFT;
+        const leavingDraft = takeLeavingDraft(sessionId);
+        draftRef.current = leavingDraft ?? savedDraftRef.current;
+        if (leavingDraft) void saveDraft();
         setAnswerText(draftRef.current.answer);
         if (found.activeCodingTask) {
           setShowCodingPanel(true);
@@ -107,7 +120,7 @@ export default function InterviewRoomPage() {
     return () => {
       active = false;
     };
-  }, [sessionId]);
+  }, [saveDraft, sessionId]);
 
   const persistSession = useCallback(
     async (next: InterviewSessionState) => {
@@ -119,28 +132,21 @@ export default function InterviewRoomPage() {
       };
       setSession(saved);
       await upsertSession(saved);
+      savedDraftRef.current = saved.draft;
     },
     [upsertSession],
   );
 
-  const flushDraft = useCallback(() => {
-    if (draftTimer.current === undefined) return;
-    window.clearTimeout(draftTimer.current);
-    draftTimer.current = undefined;
-    void saveSessionDraft(sessionId, draftRef.current);
-  }, [sessionId]);
-
   function updateDraft(patch: Partial<InterviewDraft>) {
     draftRef.current = { ...draftRef.current, ...patch };
     window.clearTimeout(draftTimer.current);
-    draftTimer.current = window.setTimeout(flushDraft, 400);
+    draftTimer.current = window.setTimeout(() => void saveDraft(), 400);
   }
 
   useEffect(() => {
     function keepDraft() {
-      if (draftTimer.current === undefined) return;
+      if (draftRef.current === savedDraftRef.current) return;
       sessionStorage.setItem(leavingDraftKey(sessionId), JSON.stringify(draftRef.current));
-      flushDraft();
     }
     // Coming back with the Back button restores the page as it was, so the copy is not needed.
     function dropCopy(event: PageTransitionEvent) {
@@ -151,9 +157,9 @@ export default function InterviewRoomPage() {
     return () => {
       window.removeEventListener("pagehide", keepDraft);
       window.removeEventListener("pageshow", dropCopy);
-      flushDraft();
+      void saveDraft();
     };
-  }, [flushDraft, sessionId]);
+  }, [saveDraft, sessionId]);
 
   async function handleStartInterview() {
     if (!session) return;

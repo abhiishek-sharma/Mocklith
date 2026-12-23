@@ -184,6 +184,8 @@ test("unsent answers and code survive a refresh, and only tested code counts as 
   await page.getByLabel("Your Response").fill("I would add them up.");
   await page.reload();
   await expect(editor).toHaveValue("print(1 + 2)");
+  await page.reload();
+  await expect(editor).toHaveValue("print(1 + 2)");
   await expect(page.getByLabel("Your Response")).toHaveValue("I would add them up.");
 
   // Sending without the code asks first.
