@@ -39,16 +39,29 @@ const marketCities: Record<string, string> = {
   london: "GB", manchester: "GB", edinburgh: "GB", bristol: "GB", glasgow: "GB",
   gurugram: "IN", gurgaon: "IN", bengaluru: "IN", bangalore: "IN", mumbai: "IN",
   delhi: "IN", "new delhi": "IN", noida: "IN", hyderabad: "IN", chennai: "IN", pune: "IN", kolkata: "IN",
+  "greater noida": "IN", ghaziabad: "IN", faridabad: "IN", "navi mumbai": "IN", thane: "IN", ahmedabad: "IN", jaipur: "IN",
+  chandigarh: "IN", mohali: "IN", lucknow: "IN", indore: "IN", nagpur: "IN", kochi: "IN", coimbatore: "IN", mysuru: "IN",
+  bhubaneswar: "IN", vadodara: "IN", thiruvananthapuram: "IN", trivandrum: "IN", karnataka: "IN", maharashtra: "IN",
+  "tamil nadu": "IN", telangana: "IN", haryana: "IN", "uttar pradesh": "IN", kerala: "IN", gujarat: "IN", rajasthan: "IN",
   toronto: "CA", vancouver: "CA", sydney: "AU", melbourne: "AU",
   berlin: "DE", munich: "DE", paris: "FR", amsterdam: "NL",
 };
 
+// US states whose abbreviation is also a country's code, such as IN for Indiana and India.
+const stateOrCountry = /^(?:al|ar|az|ca|co|de|ga|id|il|in|ky|la|ma|md|me|mn|mo|ms|mt|nc|ne|pa|sc|sd|tn|va)$/;
+
 export function isInMarket(locations: string[], market: string): boolean {
   const target = countryCode(market);
-  return !!target && locations.some((location) => location.split(/[,;|/()]/).some((part) => {
-    const label = normalize(part.replace(/\b(?:remote|hybrid|on-site)\b/gi, ""));
-    return (countryCode(label) ?? (Object.hasOwn(marketCities, label) && marketCities[label])) === target;
-  }));
+  return !!target && locations.some((location) => {
+    const labels = location.split(/[,;|/()]/)
+      .map((part) => normalize(part.replace(/\b(?:remote|hybrid|on-site)\b/gi, ""))).filter(Boolean);
+    return labels.some((label) => {
+      const city = Object.hasOwn(marketCities, label) ? marketCities[label] : undefined;
+      // "Fort Wayne, IN" is in Indiana. A lone "IN", or one beside an Indian city, is India.
+      if (stateOrCountry.test(label) && labels.length > 1) return false;
+      return (city ?? countryCode(label)) === target;
+    });
+  });
 }
 
 export interface RemoteEligibility {

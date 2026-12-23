@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { countryCode, countryName, remoteMarket } from "@/lib/job-eligibility";
 import { type JobPosting, type JobSearchResult } from "@/lib/job-search";
-import { annualSalary, dateValue, normalizePosting, secureListingLink } from "./job-posting";
+import { annualSalary, dateValue, decodeCharacters, normalizePosting, secureListingLink } from "./job-posting";
 import { indiaJobPortals } from "./job-source-catalog";
 import {
   loadJSearch, loadJoobleIndia, loadRemotive, loadRemoteOK, loadWeWorkRemotely, loadWorkingNomads, loadYouth4work, refreshJobPortal,
@@ -55,7 +55,9 @@ const greenhouseBoards = {
   anthropic: "Anthropic", scaleai: "Scale AI", slice: "slice", elastic: "Elastic",
 };
 const greenhouseFeed = z.object({ jobs: z.array(z.unknown()) });
+const greenhouseOrigins = ["https://job-boards.greenhouse.io", "https://boards.greenhouse.io"];
 const greenhouseJob = z.object({
+  id: z.number(),
   title: z.string(),
   location: z.object({ name: z.string().nullish() }).nullish(),
   absolute_url: z.string().url(),
@@ -290,11 +292,15 @@ async function getGreenhouse(board: string, employer: string): Promise<JobPostin
     const parsed = greenhouseJob.safeParse(raw);
     if (!parsed.success) return [];
     const job = parsed.data;
-    return normalizePosting("Employer career sites", ["https://job-boards.greenhouse.io", "https://boards.greenhouse.io"], job.absolute_url, {
+    // Some employers, such as Stripe, show their Greenhouse jobs on their own site and link there.
+    const ownSite = greenhouseOrigins.includes(new URL(job.absolute_url).origin) ? undefined : secureListingLink(job.absolute_url);
+    const listing = ownSite ? `${greenhouseOrigins[0]}/${board}/jobs/${job.id}` : job.absolute_url;
+    return normalizePosting("Employer career sites", greenhouseOrigins, listing, {
       title: job.title, board: employer, locations: job.location?.name ? [job.location.name] : [],
       workplaceType: "", annualSalaries: [], publishedAt: dateValue(job.first_published),
       expiresAt: dateValue(job.application_deadline),
-    }, job.content?.replace(/&lt;/g, "<").replace(/&gt;/g, ">"));
+    }, decodeCharacters(job.content ?? ""))
+      .map((posting) => ({ ...posting, jobUrl: ownSite ?? posting.jobUrl, applyUrl: ownSite ?? posting.applyUrl }));
   });
 }
 

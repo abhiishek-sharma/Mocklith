@@ -131,4 +131,27 @@ describe("job search filters", () => {
     expect(matchesJobFilters({ ...job, annualSalaries: [] }, filters)).toBe(false);
     expect(matchesJobFilters({ ...job, annualSalaries: [] }, defaultJobSearchFilters)).toBe(true);
   });
+
+  it("finds the same role and place however an employer writes them", () => {
+    const find = (keywords: string, title: string) => matchesJobFilters({ ...job, title }, { ...defaultJobSearchFilters, keywords });
+    expect(find("backend engineers", "Senior Back-End Engineer")).toBe(true);
+    expect(find("ML engineer", "Machine Learning Engineer")).toBe(true);
+    expect(find("full stack developer", "Fullstack Developer")).toBe(true);
+    expect(find("backend engineer", "Frontend Engineer")).toBe(false);
+
+    const near = (place: string, listed: string) =>
+      matchesJobFilters({ ...job, workplaceType: "", locations: [listed] }, { ...defaultJobSearchFilters, locations: [place] });
+    for (const listed of ["Noida, Uttar Pradesh", "Gurgaon", "New Delhi, India", "Delhi NCR"]) expect(near("Delhi NCR", listed)).toBe(true);
+    expect(near("Delhi NCR", "Mumbai, India")).toBe(false);
+    expect(near("India", "Jaipur")).toBe(true);
+    expect(near("India", "Bengaluru, IN")).toBe(true);
+    expect(near("India", "Fort Wayne, IN")).toBe(false);
+    expect(near("Canada", "San Francisco, CA")).toBe(false);
+  });
+
+  it("reads a range of years as its lower end", () => {
+    expect(getMinimumYears("3–5 years of experience in Python")).toBe(3);
+    expect(getMinimumYears("Experience: 2 to 4 yrs")).toBe(2);
+    expect(getMinimumYears("We have grown 3-5 years in a row")).toBeNull();
+  });
 });

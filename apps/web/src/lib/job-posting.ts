@@ -9,6 +9,21 @@ const platforms: Record<string, string> = {
   "apply.workable.com": "Workable", "jobs.smartrecruiters.com": "SmartRecruiters",
 };
 
+const namedCharacters: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", bull: "•", middot: "·",
+  lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", euro: "€", pound: "£", yen: "¥", copy: "©", reg: "®", trade: "™",
+  eacute: "é", egrave: "è", uuml: "ü", ouml: "ö", auml: "ä", szlig: "ß", ntilde: "ñ", ccedil: "ç",
+};
+
+/** Turn HTML character codes, such as &rsquo; or &#8217;, into the characters they stand for. */
+export function decodeCharacters(text: string): string {
+  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/gi, (code, decimal, hex, name) => {
+    if (name) return namedCharacters[name] ?? namedCharacters[name.toLowerCase()] ?? code;
+    const point = decimal ? Number(decimal) : parseInt(hex, 16);
+    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : code;
+  });
+}
+
 export function dateValue(value: number | string | null | undefined): number | undefined {
   const date = typeof value === "number" ? value * 1000 : value ? Date.parse(value) : NaN;
   return Number.isFinite(date) && date > 0 ? date : undefined;
@@ -40,12 +55,13 @@ export function normalizePosting(
     }
   }
   identity.searchParams.sort();
-  const descriptionText = (description ?? "")
-    .replace(/<\/(?:p|li|div|h[1-6])>|<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&#39;|&apos;/gi, "'")
-    .replace(/&quot;/gi, '"').replace(/[ \t]+/g, " ").replace(/\n[ \t]*\n+/g, "\n\n").trim();
+  const title = decodeCharacters(job.title).trim();
+  const descriptionText = decodeCharacters((description ?? "")
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/(?:p|li|div|h[1-6])>|<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, " "))
+    .replace(/[ \t\u00a0]+/g, " ").replace(/\n[ \t]*\n+/g, "\n\n").trim();
   const statedMode = jobWorkMode(job.workplaceType);
-  const inferredMode = jobWorkMode([job.title, ...job.locations].join(" ")) ??
+  const inferredMode = jobWorkMode([title, ...job.locations].join(" ")) ??
     (/\b(?:fully remote|100% remote|remote (?:position|role)|work remotely from)\b/i.test(descriptionText) ? "Remote" : "");
   const workplaceType = statedMode ?? inferredMode;
   const application = secureListingLink(applyUrl);
@@ -53,6 +69,8 @@ export function normalizePosting(
     ? application : url.href;
   return [{
     ...job,
+    title,
+    board: decodeCharacters(job.board).trim(),
     id: identity.origin + identity.pathname.replace(/\/$/, "") + (allowedOrigins ? "" : identity.search),
     source,
     platform: platforms[url.hostname] ?? jobPortalFromHost(url.hostname),

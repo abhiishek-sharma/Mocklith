@@ -147,3 +147,22 @@ it("imports opted-in India searches through SerpApi and reuses LinkedIn results 
   await search(true);
   expect(linkedInRequests).toHaveLength(2);
 });
+
+it("keeps jobs that an employer lists on its own site, with readable text", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 86_400_000 });
+  const jobs = [1, 2].map((id) => ({
+    id, title: "R&amp;D Engineer", location: { name: "Bengaluru, India" },
+    absolute_url: `https://stripe.com/jobs/search?gh_jid=${id}`,
+    content: "&lt;p&gt;We&amp;rsquo;re hiring &amp;amp; growing.&amp;nbsp;Join us&lt;/p&gt;",
+  }));
+  vi.stubGlobal("fetch", vi.fn(async (url: URL) => {
+    if (url.hostname === "api.lever.co") return Response.json([]);
+    if (url.hostname === "api.smartrecruiters.com") return Response.json({ content: [], totalFound: 0 });
+    return Response.json({ jobs: url.pathname.includes("/stripe/") ? jobs : [] });
+  }));
+  const result = await discoverJobs("", [], "India", [], true);
+  expect(result.jobs.map(({ id, title, description, applyUrl }) => ({ id, title, description, applyUrl }))).toEqual([1, 2].map((id) => ({
+    id: `https://job-boards.greenhouse.io/stripe/jobs/${id}`, title: "R&D Engineer",
+    description: "We’re hiring & growing. Join us", applyUrl: `https://stripe.com/jobs/search?gh_jid=${id}`,
+  })));
+});

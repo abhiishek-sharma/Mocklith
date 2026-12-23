@@ -105,7 +105,11 @@ export function getMinimumYears(description: string): number | null {
   const matches = description.matchAll(
     /(?:\bat least\s+|\bminimum(?:\s+of)?\s+)(\d{1,2})\s*\+?\s*years?\s+(?:of\s+)?[^.!?\n]{0,55}?\bexperience\b|\b(\d{1,2})\s*\+\s*years?\s+(?:of\s+)?[^.!?\n]{0,55}?\bexperience\b/gi,
   );
-  const minimums = Array.from(matches, (match) => Number(match[1] ?? match[2]));
+  // "3–5 years" and "3 to 5 years" ask for at least the lower number.
+  const ranges = description.matchAll(
+    /\b(\d{1,2})\s*(?:[-–—]|to)\s*\d{1,2}\s*\+?\s*(?:years?|yrs?)\b[^.!?\n]{0,55}?\b(?:experience|exp)\b|\bexperience\s*[:–-]?\s*(\d{1,2})\s*(?:[-–—]|to)\s*\d{1,2}\s*(?:years?|yrs?)\b/gi,
+  );
+  const minimums = Array.from([...matches, ...ranges], (match) => Number(match[1] ?? match[2]));
   return minimums.length ? Math.max(...minimums) : null;
 }
 
@@ -113,11 +117,23 @@ function words(value: string): string[] {
   return value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
+const titleAliases: Record<string, string> = {
+  backend: "back end", frontend: "front end", fullstack: "full stack", ml: "machine learning",
+};
+
+/** Words of a job title in one form, so "Backend Engineers" finds "Back-End Engineer". */
+function titleWords(value: string): string[] {
+  return words(value).map((word) => word.length > 3 ? word.replace(/([^s])s$/, "$1") : word)
+    .flatMap((word) => words(titleAliases[word] ?? word));
+}
+
 const locationAliases: Record<string, string> = {
   usa: "united states", us: "united states", uk: "united kingdom",
   bangalore: "bengaluru", bombay: "mumbai", gurgaon: "gurugram",
   anywhere: "worldwide",
 };
+
+const delhiNCR = ["delhi", "new delhi", "gurugram", "noida", "greater noida", "ghaziabad", "faridabad"];
 
 function locationWords(label: string): string[] {
   return words(label).flatMap((word) => words(locationAliases[word] ?? word));
@@ -147,6 +163,12 @@ function preferredLocation(job: JobPosting, locations: string[], workFromCountry
       if (market) return isInMarket(job.marketLocations ?? job.locations, market);
       if (wanted.length === 1) return true;
     }
+    if (wanted.includes("ncr") && wanted.every((word) => ["ncr", "delhi", "new", "india"].includes(word))) {
+      return job.locations.some((label) => {
+        const listed = ` ${locationWords(label).join(" ")} `;
+        return delhiNCR.some((city) => listed.includes(` ${city} `));
+      });
+    }
     const country = countryName(place);
     if (country && isInMarket(job.locations, country)) return true;
     return wanted.length > 0 && [...job.locations, ""].some((label) => {
@@ -167,8 +189,8 @@ export function matchesJobFilters(job: JobPosting, filters: JobSearchFilters, no
   if (filters.appliedAI && job.workplaceType === "Remote" &&
     !canWorkRemotelyFrom(job.remoteEligibility, filters.workFromCountry ?? "India")) return false;
   if (filters.locations.length && preferredLocation(job, filters.locations, filters.workFromCountry) === -1) return false;
-  const title = words(job.title);
-  if (words(filters.keywords).some((word) => !title.includes(word))) return false;
+  const title = titleWords(job.title);
+  if (titleWords(filters.keywords).some((word) => !title.includes(word))) return false;
   if (filters.resumeFit && !jobFit(filters.resumeFit, job.title, job.skills).score) return false;
   if (filters.experience !== "") {
     if (job.minimumYears === null && !filters.includeUnknownExperience) return false;
