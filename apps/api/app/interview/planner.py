@@ -74,6 +74,14 @@ async def generate_interview_plan(req: CreatePlanRequest) -> CreatePlanResponse:
     )
     if not plan.id:
         plan.id = str(uuid.uuid4())
+    if len({stage.id for stage in plan.stages}) < len(plan.stages):
+        for number, stage in enumerate(plan.stages, start=1):
+            stage.id = f"stage-{number}"
+    if req.interview_type == "coding" and not any(s.requires_coding for s in plan.stages):
+        for stage in plan.stages:
+            stage.requires_coding = stage.category == "coding"
+        if not any(s.requires_coding for s in plan.stages):
+            plan.stages[0].requires_coding = True
     plan.interview_type = req.interview_type
     plan.intensity = req.intensity
     plan.company_environment = req.company_environment

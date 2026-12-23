@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from app.interview.schemas import (
     AnswerAssessmentOutput,
+    CodingTask,
     CompetencyCoverageItem,
     DifficultyLevel,
     EvaluationSnapshot,
@@ -17,7 +18,7 @@ from app.interview.schemas import (
     SubmitTurnRequest,
 )
 from app.providers.resilience import generate_structured_output
-from app.providers.schemas import ChatMessage
+from app.providers.schemas import ChatMessage, ProviderInvocationMeta
 
 DIFFICULTY_LADDER: list[DifficultyLevel] = ["foundational", "intermediate", "advanced", "staff"]
 STRENGTH_RANK: dict[EvidenceStrength, int] = {
@@ -171,6 +172,26 @@ def decide_transition(
     return "next_question", state.current_stage_index, 0, target
 
 
+def _planned_competency(
+    generated: str, target: str, coverage: list[CompetencyCoverageItem]
+) -> str:
+    """Keep the plan's own competency names so coverage tracks what was planned."""
+    by_name = {item.competency.lower(): item.competency for item in coverage}
+    return by_name.get(generated.strip().lower(), target)
+
+
+def _coding_task_for(generated: GeneratedQuestionOutput, competency: str) -> CodingTask:
+    """Return the question's coding task, or an open-ended one when the model left it out."""
+    task = generated.coding_task or CodingTask(
+        id="", title=competency, prompt=generated.question, competency=competency
+    )
+    # Models reuse ids such as "task-1", and the workspace needs to tell two tasks apart.
+    task.id = str(uuid.uuid4())
+    for number, case in enumerate(task.test_cases, start=1):
+        case.id = f"case-{number}"
+    return task
+
+
 def _candidate_context_block(state: InterviewStatePayload) -> str:
     profile = state.candidate_profile
     if profile.skipped:
@@ -201,7 +222,9 @@ def _candidate_context_block(state: InterviewStatePayload) -> str:
 async def start_interview(req: StartInterviewRequest) -> InterviewTurnResponse:
     """Transition a ready session to in_progress and generate the opening question."""
     state = req.state.model_copy(deep=True)
-    if state.status not in ("ready", "draft", "paused"):
+    if state.turns:
+        raise ValueError("This interview has already started.")
+    if state.status not in ("ready", "draft", "paused", "error_recoverable"):
         raise ValueError(f"Cannot start interview from status '{state.status}'.")
     if not state.interview_plan.stages:
         raise ValueError("Interview plan has no stages.")
@@ -261,8 +284,14 @@ async def start_interview(req: StartInterviewRequest) -> InterviewTurnResponse:
     state.status = "in_progress"
     state.current_stage_index = 0
     state.current_question = generated.question
-    state.current_competency = generated.competency or first_comp
-    state.active_coding_task = generated.coding_task if first_stage.requires_coding else None
+    state.current_competency = _planned_competency(
+        generated.competency, first_comp, state.competency_coverage
+    )
+    state.active_coding_task = (
+        _coding_task_for(generated, state.current_competency)
+        if first_stage.requires_coding
+        else None
+    )
     state.turns.append(
         InterviewTurn(
             id=str(uuid.uuid4()),
@@ -288,6 +317,45 @@ async def start_interview(req: StartInterviewRequest) -> InterviewTurnResponse:
     )
 
 
+def _finish_interview(
+    state: InterviewStatePayload,
+    closing: str,
+    *,
+    assessment: AnswerAssessmentOutput | None = None,
+    meta: ProviderInvocationMeta | None = None,
+) -> InterviewTurnResponse:
+    """Close the session and add the interviewer's last message."""
+    stage = state.interview_plan.stages[state.current_stage_index]
+    state.status = "completed"
+    state.current_question = None
+    state.active_coding_task = None
+    state.turns.append(
+        InterviewTurn(
+            id=str(uuid.uuid4()),
+            turn_index=len(state.turns) + 1,
+            stage_id=stage.id,
+            role="interviewer",
+            content=closing,
+            question_type="wrap_up",
+            provider_used=meta.provider_id if meta else None,
+            model_used=meta.model if meta else None,
+            created_at=datetime.now(UTC).isoformat(),
+        )
+    )
+    return InterviewTurnResponse(
+        state=state,
+        interviewer_message=closing,
+        transition_action="complete",
+        assessment=assessment,
+        meta=meta,
+    )
+
+
+ENDED_EARLY_CLOSING = (
+    "We'll stop here. Your report will cover the questions you answered."
+)
+
+
 async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse:
     """Analyze candidate answer, update coverage & difficulty, and generate next step."""
     state = req.state.model_copy(deep=True)
@@ -295,6 +363,15 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
         raise ValueError(f"Interview is not active (status: {state.status}).")
     if not state.current_question:
         raise ValueError("No active question to answer.")
+
+    if not req.candidate_answer.strip() and not req.code_submission:
+        if not req.end_early:
+            raise ValueError("Enter an answer before submitting.")
+        if not any(turn.role == "candidate" for turn in state.turns):
+            raise ValueError(
+                "There is nothing to evaluate yet. Answer at least one question first."
+            )
+        return _finish_interview(state, ENDED_EARLY_CLOSING)
 
     current_stage = state.interview_plan.stages[state.current_stage_index]
     target_comp = state.current_competency or current_stage.competencies[0]
@@ -314,13 +391,22 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
 
     code_context = ""
     if req.code_submission:
+        submission = req.code_submission
+        tests = (
+            f"Tests passed: {submission.passed_tests}/{submission.total_tests}"
+            if submission.total_tests
+            else "Tests: not run"
+        )
         code_context = (
             f"\nSubmitted Code ({req.code_submission.language}):\n"
             f"```\n{req.code_submission.code[:4000]}\n```\n"
-            f"Tests passed: {req.code_submission.passed_tests}/{req.code_submission.total_tests}\n"
+            f"{tests}\n"
             f"Stdout: {req.code_submission.stdout[:500]}\n"
             f"Stderr: {req.code_submission.stderr[:500]}"
         )
+
+    task = state.active_coding_task
+    task_context = f"Coding Task: {task.title}\n{task.prompt}\n" if task else ""
 
     # 1. Analyze answer strictly against competency & criteria
     assess_messages = [
@@ -340,6 +426,7 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
                 f"Target Competency: {target_comp}\n"
                 f"Difficulty: {state.current_difficulty}\n"
                 f"Question Asked: {state.current_question}\n"
+                f"{task_context}"
                 f"Candidate Answer: {req.candidate_answer}{code_context}"
             ),
         ),
@@ -384,39 +471,19 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
     state.follow_up_streak = next_streak
 
     if action == "complete":
-        closing = (
+        closing = ENDED_EARLY_CLOSING if req.end_early else (
             "Thank you for completing the interview. I have gathered sufficient assessment "
             "evidence across the planned competencies. You can now generate your full evaluation "
             "report."
         )
-        state.status = "completed"
-        state.current_question = None
-        state.active_coding_task = None
-        state.turns.append(
-            InterviewTurn(
-                id=str(uuid.uuid4()),
-                turn_index=len(state.turns) + 1,
-                stage_id=current_stage.id,
-                role="interviewer",
-                content=closing,
-                question_type="wrap_up",
-                provider_used=assess_meta.provider_id,
-                model_used=assess_meta.model,
-                created_at=datetime.now(UTC).isoformat(),
-            )
-        )
-        return InterviewTurnResponse(
-            state=state,
-            interviewer_message=closing,
-            transition_action="complete",
-            assessment=assessment,
-            meta=assess_meta,
-        )
+        return _finish_interview(state, closing, assessment=assessment, meta=assess_meta)
 
     # 4. Generate next question / follow-up
     next_stage = state.interview_plan.stages[next_stage_idx]
     previous_questions = [t.content for t in state.turns if t.role == "interviewer"]
-    coding_needed = next_stage.requires_coding and action == "advance_stage"
+    # A follow-up keeps the task on screen. Any other question in a coding stage brings its own.
+    coding_needed = next_stage.requires_coding and action != "follow_up"
+    next_comp = next_comp or next_stage.competencies[0]
 
     gen_messages = [
         ChatMessage(
@@ -438,11 +505,13 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
             role="user",
             content=(
                 f"Interview source: {state.jd_analysis.source}\n"
+                f"Role: {state.jd_analysis.job_title} ({state.jd_analysis.seniority})\n"
                 f"Transition Action: {action}\n"
                 f"Stage: {next_stage.title} ({next_stage.category})\n"
                 f"Target Competency: {next_comp}\n"
                 f"Difficulty: {state.current_difficulty}\n"
                 f"Coding Needed: {coding_needed}\n"
+                f"Candidate's Last Answer: {req.candidate_answer[:1500]}\n"
                 f"Follow-up Focus: {assessment.follow_up_focus or 'N/A'}\n"
                 f"Incorrect Claims to Challenge: "
                 f"{', '.join(assessment.incorrect_claims) or 'None'}\n"
@@ -465,11 +534,15 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
 
     state.status = "in_progress"
     state.current_question = generated.question
-    state.current_competency = generated.competency or next_comp
-    if action == "advance_stage":
-        state.active_coding_task = generated.coding_task if next_stage.requires_coding else None
-    elif action == "next_question" and not next_stage.requires_coding:
-        state.active_coding_task = None
+    if action == "follow_up":
+        state.current_competency = next_comp
+    else:
+        state.current_competency = _planned_competency(
+            generated.competency, next_comp, updated_coverage
+        )
+        state.active_coding_task = (
+            _coding_task_for(generated, state.current_competency) if coding_needed else None
+        )
 
     state.turns.append(
         InterviewTurn(
