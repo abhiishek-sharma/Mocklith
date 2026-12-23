@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
+from app.core.security import rate_limiter
 from app.main import app
 
 
@@ -72,3 +73,14 @@ def test_admin_auth_and_telemetry_consent() -> None:
         assert body["interview_counts"]["completed"] >= 1
         assert body["provider_usage"]["openai"] >= 1
         assert body["system_health"]["database"] == "ok"
+
+
+def test_password_guessing_is_slowed_down() -> None:
+    rate_limiter.reset()
+    client = TestClient(app)
+    guesses = [
+        client.post("/api/v1/admin/login", json={"username": "admin", "password": str(n)})
+        for n in range(11)
+    ]
+    rate_limiter.reset()
+    assert [g.status_code for g in guesses] == [401] * 10 + [429]

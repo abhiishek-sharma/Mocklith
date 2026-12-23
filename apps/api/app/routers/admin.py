@@ -3,7 +3,7 @@
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -16,8 +16,12 @@ from app.admin.service import (
 )
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.security import rate_limiter
 
 router = APIRouter(tags=["admin"])
+
+# Slows down password guessing.
+ADMIN_LOGINS_PER_MINUTE = 10
 
 
 class AdminLoginRequest(BaseModel):
@@ -42,8 +46,10 @@ def ingest_telemetry_event(
 
 
 @router.post("/api/v1/admin/login", response_model=AdminLoginResponse)
-def admin_login(payload: AdminLoginRequest) -> AdminLoginResponse:
+def admin_login(payload: AdminLoginRequest, request: Request) -> AdminLoginResponse:
     """Authenticate an administrator using environment-configured credentials."""
+    address = request.client.host if request.client else "unknown"
+    rate_limiter.check(f"admin-login {address}", limit=ADMIN_LOGINS_PER_MINUTE)
     if not verify_admin_credentials(payload.username, payload.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
