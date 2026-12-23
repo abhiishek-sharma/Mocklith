@@ -230,23 +230,23 @@ export default function ResumePage() {
                   setError("");
                 }} />
               <div className="flex flex-wrap gap-2">
-              <Button
-                disabled={busy !== null || !resumeText.trim()}
-                onClick={() => void run("review", generateReview)}
-              >
-                {busy === "review" && <Loader2 className="h-4 w-4 animate-spin" />}
-                {busy === "review" ? "Reviewing…" : "Review Resume"}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy !== null || resumeText.trim().length < 20 || resumeText.trim().length > 30000}
-                onClick={() => {
-                  sessionStorage.setItem("mocklith-coach-resume", resumeText.trim());
-                  router.push("/coach");
-                }}
-              >
-                Practice this resume
-              </Button>
+                <Button
+                  disabled={busy !== null || !resumeText.trim()}
+                  onClick={() => void run("review", generateReview)}
+                >
+                  {busy === "review" && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {busy === "review" ? "Reviewing…" : "Review Resume"}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy !== null || resumeText.trim().length < 20 || resumeText.trim().length > 30000}
+                  onClick={() => {
+                    sessionStorage.setItem("mocklith-coach-resume", resumeText.trim());
+                    router.push("/coach");
+                  }}
+                >
+                  Practice this resume
+                </Button>
               </div>
             </CardContent>
           </Card>
