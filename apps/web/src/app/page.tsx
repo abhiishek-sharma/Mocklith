@@ -1,167 +1,215 @@
 import Link from "next/link";
-import { ArrowRight, FileText, Github, MessageSquareText } from "lucide-react";
+import { ArrowRight, BookOpen, BriefcaseBusiness, FileText, Menu } from "lucide-react";
+import { HeroInterview } from "@/components/home/hero-interview";
 import { PracticePreview } from "@/components/home/practice-preview";
 import { BrandLink } from "@/components/layout/brand-link";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-const WORKFLOWS = [
+const NAVIGATION = [
+  { href: "/interview/new", label: "Practice" },
+  { href: "/resume", label: "Resume review" },
+  { href: "/coach", label: "Coach" },
+  { href: "/jobs", label: "Jobs" },
+  { href: "/history", label: "History" },
+  { href: "/settings/providers", label: "AI providers" },
+];
+
+const STEPS = [
   {
-    href: "/interview/new",
-    icon: FileText,
-    title: "Practice for a specific role",
-    shortTitle: "Practice",
-    description: "Use a job description or your resume to get a tailored plan and questions that adapt to your answers.",
+    title: "Add the job or your resume",
+    text: "Paste a job description or upload your resume. Mocklith plans the interview around it.",
   },
   {
-    href: "/history",
-    icon: MessageSquareText,
-    title: "Know what to work on",
-    shortTitle: "Feedback",
-    description: "Revisit past interviews and see your scores by skill, example answers, and what to practice next.",
+    title: "Answer Quill’s questions",
+    text: "Type your answers, and write and run code when the role needs it. Follow-up questions build on what you said.",
   },
   {
-    href: "/resume",
-    icon: Github,
-    title: "Update your resume",
-    shortTitle: "Resume review",
-    description: "Use your GitHub projects to inform suggested edits, then export an sb2nov draft for Overleaf.",
+    title: "See what to practice next",
+    text: "Get a score for each skill, feedback on every answer and an example of a stronger one.",
   },
 ];
 
-const contentWidth = "mx-auto w-full max-w-[82rem] px-3 min-[375px]:px-5 sm:px-8 lg:px-10";
-const columns = "md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] md:gap-x-6 lg:gap-x-10 xl:gap-x-14";
-const columnInset = "sm:px-5 lg:px-7";
-const footerHeading = "text-xs font-semibold sm:text-sm md:flex md:h-8 md:items-center lg:text-base";
-const footerLinks = "mt-1 text-xs text-white/90 sm:text-sm [&_a]:inline-block [&_a]:py-1 [&_a]:underline-offset-4 [&_a:hover]:underline";
+const TOOLS = [
+  {
+    href: "/coach",
+    icon: BookOpen,
+    title: "Interview Coach",
+    text: "Short lessons on the topics in your resume, with a grade for each answer.",
+  },
+  {
+    href: "/resume",
+    icon: FileText,
+    title: "Resume review",
+    text: "Suggested edits backed by your GitHub work, and a draft for Overleaf.",
+  },
+  {
+    href: "/jobs",
+    icon: BriefcaseBusiness,
+    title: "Job dashboard",
+    text: "Search openings, save the ones you like and track your applications.",
+  },
+];
+
+const contentWidth = "mx-auto w-full max-w-[76rem] px-5 sm:px-8 lg:px-10";
+const sectionTitle = "text-[1.75rem] leading-tight font-bold tracking-[-0.03em] text-balance text-slate-950 sm:text-4xl";
+const lightButton = "min-h-13 bg-white px-6 text-base font-semibold text-brand hover:bg-blue-50 focus-visible:ring-white focus-visible:ring-offset-brand";
+const footerLinks = "mt-2 text-sm text-white/85 [&_a]:inline-block [&_a]:py-1.5 [&_a]:underline-offset-4 [&_a:hover]:underline";
 const developerEmail = "abhisheksharmaa1404@gmail.com";
 
 export default function HomePage() {
   return (
     <div className="flex min-h-dvh flex-col font-sans">
       <title>Mocklith | Interview practice</title>
-      <header className="border-b border-slate-200 bg-white">
-        <nav
-          aria-label="Main navigation"
-          className={`${contentWidth} grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-5 sm:py-3 [@media(min-height:850px)]:sm:pt-5`}
-        >
-          <BrandLink className="w-fit gap-1 text-lg sm:gap-2 sm:text-xl [&_img]:size-5 min-[360px]:[&_img]:size-7 min-[375px]:[&_img]:size-8 sm:[&_img]:size-11" />
-          <div className="flex items-center justify-center gap-2 whitespace-nowrap sm:gap-5 lg:gap-7">
-            <Link href="/interview/new" className="hidden rounded-sm text-sm font-medium text-slate-700 hover:text-brand sm:inline-flex">
-              Practice
-            </Link>
-            <Link href="/resume" className="hidden rounded-sm text-sm font-medium text-slate-700 hover:text-brand md:inline-flex">
-              Resume review
-            </Link>
-            <Link href="/jobs" className="rounded-sm text-xs font-medium text-slate-700 hover:text-brand sm:text-sm">
-              Jobs
-            </Link>
-            <Link href="/history" className="hidden rounded-sm text-xs font-medium text-slate-700 hover:text-brand min-[375px]:inline-flex sm:text-sm">
-              History
-            </Link>
-            <Link
-              href="/settings/providers"
-              aria-label="Provider settings"
-              className="hidden rounded-sm text-xs font-medium text-slate-700 hover:text-brand min-[375px]:inline-flex sm:text-sm"
-            >
-              <span className="lg:hidden">Providers</span>
-              <span className="hidden lg:inline">Provider settings</span>
-            </Link>
-          </div>
-          <Link
-            href="/dashboard"
-            aria-label="Open Dashboard"
-            className={buttonVariants({
-              variant: "outline",
-              size: "sm",
-              className: "justify-self-end border-slate-300 bg-transparent px-1 min-[360px]:px-1.5 min-[375px]:px-2 sm:h-9 sm:px-3 sm:text-sm",
-            })}
-          >
-            Dashboard <ArrowRight className="hidden size-3.5 text-slate-500 sm:block" aria-hidden="true" />
-          </Link>
-        </nav>
-      </header>
-
-      <main className="flex flex-1 flex-col">
-        <div className={`${contentWidth} ${columns} grid items-start gap-y-3 py-3 max-md:[@media(max-height:600px)]:py-2 md:py-5 [@media(min-height:850px)]:lg:py-8`}>
-          <section aria-labelledby="home-heading" className="max-w-xl md:pt-2 lg:pt-4">
-            <h1 id="home-heading" className="max-w-[15ch] text-[clamp(1.875rem,4.6vw,3.75rem)] leading-[1.06] font-bold tracking-[-0.04em] text-slate-950">
-              Practice for the{" "}
-              <span className="block text-brand">role you want.</span>
-            </h1>
-            <p className="mt-2 max-w-[46ch] text-sm leading-relaxed text-slate-600 max-md:[@media(max-height:600px)]:leading-snug md:mt-4 md:text-base lg:text-lg">
-              Turn a job description or resume into a mock interview and get feedback on what to practice next.
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 md:mt-4 md:gap-x-3 lg:mt-5 lg:gap-x-5">
-              <Link href="/interview/new" className={buttonVariants({ variant: "primary", className: "min-h-11 max-md:px-3" })}>
-                Start an interview <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-              </Link>
-              <Link href="/resume" className="inline-flex min-h-10 items-center rounded-sm text-sm font-semibold text-brand underline-offset-4 hover:underline">
-                Review my resume
-              </Link>
-            </div>
-          </section>
-          <PracticePreview />
-        </div>
-
-        <section aria-label="Practice tools" className="flex flex-1 items-center border-t border-slate-300 bg-white max-md:[@media(max-height:780px)]:hidden">
-          <ul className={`${contentWidth} grid grid-cols-3 divide-x divide-slate-200 py-2 md:py-4 [@media(min-height:850px)]:lg:py-6`}>
-            {WORKFLOWS.map(({ href, icon: Icon, title, shortTitle, description }) => (
-              <li key={href} className={`${columnInset} px-1.5 first:pl-0 last:pr-0`}>
-                <Link href={href} className="group grid min-h-9 grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5 rounded-sm md:items-start md:gap-3">
-                  <Icon className="size-4 text-brand md:mt-0.5 md:size-5" aria-hidden="true" />
-                  <div>
-                    <span className="flex items-start gap-2 text-xs font-semibold text-slate-950 group-hover:text-brand md:text-sm lg:text-base">
-                      <span className="md:hidden">{shortTitle}</span>
-                      <span className="hidden md:inline">{title}</span>
-                      <ArrowRight className="mt-1 hidden size-3.5 shrink-0 text-brand md:block" aria-hidden="true" />
-                    </span>
-                    <p className="mt-1 hidden max-w-[36ch] text-sm leading-relaxed text-slate-600 md:block">{description}</p>
-                  </div>
-                </Link>
+      <header className="relative z-20 bg-white">
+        <nav aria-label="Main navigation" className={`${contentWidth} flex items-center justify-between gap-4 py-2 lg:py-3`}>
+          <BrandLink className="[&_img]:size-9 lg:[&_img]:size-10" />
+          <ul className="hidden items-center gap-7 lg:flex">
+            {NAVIGATION.map(({ href, label }) => (
+              <li key={href}>
+                <Link href={href} className="rounded-sm py-2 text-sm font-medium text-slate-700 hover:text-brand">{label}</Link>
               </li>
             ))}
           </ul>
+          <div className="flex items-center gap-2">
+            <Link href="/dashboard" aria-label="Open Dashboard" className={cn(buttonVariants({ variant: "outline" }), "min-h-11 border-slate-300")}>
+              Dashboard
+            </Link>
+            <details className="-mr-2.5 lg:hidden">
+              <summary
+                aria-label="Menu"
+                className="grid size-11 cursor-pointer list-none place-items-center rounded-md p-0 text-slate-800 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"
+              >
+                <Menu className="size-6" aria-hidden="true" />
+              </summary>
+              <ul className="absolute inset-x-0 top-full border-t border-slate-200 bg-white px-5 py-2 shadow-lg sm:px-8">
+                {NAVIGATION.map(({ href, label }) => (
+                  <li key={href} className="border-b border-slate-100 last:border-0">
+                    <Link href={href} className="flex min-h-12 items-center text-base font-medium text-slate-900">{label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </nav>
+      </header>
+
+      <main className="flex-1">
+        <section aria-labelledby="home-heading" className="overflow-hidden bg-brand text-white">
+          <div className={`${contentWidth} grid items-center gap-10 pt-10 pb-10 sm:pt-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14 lg:py-20`}>
+            <div>
+              <h1 id="home-heading" className="max-w-[11ch] text-[clamp(2.75rem,12vw,4.75rem)] leading-[1.02] font-bold tracking-[-0.045em] lg:text-[clamp(3.75rem,6vw,5rem)]">
+                Practice for the role you want.
+              </h1>
+              <p className="mt-5 max-w-[36ch] text-lg leading-relaxed text-pretty text-white/90 lg:text-xl lg:leading-relaxed">
+                Turn a job description or resume into a mock interview, and get feedback on what to practice next.
+              </p>
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+                <Link href="/interview/new" className={cn(buttonVariants(), lightButton)}>
+                  Start an interview <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/resume"
+                  className={cn(buttonVariants(), "min-h-13 border border-white/50 bg-transparent px-6 text-base font-semibold hover:bg-white/10 focus-visible:ring-white focus-visible:ring-offset-brand")}
+                >
+                  Review my resume
+                </Link>
+              </div>
+            </div>
+            <HeroInterview />
+          </div>
+        </section>
+
+        <section aria-labelledby="steps-heading" className="bg-white">
+          <div className={`${contentWidth} py-14 lg:py-20`}>
+            <h2 id="steps-heading" className={sectionTitle}>From job post to feedback</h2>
+            <ol className="mt-8 grid gap-7 md:grid-cols-3 md:gap-10 lg:mt-10">
+              {STEPS.map(({ title, text }, index) => (
+                <li key={title} className="flex gap-4 md:block">
+                  <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-lg font-semibold text-white">{index + 1}</span>
+                  <div className="md:mt-5">
+                    <h3 className="text-lg font-semibold text-slate-950">{title}</h3>
+                    <p className="mt-1.5 max-w-[40ch] text-base leading-relaxed text-pretty text-slate-600">{text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section aria-labelledby="examples-heading">
+          <div className={`${contentWidth} py-14 lg:py-20`}>
+            <h2 id="examples-heading" className={sectionTitle}>See what you get back</h2>
+            <p className="mt-3 max-w-[52ch] text-base leading-relaxed text-pretty text-slate-600 sm:text-lg">
+              Examples for a backend engineer. Choose a row, or drag the model to turn it.
+            </p>
+            <PracticePreview />
+          </div>
+        </section>
+
+        <section aria-labelledby="tools-heading" className="bg-white">
+          <div className={`${contentWidth} py-14 lg:py-20`}>
+            <h2 id="tools-heading" className={sectionTitle}>Get ready between interviews</h2>
+            <ul className="mt-6 divide-y divide-slate-200 border-y border-slate-200 md:mt-10 md:grid md:grid-cols-3 md:gap-10 md:divide-y-0 md:border-0">
+              {TOOLS.map(({ href, icon: Icon, title, text }) => (
+                <li key={href}>
+                  <Link href={href} className="group flex items-center gap-4 rounded-md py-5 md:block md:py-0">
+                    <Icon className="size-7 shrink-0 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-lg font-semibold text-slate-950 group-hover:text-brand md:mt-4">{title}</span>
+                      <span className="mt-1 block max-w-[36ch] text-base leading-relaxed text-pretty text-slate-600">{text}</span>
+                    </span>
+                    <ArrowRight className="size-5 shrink-0 text-brand md:mt-4" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section aria-labelledby="start-heading" className="bg-brand text-white">
+          <div className={`${contentWidth} grid gap-6 py-14 md:grid-cols-[minmax(0,1fr)_auto] md:items-center lg:py-16`}>
+            <div>
+              <h2 id="start-heading" className={cn(sectionTitle, "text-white")}>Ready for the first question?</h2>
+              <p className="mt-3 max-w-[52ch] text-base leading-relaxed text-white/90 sm:text-lg">
+                Use your own AI key or a model on your computer. Your interviews and reports stay in your browser.
+              </p>
+            </div>
+            <Link href="/interview/new" className={cn(buttonVariants(), lightButton)}>
+              Set up an interview <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
         </section>
       </main>
-      <footer className="bg-brand text-white">
-        <div className={`${contentWidth} grid items-start gap-y-2 py-3 max-md:[@media(max-height:600px)]:py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] md:py-4 [@media(min-height:850px)]:lg:py-7`}>
-          <div className="flex items-center gap-x-3 max-md:[@media(max-height:600px)]:hidden md:block md:pr-5">
-            <BrandLink className="min-h-8 text-base text-white [&_img]:size-6 [&_img]:rounded-sm [&_img]:bg-white [&_img]:p-0.5 md:[&_img]:size-8" />
-            <p className="max-w-[30ch] text-xs leading-snug text-white/90 md:mt-1 md:py-1 md:text-sm">
-              Interview sessions and reports are saved locally.
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-x-2 border-t border-white/25 pt-2 max-md:[@media(max-height:600px)]:border-t-0 max-md:[@media(max-height:600px)]:pt-0 md:border-t-0 md:pt-0">
-            <nav aria-label="Footer navigation" className="col-span-2 grid grid-cols-2 gap-x-2">
-              <div className={columnInset}>
-                <h2 className={footerHeading}>Prepare</h2>
-                <ul className={footerLinks}>
-                  <li><Link href="/interview/new">Mock interview</Link></li>
-                  <li><Link href="/history">History</Link></li>
-                  <li><Link href="/resume">Review a resume</Link></li>
-                </ul>
-              </div>
-              <div className={columnInset}>
-                <h2 className={footerHeading}>Workspace</h2>
-                <ul className={footerLinks}>
-                  <li><Link href="/dashboard">Dashboard</Link></li>
-                  <li><Link href="/settings/providers">AI providers</Link></li>
-                </ul>
-              </div>
-            </nav>
-            <div className="min-w-0 md:pl-5">
-              <h2 className={footerHeading}>Developer</h2>
-              <ul className={footerLinks}>
-                <li className="py-1">Abhishek Sharma</li>
-                <li>
-                  <a className="break-all" href={`mailto:${developerEmail}`} aria-label={`Email Abhishek Sharma at ${developerEmail}`}>
-                    <span className="xl:hidden">Email</span>
-                    <span className="hidden xl:inline">{developerEmail}</span>
-                  </a>
-                </li>
-                <li><a href="https://github.com/abhiishek-sharma">GitHub</a></li>
-              </ul>
-            </div>
+
+      <footer className="border-t border-white/20 bg-brand text-white">
+        <div className={`${contentWidth} grid grid-cols-2 gap-x-6 gap-y-8 py-10 md:grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr]`}>
+          <BrandLink className="col-span-2 w-fit self-start text-white md:col-span-1 [&_img]:rounded-md [&_img]:bg-white [&_img]:p-1" />
+          <nav aria-label="Prepare">
+            <h2 className="text-base font-semibold">Prepare</h2>
+            <ul className={footerLinks}>
+              <li><Link href="/interview/new">Mock interview</Link></li>
+              <li><Link href="/coach">Interview Coach</Link></li>
+              <li><Link href="/resume">Resume review</Link></li>
+            </ul>
+          </nav>
+          <nav aria-label="Workspace">
+            <h2 className="text-base font-semibold">Workspace</h2>
+            <ul className={footerLinks}>
+              <li><Link href="/dashboard">Dashboard</Link></li>
+              <li><Link href="/history">History</Link></li>
+              <li><Link href="/settings/providers">AI providers</Link></li>
+            </ul>
+          </nav>
+          <div className="col-span-2 md:col-span-1">
+            <h2 className="text-base font-semibold">Developer</h2>
+            <ul className={footerLinks}>
+              <li className="py-1.5">Abhishek Sharma</li>
+              <li><a href="https://github.com/abhiishek-sharma">GitHub</a></li>
+              <li>
+                <a href={`mailto:${developerEmail}`} aria-label={`Email Abhishek Sharma at ${developerEmail}`}>Email</a>
+              </li>
+            </ul>
           </div>
         </div>
       </footer>

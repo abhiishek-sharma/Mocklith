@@ -14,6 +14,7 @@ from app.analysis.resume_curriculum import (
 from app.core.config import get_settings
 from app.core.security import enforce_rate_limit
 from app.providers.adapters import ProviderError, get_adapter
+from app.providers.network import LOCAL_OLLAMA_URL
 from app.providers.resilience import generate_structured_output
 from app.providers.schemas import ChatMessage, RuntimeProviderConfig
 
@@ -112,7 +113,7 @@ def local_config() -> RuntimeProviderConfig | None:
         id="coach-local",
         name="Local coach",
         provider_id="ollama",
-        base_url="http://127.0.0.1:11434/v1",
+        base_url=LOCAL_OLLAMA_URL,
         selected_model=model,
     )
 
