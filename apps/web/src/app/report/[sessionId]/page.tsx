@@ -361,6 +361,9 @@ export default function InterviewReportPage() {
                   <CardTitle>Strengths</CardTitle>
                 </CardHeader>
                 <CardContent>
+                  {report.strengths.length === 0 && (
+                    <p className="text-sm text-slate-600">None noted in this session.</p>
+                  )}
                   <ul className="space-y-1.5 text-sm text-slate-700">
                     {report.strengths.map((s, i) => (
                       <li key={i} className="flex items-start gap-2">
