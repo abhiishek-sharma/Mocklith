@@ -6,7 +6,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     golang-go \
     default-jdk-headless \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g typescript@5
+
+# Compiling Go's standard library takes seconds of CPU, so do it once for every submission.
+RUN GOCACHE=/opt/go-build-cache go build std
+ENV CODE_RUNNER_GO_CACHE=/opt/go-build-cache
 
 RUN useradd --create-home --shell /usr/sbin/nologin sandbox
 

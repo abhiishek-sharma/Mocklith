@@ -15,9 +15,14 @@ MODEL_RANKING_CONFIG = {
     "failed_penalty": -35.0,
     "json_schema_bonus": 10.0,
     "context_fit_bonus": 10.0,
-    "reasoning_model_keywords": ("o4", "o3", "o1", "reasoner", "r1", "2.5-pro", "sonnet-4", "3-7"),
-    "coding_model_keywords": ("coder", "codestral", "sonnet", "gpt-4.1", "gpt-4o", "2.5-pro"),
-    "fast_model_keywords": ("mini", "flash", "haiku", "instant", "8b", "small"),
+    "reasoning_model_keywords": (
+        "gpt-5", "gpt-6", "gpt-oss-120b", "o3", "sonnet", "opus", "-pro", "reasoner", "r1",
+    ),
+    "coding_model_keywords": (
+        "coder", "codestral", "sonnet", "opus", "gpt-4.1", "gpt-4o", "gpt-5", "gpt-6",
+        "gpt-oss-120b", "-pro",
+    ),
+    "fast_model_keywords": ("-mini", "luna", "flash", "haiku", "instant", "8b", "20b", "small"),
 }
 
 

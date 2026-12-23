@@ -3,7 +3,13 @@
 import httpx
 import pytest
 
-from app.analysis.github import GITHUB_API, GitHubClient, collect_github
+from app.analysis.github import (
+    GITHUB_API,
+    GitHubClient,
+    GitHubError,
+    collect_github,
+    github_username,
+)
 
 
 @pytest.mark.parametrize("rate_limited", [False, True])
@@ -64,3 +70,30 @@ async def test_collect_github_paginates_and_keeps_export_on_rate_limit(rate_limi
     assert snapshot["repositories"][0]["commits"][0]["message"] == "Change b\nDetails"
     assert snapshot["review_evidence"][0].examples[0] == "Change b"
     assert snapshot["repositories"][1]["history_complete"] is not rate_limited
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        "candidate",
+        " @candidate ",
+        "github.com/candidate",
+        "www.github.com/candidate/",
+        "https://github.com/candidate?tab=repositories",
+    ],
+)
+def test_username_is_read_from_any_way_people_paste_a_profile(profile: str) -> None:
+    assert github_username(profile) == "candidate"
+
+
+@pytest.mark.parametrize("profile", ["https://gitlab.com/candidate", "github.com/a/b", "a b"])
+def test_other_addresses_are_refused(profile: str) -> None:
+    with pytest.raises(GitHubError):
+        github_username(profile)
+
+
+async def test_unknown_account_is_named_in_the_error() -> None:
+    transport = httpx.MockTransport(lambda _request: httpx.Response(404))
+    async with httpx.AsyncClient(base_url=GITHUB_API, transport=transport) as http:
+        with pytest.raises(GitHubError, match="no account named nobody-here"):
+            await collect_github(GitHubClient(http), "nobody-here", authenticated=False)

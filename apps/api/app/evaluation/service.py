@@ -5,11 +5,14 @@ from datetime import UTC, datetime
 
 from app.evaluation.schemas import (
     GeneratedEvaluationOutput,
+    GeneratedQuestionEvaluation,
     GenerateReportRequest,
     GenerateReportResponse,
     HiringRecommendation,
     InterviewReport,
+    QuestionEvaluation,
 )
+from app.interview.schemas import InterviewTurn
 from app.providers.resilience import generate_structured_output
 from app.providers.schemas import ChatMessage
 
@@ -33,50 +36,80 @@ def compute_overall_score(output: GeneratedEvaluationOutput) -> int:
     return max(0, min(100, output.technical_score))
 
 
+def _evaluate_every_question(
+    qa_pairs: list[tuple[InterviewTurn, InterviewTurn, str]],
+    generated: list[GeneratedQuestionEvaluation],
+) -> list[QuestionEvaluation]:
+    """Pair each answered question with its evaluation, using the transcript for the wording."""
+    by_id = {item.question_id.strip().lower(): item for item in generated}
+    evaluations: list[QuestionEvaluation] = []
+    for number, (question, answer, response) in enumerate(qa_pairs, start=1):
+        item = by_id.get(f"q{number}") or by_id.get(question.id.lower())
+        if item is None:
+            snapshot = answer.evaluation_snapshot
+            item = GeneratedQuestionEvaluation(
+                question_id=question.id,
+                score=snapshot.score_hint if snapshot else 0,
+                evaluation=snapshot.evidence_summary if snapshot else "Not evaluated.",
+                missing_concepts=snapshot.gaps_detected if snapshot else [],
+                incorrect_claims=snapshot.incorrect_claims if snapshot else [],
+                ideal_answer="The model did not provide one for this question.",
+                improvement_guidance="Review the gaps noted above.",
+            )
+        if answer.skipped:
+            item.score = 0
+            item.correct_elements = []
+        evaluations.append(
+            QuestionEvaluation(
+                **item.model_dump(exclude={"question_id"}),
+                question_id=question.id,
+                question=question.content,
+                candidate_response=response,
+                competency_assessed=question.competency or "General",
+            )
+        )
+    return evaluations
+
+
 async def generate_interview_report(req: GenerateReportRequest) -> GenerateReportResponse:
     """Generate a structured, competency-anchored post-interview evaluation report."""
     state = req.state
-    qa_pairs: list[dict[str, str]] = []
-    last_interviewer_turn = None
+    qa_pairs: list[tuple[InterviewTurn, InterviewTurn, str]] = []
+    question = None
     for turn in state.turns:
         if turn.role == "interviewer" and turn.question_type != "wrap_up":
-            last_interviewer_turn = turn
-        elif turn.role == "candidate" and last_interviewer_turn is not None:
-            code_note = ""
+            question = turn
+        elif turn.role == "candidate" and question is not None:
+            response = turn.content
             if turn.code_submission:
-                code_note = (
-                    f"\n[Code ({turn.code_submission.language}): "
-                    f"{turn.code_submission.passed_tests}/{turn.code_submission.total_tests} "
-                    f"tests passed]\n{turn.code_submission.code[:2000]}"
+                code = turn.code_submission
+                tests = (
+                    f"{code.passed_tests}/{code.total_tests} tests passed"
+                    if code.total_tests
+                    else "tests not run"
                 )
-            qa_pairs.append(
-                {
-                    "question_id": last_interviewer_turn.id,
-                    "competency": last_interviewer_turn.competency or "General",
-                    "question": last_interviewer_turn.content,
-                    "candidate_response": f"{turn.content}{code_note}",
-                    "snapshot": (
-                        turn.evaluation_snapshot.evidence_summary
-                        if turn.evaluation_snapshot
-                        else ""
-                    ),
-                }
-            )
-            last_interviewer_turn = None
+                response += f"\n[Code ({code.language}): {tests}]\n{code.code[:4000]}"
+            qa_pairs.append((question, turn, response))
+            question = None
 
     if not qa_pairs:
         raise ValueError("Cannot evaluate an interview with no candidate responses.")
+    if all(answer.skipped for _, answer, _ in qa_pairs):
+        raise ValueError("Every question was skipped, so there is no answer to evaluate.")
 
+    assessed = [c for c in state.competency_coverage if c.assessed_count]
+    not_covered = [c.competency for c in state.competency_coverage if not c.assessed_count]
     coverage_summary = "\n".join(
         f"- {c.competency}: assessed {c.assessed_count}x, strength={c.evidence_strength}"
-        for c in state.competency_coverage
+        for c in assessed or state.competency_coverage
     )
     transcript_block = "\n\n".join(
-        f"[{idx + 1}] id={p['question_id']} | competency={p['competency']}\n"
-        f"Question: {p['question']}\n"
-        f"Candidate Response: {p['candidate_response']}\n"
-        f"Turn Snapshot: {p['snapshot']}"
-        for idx, p in enumerate(qa_pairs)
+        f"id=Q{number} | competency={question.competency or 'General'}\n"
+        f"Question: {question.content}\n"
+        f"Candidate Response: {response}\n"
+        "Turn Snapshot: "
+        f"{answer.evaluation_snapshot.evidence_summary if answer.evaluation_snapshot else ''}"
+        for number, (question, answer, response) in enumerate(qa_pairs, start=1)
     )
 
     messages = [
@@ -91,9 +124,12 @@ async def generate_interview_report(req: GenerateReportRequest) -> GenerateRepor
                 "2. Evaluate WRITTEN communication ONLY (clarity, structure, conciseness). "
                 "NEVER claim to assess spoken communication, pronunciation, tone, or voice.\n"
                 "3. Provide a question_evaluation entry for EVERY question-response pair below, "
+                "using its id (Q1, Q2, ...) as question_id, "
                 "including correct_elements, missing_concepts, incorrect_claims, ideal_answer, "
                 "and improvement_guidance.\n"
-                "4. Include competency_scores for every tracked competency."
+                "4. Include competency_scores for every competency listed below and no others.\n"
+                "5. The candidate reads this report to practice. Write to them as 'you'. "
+                "recommendations say what to practice next, never whether to hire them."
             ),
         ),
         ChatMessage(
@@ -116,8 +152,17 @@ async def generate_interview_report(req: GenerateReportRequest) -> GenerateRepor
         preferred_config_id=req.preferred_config_id,
         allow_fallback=req.allow_fallback,
         reasoning_required=True,
-        max_tokens=3500,
+        max_tokens=2000 + 500 * len(qa_pairs),
     )
+
+    # A competency nobody asked about is a gap in the session, not a zero for the candidate.
+    skipped = {name.lower() for name in not_covered} if assessed else set()
+    output.competency_scores = [
+        c for c in output.competency_scores if c.competency.lower() not in skipped
+    ] or output.competency_scores
+    recommendations = list(output.recommendations)
+    if skipped:
+        recommendations.append(f"Not covered in this session: {', '.join(not_covered)}.")
 
     overall_score = compute_overall_score(output)
     recommendation = map_score_to_recommendation(overall_score)
@@ -138,10 +183,10 @@ async def generate_interview_report(req: GenerateReportRequest) -> GenerateRepor
         strengths=output.strengths,
         weaknesses=output.weaknesses,
         knowledge_gaps=output.knowledge_gaps,
-        recommendations=output.recommendations,
+        recommendations=recommendations,
         hiring_recommendation=recommendation,
         job_readiness_assessment=output.job_readiness_assessment,
-        question_evaluations=output.question_evaluations,
+        question_evaluations=_evaluate_every_question(qa_pairs, output.question_evaluations),
         generated_by_provider=meta.provider_id,
         generated_by_model=meta.model,
         generated_at=datetime.now(UTC).isoformat(),

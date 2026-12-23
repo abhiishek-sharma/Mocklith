@@ -1,3 +1,4 @@
+import { newId } from "@/lib/utils";
 import type {
   CandidateProfile,
   CodingTask,
@@ -63,7 +64,7 @@ export function mapJDAnalysisToApi(jd: JDAnalysis) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function mapProfileFromApi(raw: any, id = crypto.randomUUID()): CandidateProfile {
+export function mapProfileFromApi(raw: any, id = newId()): CandidateProfile {
   return {
     id,
     headline: raw.headline ?? "",
@@ -100,7 +101,7 @@ export function mapProfileToApi(profile: CandidateProfile) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapPlanFromApi(raw: any): InterviewPlan {
   return {
-    id: raw.id ?? crypto.randomUUID(),
+    id: raw.id ?? newId(),
     roleTitle: raw.role_title ?? "Target Role",
     interviewType: raw.interview_type ?? "mixed",
     intensity: raw.intensity ?? "standard",
@@ -150,7 +151,7 @@ export function mapPlanToApi(plan: InterviewPlan) {
 export function mapCodingTaskFromApi(raw: any): CodingTask | undefined {
   if (!raw) return undefined;
   return {
-    id: raw.id ?? crypto.randomUUID(),
+    id: raw.id ?? newId(),
     title: raw.title ?? "Coding Exercise",
     prompt: raw.prompt ?? "",
     competency: raw.competency ?? "Problem Solving",

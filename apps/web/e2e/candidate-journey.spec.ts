@@ -360,7 +360,7 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
   const desktopViewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 760 });
   await expect.poll(() => quillPanel.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
-  await expect(quillPanel.getByRole("button", { name: "Begin Interview" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Begin Interview" })).toBeVisible();
   if (desktopViewport) await page.setViewportSize(desktopViewport);
   const figurine = page.locator('img[src*="interviewer-figurine"]');
   await expect.poll(() => figurine.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -382,6 +382,11 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
   ).toBeVisible();
 
   await expect(page.getByRole("status").filter({ hasText: "Over to you" })).toBeVisible();
+  const transcript = page.getByRole("heading", { name: "Interview Transcript" });
+  const transcriptBounds = await transcript.boundingBox();
+  const quillBounds = await quillPanel.boundingBox();
+  expect(quillBounds?.x).toBeGreaterThan(transcriptBounds?.x ?? Infinity);
+  await expect(quillPanel.locator("..")).toHaveCSS("position", "sticky");
 
   // 9. Answer question & 10. Receive follow-up
   await page

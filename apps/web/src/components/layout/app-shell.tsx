@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
+  BookOpen,
+  BriefcaseBusiness,
   Cpu,
   FileText,
   History,
@@ -19,14 +21,16 @@ import {
 } from "lucide-react";
 import { BrandLink } from "@/components/layout/brand-link";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { answerCount, cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
 const NAV_GROUPS = [
   [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/interview/new", label: "New Interview", icon: PlayCircle },
+    { href: "/coach", label: "Interview Coach", icon: BookOpen },
     { href: "/resume", label: "Resume Review", icon: FileText },
+    { href: "/jobs", label: "Job Dashboard", icon: BriefcaseBusiness },
     { href: "/history", label: "History", icon: History },
   ],
   [
@@ -180,12 +184,14 @@ export function AppShell({
         {sidebar(() => mobileMenu.current?.close())}
       </dialog>
 
+      <title>{title ? `${title} | Mocklith` : "Mocklith"}</title>
       <div className="mx-auto grid max-w-[96rem] lg:grid-cols-[14.5rem_minmax(0,1fr)]">
         <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-slate-200 bg-[#f1f0ed] lg:block">
           {sidebar()}
         </aside>
 
-        <main id="main-content" tabIndex={-1} className="min-w-0 px-4 py-6 sm:px-7 lg:px-9 lg:py-9">
+        {/* Before the saved data has loaded, anything typed or chosen would be lost without a word. */}
+        <main id="main-content" tabIndex={-1} inert={!hydrated} className="min-w-0 px-4 py-6 sm:px-7 lg:px-9 lg:py-9">
           {(title || actions) && (
             <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-slate-200/90 pb-5">
               <div className="min-w-0">
@@ -204,8 +210,8 @@ export function AppShell({
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-brand">Unfinished interview session</p>
-                  <p className="truncate text-xs text-slate-600">
-                    {recoverableSession.title} · {recoverableSession.turns.length} turns saved locally
+                  <p className="break-words text-xs text-slate-600">
+                    {recoverableSession.title} · {answerCount(recoverableSession)}
                   </p>
                 </div>
               </div>

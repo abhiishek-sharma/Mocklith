@@ -1,21 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Check, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { formatRelativeDate } from "@/lib/utils";
+import { formatRelativeDate, SESSION_STATUS_LABELS } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
-import type { SessionStatus } from "@/types/mocklith";
-
-const statusLabels: Record<SessionStatus, string> = {
-  draft: "Draft",
-  ready: "Ready",
-  in_progress: "In progress",
-  paused: "Paused",
-  completed: "Completed",
-  error_recoverable: "Interrupted",
-};
 
 export default function DashboardPage() {
   const {
@@ -40,12 +30,20 @@ export default function DashboardPage() {
     .slice(0, 5);
   const sessionsWithReports = new Set(reports.map(({ sessionId }) => sessionId));
   const needsProviderTest = activeProvider && activeProvider.lastTestStatus !== "ok";
+  const coachPractice = preferences.coach?.practice;
+  const nextPractice = (coachPractice?.lane !== "write_code" && coachPractice?.drill.lesson
+    ? coachPractice.drill.title : undefined)
+    ?? preferences.coach?.attempts[0]?.feedback.next_step
+    ?? "Build a practice list from your resume or start with a short code-reading drill.";
 
   return (
     <AppShell
       title="Candidate Dashboard"
       actions={(
         <>
+          <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
+            <BriefcaseBusiness className="size-4" aria-hidden="true" /> Job Dashboard
+          </Link>
           <Link href="/resume" className={buttonVariants({ variant: "outline" })}>Review resume</Link>
           <Link href="/interview/new" className={buttonVariants({ variant: "primary" })}>
             <Plus className="size-4" aria-hidden="true" /> New Interview
@@ -78,7 +76,7 @@ export default function DashboardPage() {
                     <div className="min-w-0 flex-1 basis-44">
                       <p className="break-words text-sm font-semibold">{session.title}</p>
                       <p className="mt-1 text-xs text-slate-600">
-                        {statusLabels[session.status]} · Saved {formatRelativeDate(session.updatedAt)}
+                        {SESSION_STATUS_LABELS[session.status]} · Saved {formatRelativeDate(session.updatedAt)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
@@ -92,7 +90,9 @@ export default function DashboardPage() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Delete ${session.title}`}
-                        onClick={() => void removeSession(session.id)}
+                        onClick={() => {
+                          if (window.confirm(`Delete "${session.title}"? This cannot be undone.`)) void removeSession(session.id);
+                        }}
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -102,6 +102,16 @@ export default function DashboardPage() {
               </ul>
             </section>
           )}
+
+          <section aria-labelledby="next-practice" className="flex flex-wrap items-center justify-between gap-4 border-y border-slate-200 py-4">
+            <div className="min-w-0">
+              <h2 id="next-practice" className="text-lg font-semibold">Next practice</h2>
+              <p className="mt-1 text-sm text-slate-600">{nextPractice}</p>
+            </div>
+            <Link href="/coach" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Open Interview Coach <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </section>
 
           <section aria-labelledby="recent-interviews">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -128,7 +138,7 @@ export default function DashboardPage() {
                         <div className="min-w-0">
                           <p className="break-words text-sm font-semibold">{session.title}</p>
                           <p className="mt-1 text-xs text-slate-600">
-                            {statusLabels[session.status]} · {formatRelativeDate(session.updatedAt)}
+                            {SESSION_STATUS_LABELS[session.status]} · {formatRelativeDate(session.updatedAt)}
                           </p>
                         </div>
                         <span className="shrink-0 text-right text-sm font-medium text-brand">

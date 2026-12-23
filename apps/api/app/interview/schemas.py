@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.analysis.schemas import CandidateProfile, InterviewType, JDAnalysis
 from app.providers.schemas import ProviderInvocationMeta, RuntimeProviderConfig
@@ -22,7 +22,7 @@ SessionStatus = Literal[
 
 
 class InterviewStage(BaseModel):
-    id: str
+    id: str = ""
     title: str
     category: InterviewType
     competencies: list[str] = Field(min_length=1)
@@ -35,12 +35,12 @@ class InterviewStage(BaseModel):
 
 
 class InterviewPlan(BaseModel):
-    id: str
+    id: str = ""
     role_title: str
     interview_type: InterviewType
     intensity: InterviewIntensity
     company_environment: str
-    estimated_total_minutes: int = Field(ge=10, le=180)
+    estimated_total_minutes: int = Field(default=30, ge=10, le=180)
     stages: list[InterviewStage] = Field(min_length=1)
 
 
@@ -84,6 +84,9 @@ class EvaluationSnapshot(BaseModel):
     score_hint: int = Field(ge=0, le=100)
 
 
+SKIPPED_SUMMARY = "Question skipped. No answer to assess."
+
+
 class InterviewTurn(BaseModel):
     id: str
     turn_index: int
@@ -99,9 +102,14 @@ class InterviewTurn(BaseModel):
     model_used: str | None = None
     created_at: str
 
+    @property
+    def skipped(self) -> bool:
+        snapshot = self.evaluation_snapshot
+        return snapshot is not None and snapshot.evidence_summary == SKIPPED_SUMMARY
+
 
 class CodingTestCase(BaseModel):
-    id: str
+    id: str = ""
     name: str
     stdin: str = ""
     expected_stdout: str = ""
@@ -109,7 +117,7 @@ class CodingTestCase(BaseModel):
 
 
 class CodingTask(BaseModel):
-    id: str
+    id: str = ""
     title: str
     prompt: str
     competency: str
@@ -144,8 +152,9 @@ class StartInterviewRequest(BaseModel):
 
 class SubmitTurnRequest(BaseModel):
     state: InterviewStatePayload
-    candidate_answer: str = Field(min_length=1, max_length=25000)
+    candidate_answer: str = Field(default="", max_length=25000)
     code_submission: CodeSubmissionPayload | None = None
+    skip_question: bool = False
     end_early: bool = False
     provider_configs: list[RuntimeProviderConfig]
     preferred_config_id: str | None = None
@@ -165,10 +174,41 @@ class AnswerAssessmentOutput(BaseModel):
 
 
 class GeneratedQuestionOutput(BaseModel):
-    question: str
+    question: str = Field(min_length=1)
     competency: str
     requires_coding_task: bool = False
     coding_task: CodingTask | None = None
+
+
+class RequestedQuestion(BaseModel):
+    """What a model is asked for when the stage needs no code."""
+
+    model_config = ConfigDict(title="GeneratedQuestionOutput")
+
+    question: str
+    competency: str
+
+
+class RequestedTestCase(BaseModel):
+    name: str
+    stdin: str
+    expected_stdout: str
+
+
+class RequestedCodingTask(BaseModel):
+    """Without starter code: models put the solution in it. The editor opens on its own template."""
+
+    title: str
+    prompt: str
+    competency: str
+    recommended_language: CodingLanguage
+    test_cases: list[RequestedTestCase] = Field(min_length=2, max_length=3)
+
+
+class RequestedCodingQuestion(RequestedQuestion):
+    """The same with every part of the task, since small models leave out what is optional."""
+
+    coding_task: RequestedCodingTask
 
 
 class InterviewTurnResponse(BaseModel):
@@ -176,4 +216,5 @@ class InterviewTurnResponse(BaseModel):
     interviewer_message: str
     transition_action: Literal["start", "follow_up", "next_question", "advance_stage", "complete"]
     assessment: AnswerAssessmentOutput | None = None
-    meta: ProviderInvocationMeta
+    # Absent when an interview ends without an answer to assess.
+    meta: ProviderInvocationMeta | None = None

@@ -192,6 +192,13 @@ export type SessionStatus =
   | "completed"
   | "error_recoverable";
 
+/** What the candidate has typed for the current question but not sent yet. */
+export interface InterviewDraft {
+  answer: string;
+  language?: CodingLanguage;
+  code?: Partial<Record<CodingLanguage, string>>;
+}
+
 export interface InterviewSessionState {
   id: string;
   title: string;
@@ -206,6 +213,7 @@ export interface InterviewSessionState {
   currentQuestion?: string;
   currentCompetency?: string;
   activeCodingTask?: CodingTask;
+  draft?: InterviewDraft;
   turns: InterviewTurn[];
   followUpStreak: number;
   competencyCoverage: CompetencyCoverageItem[];
@@ -270,8 +278,69 @@ export interface InterviewReport {
   generatedAt: string;
 }
 
+export type CoachLane = "resume" | "read_code" | "concepts";
+export type CoachResumeArea = "experience" | "projects" | "skills" | "education" | "achievements";
+export type CoachRating = "needs_work" | "developing" | "ready";
+
+export interface CoachClaim {
+  id: string;
+  label: string;
+  evidence: string;
+  area?: CoachResumeArea;
+  mastery?: string[];
+  source_only?: boolean;
+}
+
+export interface CoachDrill {
+  title: string;
+  why: string;
+  lesson?: string;
+  prompt: string;
+  code: string;
+  success_check: string;
+}
+
+export interface CoachPractice {
+  lane: CoachLane | "write_code";
+  language?: CodingLanguage;
+  claimId?: string;
+  criterion?: string;
+  focus: string;
+  drill: CoachDrill;
+}
+
+export interface CoachFeedback {
+  rating: CoachRating;
+  worked: string;
+  improve: string;
+  example: string;
+  next_step: string;
+  grade?: number;
+  gaps?: string[];
+  scores?: { understanding: number; reasoning: number; clarity: number };
+}
+
+export interface CoachAttempt {
+  id: string;
+  lane: CoachLane | "write_code";
+  claimId?: string;
+  criterion?: string;
+  title: string;
+  feedback: CoachFeedback;
+  completedAt: string;
+}
+
+export interface CoachWorkspace {
+  claims: CoachClaim[];
+  practice?: CoachPractice;
+  attempts: CoachAttempt[];
+}
+
 export interface AppPreferences {
   githubProfile?: string;
+  coach?: CoachWorkspace;
+  coachProviderConfigId?: string;
+  coachLanguage?: CodingLanguage;
   id: "default";
   saveHistory: boolean;
   telemetryConsent: boolean;

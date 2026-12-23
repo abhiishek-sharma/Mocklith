@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
+import { apiFetch, postJson, readApiResult } from "@/lib/api-client";
 
 interface AnalyticsPayload {
   interview_counts: Record<string, number>;
@@ -38,19 +38,12 @@ export default function AdminPage() {
   const [error, setError] = useState<string | null>(null);
 
   async function fetchAnalytics(authToken: string) {
-    const resp = await fetch(`${API_BASE_URL}/api/v1/admin/analytics`, {
+    const resp = await apiFetch("/api/v1/admin/analytics", {
       headers: { Authorization: `Bearer ${authToken}` },
       cache: "no-store",
     });
-    if (!resp.ok) {
-      if (resp.status === 401) {
-        setToken(null);
-      }
-      const body = await resp.json().catch(() => ({}));
-      throw new Error(body.detail || `Failed to load analytics (${resp.status})`);
-    }
-    const data = (await resp.json()) as AnalyticsPayload;
-    setAnalytics(data);
+    if (resp.status === 401) setToken(null);
+    setAnalytics(await readApiResult<AnalyticsPayload>(resp, "Failed to load analytics"));
   }
 
   async function handleLogin(e: React.FormEvent) {
@@ -58,16 +51,11 @@ export default function AdminPage() {
     setError(null);
     setLoading(true);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/admin/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || "Invalid admin credentials");
-      }
-      const data = (await resp.json()) as { access_token: string };
+      const data = await postJson<{ access_token: string }>(
+        "/api/v1/admin/login",
+        { username, password },
+        "Sign in failed",
+      );
       setToken(data.access_token);
       setPassword("");
       await fetchAnalytics(data.access_token);

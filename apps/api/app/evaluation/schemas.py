@@ -32,6 +32,19 @@ class QuestionEvaluation(BaseModel):
     improvement_guidance: str
 
 
+class GeneratedQuestionEvaluation(BaseModel):
+    """What the model writes per question. The transcript supplies the question and answer."""
+
+    question_id: str
+    score: int = Field(ge=0, le=100)
+    evaluation: str
+    correct_elements: list[str] = Field(default_factory=list)
+    missing_concepts: list[str] = Field(default_factory=list)
+    incorrect_claims: list[str] = Field(default_factory=list)
+    ideal_answer: str
+    improvement_guidance: str
+
+
 class GeneratedEvaluationOutput(BaseModel):
     technical_score: int = Field(ge=0, le=100)
     problem_solving_evaluation: str
@@ -42,7 +55,7 @@ class GeneratedEvaluationOutput(BaseModel):
     knowledge_gaps: list[str] = Field(default_factory=list)
     recommendations: list[str] = Field(default_factory=list)
     job_readiness_assessment: str
-    question_evaluations: list[QuestionEvaluation] = Field(default_factory=list)
+    question_evaluations: list[GeneratedQuestionEvaluation] = Field(default_factory=list)
 
 
 class InterviewReport(BaseModel):

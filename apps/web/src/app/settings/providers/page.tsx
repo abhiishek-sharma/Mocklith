@@ -17,13 +17,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
+import { postJson } from "@/lib/api-client";
 import {
   getProviderCatalogEntry,
   PROVIDER_CATALOG,
   providerConfigFormSchema,
 } from "@/lib/providers/catalog";
-import { maskApiKey } from "@/lib/utils";
+import { maskApiKey, newId } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import type { ProviderConfig, ProviderId } from "@/types/mocklith";
 
@@ -34,11 +34,12 @@ interface FormState {
   baseUrl: string;
   apiKey: string;
   selectedModel: string;
-  isDefault: boolean;
+  /** Undefined until the candidate decides. The first configuration becomes the default. */
+  isDefault?: boolean;
   enabled: boolean;
 }
 
-function emptyForm(providerId: ProviderId = "openai", isFirst = false): FormState {
+function emptyForm(providerId: ProviderId = "openai"): FormState {
   const entry = getProviderCatalogEntry(providerId);
   return {
     editingId: null,
@@ -47,7 +48,6 @@ function emptyForm(providerId: ProviderId = "openai", isFirst = false): FormStat
     baseUrl: entry.defaultBaseUrl,
     apiKey: "",
     selectedModel: entry.suggestedModels[0] ?? "",
-    isDefault: isFirst,
     enabled: true,
   };
 }
@@ -60,7 +60,7 @@ export default function ProviderSettingsPage() {
     makeDefaultProvider,
   } = useAppStore();
 
-  const [form, setForm] = useState<FormState>(() => emptyForm("openai", true));
+  const [form, setForm] = useState<FormState>(() => emptyForm());
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<{
     variant: "success" | "error" | "info";
@@ -69,6 +69,21 @@ export default function ProviderSettingsPage() {
   const [testingId, setTestingId] = useState<string | null>(null);
 
   const catalogEntry = getProviderCatalogEntry(form.providerId);
+  const isDefault = form.isDefault ?? providerConfigs.length === 0;
+  const modelOptions = Array.from(
+    new Set([
+      ...catalogEntry.suggestedModels,
+      // Models that a connection test found with this provider.
+      ...providerConfigs
+        .filter((config) => config.providerId === form.providerId)
+        .flatMap((config) => config.availableModels),
+    ]),
+  );
+  const groqReplacement = form.providerId === "groq" ? ({
+    "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
+    "llama-3.1-8b-instant": "openai/gpt-oss-20b",
+    "qwen-qwq-32b": "openai/gpt-oss-120b",
+  } as Record<string, string>)[form.selectedModel] : undefined;
 
   function handleProviderChange(nextProviderId: ProviderId) {
     const entry = getProviderCatalogEntry(nextProviderId);
@@ -90,8 +105,9 @@ export default function ProviderSettingsPage() {
       ? providerConfigs.find((c) => c.id === form.editingId)
       : undefined;
 
+    // A saved key belongs to one provider and must not be sent to another.
     const effectiveApiKey =
-      form.apiKey.trim() || (existing ? existing.apiKey : "");
+      form.apiKey.trim() || (existing?.providerId === form.providerId ? existing.apiKey : "");
 
     const parsed = providerConfigFormSchema.safeParse({
       name: form.name,
@@ -99,7 +115,7 @@ export default function ProviderSettingsPage() {
       baseUrl: form.baseUrl,
       apiKey: effectiveApiKey,
       selectedModel: form.selectedModel,
-      isDefault: form.isDefault || providerConfigs.length === 0,
+      isDefault: isDefault || providerConfigs.length === 0,
       enabled: form.enabled,
     });
 
@@ -114,8 +130,11 @@ export default function ProviderSettingsPage() {
     }
 
     const now = new Date().toISOString();
+    const sameConnection = existing?.providerId === parsed.data.providerId &&
+      existing.baseUrl === parsed.data.baseUrl && existing.apiKey === parsed.data.apiKey;
+    const sameModel = sameConnection && existing.selectedModel === parsed.data.selectedModel;
     const record: ProviderConfig = {
-      id: existing?.id ?? crypto.randomUUID(),
+      id: existing?.id ?? newId(),
       name: parsed.data.name,
       providerId: parsed.data.providerId,
       baseUrl: parsed.data.baseUrl,
@@ -124,14 +143,16 @@ export default function ProviderSettingsPage() {
       availableModels: Array.from(
         new Set([
           parsed.data.selectedModel,
+          ...(existing?.providerId === parsed.data.providerId ? existing.availableModels : []),
           ...getProviderCatalogEntry(parsed.data.providerId).suggestedModels,
+          ...(sameConnection ? existing.availableModels.filter((model) => model !== existing.selectedModel) : []),
         ]),
       ),
       isDefault: parsed.data.isDefault,
       enabled: parsed.data.enabled,
-      lastTestedAt: existing?.lastTestedAt,
-      lastTestStatus: existing?.lastTestStatus,
-      lastTestMessage: existing?.lastTestMessage,
+      lastTestedAt: sameModel ? existing.lastTestedAt : undefined,
+      lastTestStatus: sameModel ? existing.lastTestStatus : undefined,
+      lastTestMessage: sameModel ? existing.lastTestMessage : undefined,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -139,9 +160,9 @@ export default function ProviderSettingsPage() {
     await upsertProviderConfig(record);
     setStatusMessage({
       variant: "success",
-      text: `Saved "${record.name}" locally in IndexedDB. Full secret is masked.`,
+      text: `Saved "${record.name}" locally in this browser. Press Test to check that it works.`,
     });
-    setForm(emptyForm(record.providerId, false));
+    setForm(emptyForm(record.providerId));
   }
 
   function startEdit(config: ProviderConfig) {
@@ -163,27 +184,20 @@ export default function ProviderSettingsPage() {
     setTestingId(config.id);
     setStatusMessage(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/providers/test`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const result = await postJson<{
+        ok: boolean;
+        message: string;
+        discovered_models?: string[];
+      }>(
+        "/api/v1/providers/test",
+        {
           provider_id: config.providerId,
           base_url: config.baseUrl,
           api_key: config.apiKey,
           model: config.selectedModel,
-        }),
-      });
-
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.detail || `Connection test failed (${response.status})`);
-      }
-
-      const result = (await response.json()) as {
-        ok: boolean;
-        message: string;
-        discovered_models?: string[];
-      };
+        },
+        "Connection test failed",
+      );
 
       await upsertProviderConfig({
         ...config,
@@ -219,22 +233,20 @@ export default function ProviderSettingsPage() {
 
   return (
     <AppShell
-      title="AI Provider Settings (BYOK)"
-      subtitle="Configure your own API keys or local Ollama endpoints. Secrets stay in your browser."
+      title="AI Providers"
+      subtitle="Connect Mocklith to an AI service with your own API key, or to a model on your computer."
     >
       <div className="space-y-6">
         <Alert variant="info" className="flex items-start gap-3">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
           <div className="space-y-1 text-xs leading-5">
             <p className="font-semibold text-brand">
-              Security Notice: Browser-Local Credential Storage
+              Your keys stay in this browser
             </p>
             <p>
-              Mocklith stores your API keys locally in browser IndexedDB and never persists them in
-              a server database or exports them. However, browser storage is readable by
-              JavaScript running on this origin and browser extensions with page access. Use
-              scoped/budget-capped API keys, avoid untrusted extensions, and clear local data on
-              shared machines.
+              Mocklith does not save them on a server or put them in exports. Extensions and scripts
+              that can read this page could read them, so use a key with a spending limit, and delete
+              your data after you use a shared computer.
             </p>
           </div>
         </Alert>
@@ -315,7 +327,8 @@ export default function ProviderSettingsPage() {
                     value={form.apiKey}
                     onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
                     placeholder={
-                      form.editingId
+                      form.editingId &&
+                      providerConfigs.find((c) => c.id === form.editingId)?.providerId === form.providerId
                         ? "Leave blank to keep existing key"
                         : catalogEntry.requiresApiKey
                           ? "sk-..."
@@ -339,10 +352,21 @@ export default function ProviderSettingsPage() {
                     placeholder="Enter or pick a model"
                   />
                   <datalist id="suggested-models">
-                    {catalogEntry.suggestedModels.map((model) => (
+                    {modelOptions.map((model) => (
                       <option key={model} value={model} />
                     ))}
                   </datalist>
+                  {groqReplacement && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setForm((current) => ({ ...current, selectedModel: groqReplacement }))}
+                    >
+                      Use {groqReplacement}
+                    </Button>
+                  )}
                   {formErrors.selectedModel && (
                     <p className="mt-1 text-xs text-red-600">{formErrors.selectedModel}</p>
                   )}
@@ -352,7 +376,7 @@ export default function ProviderSettingsPage() {
                   <span className="text-xs font-medium text-slate-700">Set as default</span>
                   <Switch
                     label="Set as default"
-                    checked={form.isDefault}
+                    checked={isDefault}
                     onCheckedChange={(checked) => setForm((f) => ({ ...f, isDefault: checked }))}
                   />
                 </div>
@@ -374,7 +398,7 @@ export default function ProviderSettingsPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setForm(emptyForm("openai", false))}
+                      onClick={() => setForm(emptyForm())}
                     >
                       Cancel
                     </Button>
@@ -466,7 +490,9 @@ export default function ProviderSettingsPage() {
                           size="sm"
                           variant="ghost"
                           aria-label={`Delete ${config.name}`}
-                          onClick={() => void removeProviderConfig(config.id)}
+                          onClick={() => {
+                            if (window.confirm(`Delete "${config.name}" and its saved key from this browser?`)) void removeProviderConfig(config.id);
+                          }}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-red-600" />
                         </Button>

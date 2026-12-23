@@ -37,6 +37,9 @@ def sanitize_text(text: str, max_length: int = 50000) -> str:
     return cleaned
 
 
+MAX_TRACKED_CLIENTS = 10_000
+
+
 class SlidingWindowRateLimiter:
     """Simple per-client sliding-window rate limiter for expensive endpoints."""
 
@@ -54,9 +57,12 @@ class SlidingWindowRateLimiter:
             if len(bucket) >= limit:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Rate limit exceeded. Please wait briefly before retrying.",
+                    detail="Too many requests at once. Wait a minute and try again.",
                 )
             bucket.append(now)
+            if len(self._hits) > MAX_TRACKED_CLIENTS:
+                for stale in [k for k, hits in self._hits.items() if not hits or hits[-1] < cutoff]:
+                    del self._hits[stale]
 
     def reset(self) -> None:
         with self._lock:
@@ -67,9 +73,18 @@ rate_limiter = SlidingWindowRateLimiter()
 
 
 def enforce_rate_limit(request: Request) -> None:
-    """FastAPI dependency enforcing per-IP rate limits on expensive AI/execution endpoints."""
+    """Limit each browser tab, and more loosely each address, on AI and execution endpoints.
+
+    A classroom, an office or a reverse proxy puts many candidates behind one address. The web app
+    sends a random ID per tab to tell them apart. The ID can be forged, so the address has its own
+    cap.
+    """
     settings = get_settings()
     if settings.mocklith_env == "test":
         return
     client_host = request.client.host if request.client else "unknown"
-    rate_limiter.check(client_host, limit=settings.rate_limit_requests_per_minute)
+    client_id = request.headers.get("x-mocklith-client", "")[:64]
+    rate_limiter.check(
+        f"{client_host} {client_id}", limit=settings.rate_limit_requests_per_minute
+    )
+    rate_limiter.check(client_host, limit=settings.rate_limit_requests_per_minute_per_address)

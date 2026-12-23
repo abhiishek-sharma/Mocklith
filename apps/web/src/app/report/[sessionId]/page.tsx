@@ -17,7 +17,7 @@ import { Alert, Progress } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { API_BASE_URL } from "@/lib/api-client";
+import { postJson } from "@/lib/api-client";
 import { getReportBySessionId, getSession } from "@/lib/db/dexie";
 import {
   buildDeterministicReportJson,
@@ -27,21 +27,29 @@ import {
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { mapSessionToApiPayload } from "@/lib/session-mapper";
 import { emitOperationalTelemetry } from "@/lib/telemetry";
+import { downloadFile } from "@/lib/utils";
+import { Select } from "@/components/ui/input";
 import { useAppStore } from "@/stores/app-store";
 import type { InterviewReport, InterviewSessionState } from "@/types/mocklith";
 
 export default function InterviewReportPage() {
   const params = useParams<{ sessionId: string }>();
   const sessionId = params.sessionId;
-  const { providerConfigs, preferences, upsertReport } = useAppStore();
+  const { providerConfigs, preferences, upsertReport, removeSession } = useAppStore();
 
   const [session, setSession] = useState<InterviewSessionState | null>(null);
   const [report, setReport] = useState<InterviewReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
+
+  const [chosenConfigId, setChosenConfigId] = useState<string | null>(null);
 
   const enabledConfigs = providerConfigs.filter((c) => c.enabled);
+  // The interview's own model, unless it was removed since.
+  const configId = chosenConfigId
+    ?? enabledConfigs.find((config) => config.id === session?.activeProviderConfigId)?.id ?? "";
 
   useEffect(() => {
     let active = true;
@@ -70,21 +78,17 @@ export default function InterviewReportPage() {
     setError(null);
     setGenerating(true);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/evaluation/report`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const data = await postJson<any>(
+        "/api/v1/evaluation/report",
+        {
           state: mapSessionToApiPayload(session),
           provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-          preferred_config_id: session.activeProviderConfigId || undefined,
+          preferred_config_id: configId || undefined,
           allow_fallback: preferences.allowProviderFallback,
-        }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || `Report generation failed (${resp.status})`);
-      }
-      const data = await resp.json();
+        },
+        "Report generation failed",
+      );
       const raw = data.report;
       const mapped: InterviewReport = {
         id: raw.id,
@@ -130,15 +134,20 @@ export default function InterviewReportPage() {
         generatedAt: raw.generated_at,
       };
 
+      setReport(mapped);
       if (preferences.saveHistory) {
         await upsertReport(mapped);
+      } else {
+        // With history off, a finished interview is not kept once its report exists.
+        await removeSession(session.id);
+        setUnsaved(true);
       }
-      setReport(mapped);
       void emitOperationalTelemetry(preferences.telemetryConsent, {
         eventType: "report_generated",
         providerId: mapped.generatedBy.providerId,
         model: mapped.generatedBy.model,
         feature: "evaluation_report",
+        latencyMs: data.meta?.latency_ms,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate report");
@@ -147,28 +156,31 @@ export default function InterviewReportPage() {
     }
   }
 
+  function runExport(action: () => void) {
+    setError(null);
+    try {
+      action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The report could not be exported.");
+    }
+  }
+
   function handleExportJson() {
     if (!report) return;
-    const jsonText = buildDeterministicReportJson(report);
-    const blob = new Blob([jsonText], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `mocklith-report-${report.sessionId.slice(0, 8)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadFile(
+      `mocklith-report-${report.sessionId.slice(0, 8)}.json`,
+      buildDeterministicReportJson(report),
+      "application/json",
+    );
   }
 
   function handleExportTranscript() {
     if (!session) return;
-    const md = buildTranscriptMarkdown(session);
-    const blob = new Blob([md], { type: "text/markdown" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `mocklith-transcript-${session.id.slice(0, 8)}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadFile(
+      `mocklith-transcript-${session.id.slice(0, 8)}.md`,
+      buildTranscriptMarkdown(session),
+      "text/markdown",
+    );
   }
 
   if (loading) {
@@ -185,7 +197,7 @@ export default function InterviewReportPage() {
     return (
       <AppShell title="Report Not Found">
         <Alert variant="error">
-          Session not found in local IndexedDB.{" "}
+          This interview is not saved in this browser. It may have been deleted, or done on another device.{" "}
           <Link href="/dashboard" className="underline">
             Return to Dashboard
           </Link>
@@ -204,19 +216,19 @@ export default function InterviewReportPage() {
   return (
     <AppShell
       title={`Evaluation Report — ${session.title}`}
-      subtitle="Evidence-grounded assessment with deterministic PDF, JSON, and transcript exports."
+      subtitle="Your scores, feedback on each answer, and what to practice next."
       actions={
         report && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => downloadReportPdf(report)}>
+            <Button variant="outline" size="sm" onClick={() => runExport(() => downloadReportPdf(report))}>
               <Download className="h-4 w-4" />
               Export PDF
             </Button>
-            <Button variant="outline" size="sm" onClick={handleExportJson}>
+            <Button variant="outline" size="sm" onClick={() => runExport(handleExportJson)}>
               <FileJson className="h-4 w-4" />
               Export JSON
             </Button>
-            <Button variant="outline" size="sm" onClick={handleExportTranscript}>
+            <Button variant="outline" size="sm" onClick={() => runExport(handleExportTranscript)}>
               <FileText className="h-4 w-4" />
               Transcript
             </Button>
@@ -226,6 +238,11 @@ export default function InterviewReportPage() {
     >
       <div className="space-y-6">
         {error && <Alert variant="error">{error}</Alert>}
+        {unsaved && (
+          <Alert variant="warning">
+            Interview history is off, so this report is only on this page. Export it before you leave.
+          </Alert>
+        )}
 
         {!report ? (
           <Card>
@@ -233,10 +250,21 @@ export default function InterviewReportPage() {
               <CardTitle>Generate Post-Interview Evaluation</CardTitle>
               <CardDescription>
                 Analyze all {session.turns.filter((t) => t.role === "candidate").length} responses
-                against explicit JD competencies and evaluation criteria.
+                against the skills this interview was planned around.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+              {enabledConfigs.length > 1 && (
+                <label className="block max-w-sm space-y-1 text-xs font-medium text-slate-700">
+                  <span>AI model for the report</span>
+                  <Select value={configId} disabled={generating} onChange={(event) => setChosenConfigId(event.target.value)}>
+                    <option value="">Choose automatically</option>
+                    {enabledConfigs.map((config) => (
+                      <option key={config.id} value={config.id}>{config.name} · {config.selectedModel}</option>
+                    ))}
+                  </Select>
+                </label>
+              )}
               <Button
                 variant="primary"
                 disabled={generating}
@@ -271,7 +299,7 @@ export default function InterviewReportPage() {
                   <CardTitle className="text-3xl text-white tabular-nums">{report.overallScore}/100</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <Progress value={report.overallScore} className="bg-white/15" />
+                  <Progress value={report.overallScore} className="bg-white/15" barClassName="bg-white" />
                 </CardContent>
               </Card>
 
@@ -350,6 +378,9 @@ export default function InterviewReportPage() {
                   <CardTitle>Strengths</CardTitle>
                 </CardHeader>
                 <CardContent>
+                  {report.strengths.length === 0 && (
+                    <p className="text-sm text-slate-600">None noted in this session.</p>
+                  )}
                   <ul className="space-y-1.5 text-sm text-slate-700">
                     {report.strengths.map((s, i) => (
                       <li key={i} className="flex items-start gap-2">
@@ -405,7 +436,7 @@ export default function InterviewReportPage() {
                         </Badge>
                       </div>
                     </div>
-                    <p className="rounded bg-slate-50 p-2.5 text-xs text-slate-700">
+                    <p className="whitespace-pre-wrap break-words rounded bg-slate-50 p-2.5 text-xs text-slate-700">
                       <strong>Your Response:</strong> {qe.candidateResponse}
                     </p>
                     <p className="text-xs text-slate-700">

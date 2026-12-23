@@ -1,5 +1,6 @@
 """REST routes for document upload extraction, JD analysis, and candidate profile processing."""
 
+import math
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -43,7 +44,19 @@ async def github_snapshot(payload: GitHubImportRequest) -> dict:
 async def resume_review(payload: ResumeReviewRequest) -> dict:
     try:
         return await review_resume(payload)
-    except (ProviderError, ValueError) as exc:
+    except ProviderError as exc:
+        if exc.category == "rate_limit":
+            headers = None
+            detail = "Your AI provider reached its rate limit. Try again in a moment."
+            if exc.retry_after_seconds is not None:
+                seconds = math.ceil(exc.retry_after_seconds)
+                headers = {"Retry-After": str(seconds)}
+                detail = f"Your AI provider reached its rate limit. Try again in {seconds} seconds."
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=detail, headers=headers
+            ) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 

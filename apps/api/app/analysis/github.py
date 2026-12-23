@@ -47,7 +47,9 @@ class RepositoryUnavailable(GitHubError):
 
 
 def github_username(profile: str) -> str:
-    value = profile.strip()
+    value = profile.strip().removeprefix("@")
+    if value.lower().startswith(("github.com/", "www.github.com/")):
+        value = f"https://{value}"
     if value.lower().startswith(("https://", "http://")):
         try:
             parsed = urlsplit(value)
@@ -120,6 +122,8 @@ async def import_github(req: GitHubImportRequest) -> dict:
 
 async def collect_github(api: GitHubClient, username: str, authenticated: bool) -> dict:
     response = await api.get(f"/users/{username}")
+    if response.status_code == 404:
+        raise GitHubError(f"GitHub has no account named {username}.")
     if response.status_code != 200:
         raise GitHubError(f"Could not load the GitHub profile (HTTP {response.status_code}).")
     profile = response.json()

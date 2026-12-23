@@ -1,11 +1,14 @@
 """Tests for document extraction, JD analysis, and candidate profile processing."""
 
 import io
+import json
 
 import docx
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 
+from app.analysis.resume_review import ResumeDraft, render_sb2nov
 from app.main import app
 from app.providers.adapters import OpenAICompatibleAdapter
 
@@ -168,21 +171,35 @@ def test_analyze_resume_uses_one_extraction_without_a_jd(
 def test_resume_review_returns_evidence_links_and_escaped_latex(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    calls = []
+    summary = (
+        "Software engineer with experience building internal services, data pipelines, "
+        "and accessible web applications. Collaborates with designers and analysts to "
+        "ship maintainable software. Works with Python & TypeScript."
+    )
+
     async def fake_complete(self, config, messages, **kwargs):
+        calls.append(messages)
         assert "candidate/event-relay" in messages[1].content
-        return r"""{
+        response = json.loads(r"""{
           "edits": [
             {"section": "Projects", "change": "Describe retry handling.",
-             "reason": "The repository shows retries.", "repository": "candidate/event-relay"},
+             "reason": "The repository shows retries.", "repository": "candidate/event-relay",
+             "source_excerpt": "Built Event Relay,  a service for delivering events."},
             {"section": "Experience", "change": "Clarify team size.",
-             "reason": "Ownership is unclear.", "repository": "unknown/project"}
+             "reason": "Ownership is unclear.", "repository": "unknown/project",
+             "source_excerpt": "Led a team of 20."}
           ],
           "draft": {"name": "A & B", "sections": [
             {"title": "Projects", "entries": [
               {"title": "event_relay", "bullets": ["Handled 10% retries", "\\input{other-file}"]}
             ]}
           ]}
-        }"""
+        }""")
+        response["draft"]["sections"].insert(
+            0, {"title": "Summary", "entries": [{"title": summary}]}
+        )
+        return json.dumps(response)
 
     monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
     with TestClient(app) as client:
@@ -196,10 +213,84 @@ def test_resume_review_returns_evidence_links_and_escaped_latex(
         )
 
     assert response.status_code == 200
+    assert len(calls) == 1
     body = response.json()
     assert [edit["repository"] for edit in body["edits"]] == ["candidate/event-relay", ""]
+    assert [edit["source_excerpt"] for edit in body["edits"]] == [
+        "Built Event Relay, a service for delivering events.",
+        "",
+    ]
+    assert body["draft"]["sections"][0]["entries"][0]["title"] == summary
+    # The resume says nothing of 10%.
+    assert body["unsupported_figures"] == ["10%"]
+    assert body["edits"][0]["unsupported_figures"] == []
     assert r"A \& B" in body["latex"]
+    assert summary.replace("&", r"\&") + r"\par" in body["latex"]
     assert r"event\_relay" in body["latex"]
     assert r"10\%" in body["latex"]
     assert r"\input{other-file}" not in body["latex"]
     assert r"\end{document}" in body["latex"]
+
+
+def _upload(client: TestClient, name: str, content: bytes):
+    return client.post(
+        "/api/v1/analysis/extract-document",
+        files={"file": (name, content, "application/octet-stream")},
+    )
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig", "cp1252"])
+def test_txt_saved_by_windows_notepad_is_read_correctly(encoding: str) -> None:
+    text = "José – Backend Engineer at Zoë’s"
+    with TestClient(app) as client:
+        response = _upload(client, "Resume.TXT", text.encode(encoding))
+    assert response.status_code == 200
+    assert response.json()["text"] == text
+
+
+def test_docx_keeps_reading_order_header_and_nested_tables() -> None:
+    document = docx.Document()
+    document.sections[0].header.paragraphs[0].text = "asha@example.com"
+    document.add_paragraph("Asha Rao")
+    table = document.add_table(rows=2, cols=2)
+    merged = table.cell(0, 0).merge(table.cell(0, 1))
+    merged.text = "Experience"
+    table.cell(1, 0).text = "2024"
+    inner = table.cell(1, 1).add_table(rows=1, cols=1)
+    inner.cell(0, 0).text = "Backend Engineer, Example Co"
+    document.add_paragraph("Education")
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    with TestClient(app) as client:
+        response = _upload(client, "resume.docx", buffer.getvalue())
+
+    assert response.json()["text"].splitlines() == [
+        "asha@example.com",
+        "Asha Rao",
+        "Experience",
+        "2024 | Backend Engineer, Example Co",
+        "Education",
+    ]
+
+
+def test_password_protected_pdf_says_what_to_do() -> None:
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.encrypt("secret", algorithm="RC4-128")
+    buffer = io.BytesIO()
+    writer.write(buffer)
+
+    with TestClient(app) as client:
+        response = _upload(client, "resume.pdf", buffer.getvalue())
+
+    assert response.status_code == 400
+    assert "without a password" in response.json()["detail"]
+
+
+def test_latex_bullet_that_opens_with_a_bracket_stays_text() -> None:
+    draft = ResumeDraft(
+        name="Asha",
+        sections=[{"title": "Work", "entries": [{"title": "Role", "bullets": ["[Python] API"]}]}],
+    )
+    assert r"\item{} [Python] API" in render_sb2nov(draft)

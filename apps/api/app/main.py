@@ -2,12 +2,14 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.database import init_db
-from app.routers import admin, analysis, coding, evaluation, health, interview, providers
+from app.routers import admin, analysis, coach, coding, evaluation, health, interview, providers
 
 
 @asynccontextmanager
@@ -15,6 +17,17 @@ async def lifespan(_app: FastAPI):
     """Initialize operational database tables on startup."""
     init_db()
     yield
+
+
+async def explain_invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Name what is wrong without repeating the input, which may hold an API key or broken text."""
+    detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
+async def explain_broken_character(_request: Request, _exc: UnicodeEncodeError) -> JSONResponse:
+    """Half an emoji passes as text in JSON, but nothing can store or send it."""
+    return JSONResponse({"detail": "The text holds a broken character."}, status_code=400)
 
 
 def create_app() -> FastAPI:
@@ -35,11 +48,14 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    app.add_exception_handler(RequestValidationError, explain_invalid_request)
+    app.add_exception_handler(UnicodeEncodeError, explain_broken_character)
     app.include_router(health.router)
     app.include_router(providers.router)
     app.include_router(analysis.router)
     app.include_router(interview.router)
     app.include_router(coding.router)
+    app.include_router(coach.router)
     app.include_router(evaluation.router)
     app.include_router(admin.router)
     return app

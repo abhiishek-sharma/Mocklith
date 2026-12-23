@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Download, FileUp, Github, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SavedDocuments } from "@/components/saved-documents";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/feedback";
 import { Input, Textarea } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
-import { extractDocument, readApiResult } from "@/lib/document-upload";
+import { postJson } from "@/lib/api-client";
+import type { SavedDocument } from "@/lib/db/dexie";
+import { extractDocument } from "@/lib/document-upload";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
+import { downloadFile } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
 interface GitHubSnapshot {
@@ -22,34 +26,27 @@ interface GitHubSnapshot {
 }
 
 interface ResumeReview {
-  edits: Array<{ section: string; change: string; reason: string; repository: string }>;
+  edits: Array<{ section: string; change: string; reason: string; repository: string; source_excerpt?: string; unsupported_figures?: string[] }>;
+  draft?: {
+    name: string;
+    contact: string[];
+    sections: Array<{
+      title: string;
+      entries: Array<{ title: string; subtitle: string; dates: string; bullets: string[] }>;
+    }>;
+  };
+  unsupported_figures?: string[];
   latex: string;
 }
 
-function download(filename: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-async function post<T>(path: string, payload: object, failure: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/analysis/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return readApiResult(response, failure);
-}
-
 export default function ResumePage() {
+  const router = useRouter();
   const { providerConfigs, preferences, updatePreferences } = useAppStore();
   const [profileInput, setProfileInput] = useState<string | null>(null);
   const profile = profileInput ?? preferences.githubProfile ?? "";
   const [token, setToken] = useState("");
   const [resumeText, setResumeText] = useState("");
+  const [resumeSource, setResumeSource] = useState<Pick<SavedDocument, "sourceType" | "file">>({ sourceType: "text" });
   const [snapshot, setSnapshot] = useState<GitHubSnapshot | null>(null);
   const [review, setReview] = useState<ResumeReview | null>(null);
   const [busy, setBusy] = useState<"import" | "upload" | "review" | "profile" | null>(null);
@@ -68,7 +65,7 @@ export default function ResumePage() {
   }
 
   async function importProfile() {
-    const data = await post<GitHubSnapshot>("github", {
+    const data = await postJson<GitHubSnapshot>("/api/v1/analysis/github", {
       profile: profile.trim(),
       token: token.trim() || undefined,
     }, "GitHub import failed");
@@ -86,7 +83,7 @@ export default function ResumePage() {
     if (text.length < 20 || text.length > 50000) {
       throw new Error("Enter 20 to 50,000 characters of resume text.");
     }
-    const result = await post<ResumeReview>("resume/review", {
+    const result = await postJson<ResumeReview>("/api/v1/analysis/resume/review", {
       resume_text: text,
       evidence: snapshot?.review_evidence ?? [],
       provider_configs: configs.map(toRuntimeProviderPayload),
@@ -102,7 +99,7 @@ export default function ResumePage() {
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Github className="size-4 text-brand" /> GitHub Profile</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Github className="size-4 text-brand" /> GitHub Profile (optional)</CardTitle>
               <CardDescription>
                 Import repository details and commits authored by this account across branches of its owned repositories.
               </CardDescription>
@@ -173,7 +170,7 @@ export default function ResumePage() {
                   {!snapshot.complete && <Alert variant="warning">Partial import. {snapshot.warnings.join(" ")}</Alert>}
                   <Button
                     variant="outline"
-                    onClick={() => download(`github-${snapshot.profile.login}.json`, JSON.stringify(snapshot, null, 2), "application/json")}
+                    onClick={() => downloadFile(`github-${snapshot.profile.login}.json`, JSON.stringify(snapshot, null, 2), "application/json")}
                   >
                     <Download className="h-4 w-4" /> Export GitHub JSON
                   </Button>
@@ -182,7 +179,7 @@ export default function ResumePage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="order-first lg:order-none">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><FileUp className="size-4 text-brand" /> Your Resume</CardTitle>
               <CardDescription>
@@ -202,8 +199,9 @@ export default function ResumePage() {
                     const file = event.target.files?.[0];
                     event.target.value = "";
                     if (file) void run("upload", async () => {
-                      const { text } = await extractDocument(file);
+                      const { text, source_type } = await extractDocument(file);
                       setResumeText(text);
+                      setResumeSource({ file, sourceType: source_type });
                       setReview(null);
                     });
                   }}
@@ -216,6 +214,7 @@ export default function ResumePage() {
                   value={resumeText}
                   onChange={(event) => {
                     setResumeText(event.target.value);
+                    setResumeSource({ sourceType: "text" });
                     setReview(null);
                   }}
                   className="mt-1"
@@ -223,13 +222,32 @@ export default function ResumePage() {
                   disabled={busy !== null}
                 />
               </div>
-              <Button
-                disabled={busy !== null || !resumeText.trim()}
-                onClick={() => void run("review", generateReview)}
-              >
-                {busy === "review" && <Loader2 className="h-4 w-4 animate-spin" />}
-                {busy === "review" ? "Reviewing…" : "Review Resume"}
-              </Button>
+              <SavedDocuments kind="resume" draft={{ text: resumeText, ...resumeSource }}
+                disabled={busy !== null} onLoad={(document) => {
+                  setResumeText(document.text);
+                  setResumeSource({ file: document.file, sourceType: document.sourceType });
+                  setReview(null);
+                  setError("");
+                }} />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={busy !== null || !resumeText.trim()}
+                  onClick={() => void run("review", generateReview)}
+                >
+                  {busy === "review" && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {busy === "review" ? "Reviewing…" : "Review Resume"}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy !== null || resumeText.trim().length < 20 || resumeText.trim().length > 30000}
+                  onClick={() => {
+                    sessionStorage.setItem("mocklith-coach-resume", resumeText.trim());
+                    router.push("/coach");
+                  }}
+                >
+                  Practice this resume
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -238,17 +256,25 @@ export default function ResumePage() {
           <Card>
             <CardHeader>
               <CardTitle>Suggested Updates</CardTitle>
-              <CardDescription>
-                Upload the draft as <code>main.tex</code> in Overleaf and select XeLaTeX as the compiler.
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <ul className="grid gap-3 lg:grid-cols-2">
                 {review.edits.map((edit, index) => (
                   <li key={index} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                     <p className="text-sm font-semibold">{edit.section}</p>
+                    {edit.source_excerpt && (
+                      <blockquote className="mt-2 border-l-2 pl-3 text-sm text-slate-600">
+                        <span className="font-medium">Original</span>
+                        <p>{edit.source_excerpt}</p>
+                      </blockquote>
+                    )}
                     <p className="mt-1 text-sm">{edit.change}</p>
                     <p className="mt-1 text-sm text-slate-600">{edit.reason}</p>
+                    {!!edit.unsupported_figures?.length && (
+                      <p className="mt-1 text-sm font-medium text-amber-800">
+                        Not in your resume: {edit.unsupported_figures.join(", ")}. Use it only if it is true.
+                      </p>
+                    )}
                     {edit.repository && (
                       <a
                         className="mt-2 inline-block text-sm text-brand underline"
@@ -262,9 +288,54 @@ export default function ResumePage() {
                   </li>
                 ))}
               </ul>
-              <Button onClick={() => download("main.tex", review.latex, "application/x-tex;charset=utf-8")}>
+            </CardContent>
+          </Card>
+        )}
+        {review && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Resume draft</CardTitle>
+              <CardDescription>
+                Upload <code>main.tex</code> to Overleaf and choose XeLaTeX.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {!!review.unsupported_figures?.length && (
+                <Alert variant="warning">
+                  The AI wrote figures that are not in your resume: {review.unsupported_figures.join(", ")}. Correct or remove
+                  them before you send this draft to anyone.
+                </Alert>
+              )}
+              <Button onClick={() => downloadFile("main.tex", review.latex, "application/x-tex;charset=utf-8")}>
                 <Download className="h-4 w-4" /> Download sb2nov LaTeX
               </Button>
+              {review.draft && (
+                <article aria-label="Resume draft preview" className="mx-auto max-w-3xl space-y-5 border p-4 text-sm sm:p-8">
+                  <header className="text-center">
+                    <h2 className="break-words text-xl font-semibold">{review.draft.name}</h2>
+                    <p className="mt-1 break-words text-slate-600">{review.draft.contact.join(" · ")}</p>
+                  </header>
+                  {review.draft.sections.map((section, index) => (
+                    <section key={index} className="space-y-3">
+                      <h3 className="border-b pb-1 font-semibold">{section.title}</h3>
+                      {section.entries.map((entry, entryIndex) => (
+                        <div key={entryIndex} className="break-words">
+                          <div className="flex flex-wrap justify-between gap-x-4">
+                            <p className="font-medium">{entry.title}</p>
+                            {entry.dates && <p className="text-slate-600">{entry.dates}</p>}
+                          </div>
+                          {entry.subtitle && <p className="text-slate-600">{entry.subtitle}</p>}
+                          {entry.bullets.length > 0 && (
+                            <ul className="mt-1 list-disc space-y-1 pl-5">
+                              {entry.bullets.map((bullet, bulletIndex) => <li key={bulletIndex}>{bullet}</li>)}
+                            </ul>
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                  ))}
+                </article>
+              )}
             </CardContent>
           </Card>
         )}

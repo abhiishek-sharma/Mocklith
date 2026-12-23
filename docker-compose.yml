@@ -27,8 +27,16 @@ services:
       CODE_RUNNER_MAX_MEMORY_MB: ${CODE_RUNNER_MAX_MEMORY_MB:-256}
       CODE_RUNNER_TIMEOUT_SECONDS: ${CODE_RUNNER_TIMEOUT_SECONDS:-8}
       CODE_RUNNER_MAX_OUTPUT_BYTES: ${CODE_RUNNER_MAX_OUTPUT_BYTES:-65536}
+      CODE_RUNNER_MAX_PARALLEL: ${CODE_RUNNER_MAX_PARALLEL:-1}
+      CODE_RUNNER_QUEUE_SECONDS: ${CODE_RUNNER_QUEUE_SECONDS:-60}
+      # /tmp is mounted noexec, so compiled programs have to run from the sandbox mount.
+      TMPDIR: /var/tmp/mocklith-sandbox
+      # Every place a submission can write to. Cleared after each one.
+      CODE_RUNNER_SCRATCH_DIRS: /tmp,/var/tmp/mocklith-sandbox,/dev/shm
     ports:
       - "${CODE_RUNNER_PORT:-8200}:8200"
+    # The runner ignores other signals, which submissions could send, and has nothing to save.
+    stop_signal: SIGKILL
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=128m
@@ -37,9 +45,10 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    pids_limit: 64
-    mem_limit: 512m
-    cpus: "1.0"
+    # For more simultaneous coders, raise these together with CODE_RUNNER_MAX_PARALLEL.
+    pids_limit: ${CODE_RUNNER_PIDS:-64}
+    mem_limit: ${CODE_RUNNER_MEMORY:-512m}
+    cpus: ${CODE_RUNNER_CPUS:-1.0}
     networks:
       - sandbox_internal
     healthcheck:
@@ -63,7 +72,9 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mocklith}:${POSTGRES_PASSWORD:-mocklith}@postgres:5432/${POSTGRES_DB:-mocklith}
       CODE_RUNNER_URL: http://code-runner:8200
       CODE_RUNNER_INTERNAL_TOKEN: ${CODE_RUNNER_INTERNAL_TOKEN:-dev-code-runner-token-change-me}
-      API_CORS_ORIGINS: http://localhost:${WEB_PORT:-3100},http://127.0.0.1:${WEB_PORT:-3100}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:${WEB_PORT:-3100},http://127.0.0.1:${WEB_PORT:-3100}}
+      RATE_LIMIT_REQUESTS_PER_MINUTE: ${RATE_LIMIT_REQUESTS_PER_MINUTE:-60}
+      RATE_LIMIT_REQUESTS_PER_MINUTE_PER_ADDRESS: ${RATE_LIMIT_REQUESTS_PER_MINUTE_PER_ADDRESS:-3000}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-admin-password}
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-change-me-long-random-session-secret-32chars}
@@ -80,8 +91,8 @@ services:
 
   web:
     build:
-      context: ./apps/web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/web/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8100}
     restart: unless-stopped
@@ -91,11 +102,18 @@ services:
     environment:
       PORT: 3100
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8100}
+      MOCKLITH_DATA_DIR: /data
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
+      JOOBLE_INDIA_API_KEY: ${JOOBLE_INDIA_API_KEY:-}
+      JSEARCH_API_KEY: ${JSEARCH_API_KEY:-}
+    volumes:
+      - mocklith_webdata:/data
     ports:
       - "${WEB_PORT:-3100}:3100"
 
 volumes:
   mocklith_pgdata:
+  mocklith_webdata:
 
 networks:
   sandbox_internal:

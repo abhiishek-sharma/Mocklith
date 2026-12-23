@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import enforce_rate_limit
-from app.providers.adapters import ProviderError, get_adapter
+from app.providers.adapters import ProviderError, TruncatedOutputError, get_adapter
 from app.providers.capabilities import PROVIDER_CAPABILITIES, get_provider_capabilities
 from app.providers.schemas import (
     ChatMessage,
@@ -51,16 +51,24 @@ async def test_provider_connection(payload: ConnectionTestRequest) -> Connection
     )
     adapter = get_adapter(payload.provider_id)
     started = time.perf_counter()
+    discovered: list[str] = []
+    probe_tokens = {"groq": 256, "openrouter": 512, "deepseek": 512, "ollama": 512}.get(
+        payload.provider_id, 16
+    )
 
     try:
         discovered = await adapter.list_models(runtime_cfg, timeout_seconds=10.0)
-        reply = await adapter.complete(
-            runtime_cfg,
-            [ChatMessage(role="user", content="Reply with OK only.")],
-            temperature=0.0,
-            max_tokens=16,
-            timeout_seconds=20.0,
-        )
+        try:
+            reply = await adapter.complete(
+                runtime_cfg,
+                [ChatMessage(role="user", content="Reply with OK only.")],
+                temperature=0.0,
+                max_tokens=probe_tokens,
+                timeout_seconds=60.0,
+            )
+        except TruncatedOutputError:
+            # The key, endpoint and model all work; the model just spent the short limit thinking.
+            reply = "(still thinking)"
         latency_ms = int((time.perf_counter() - started) * 1000)
         return ConnectionTestResponse(
             ok=True,
@@ -73,14 +81,20 @@ async def test_provider_connection(payload: ConnectionTestRequest) -> Connection
         )
     except ProviderError as exc:
         latency_ms = int((time.perf_counter() - started) * 1000)
+        message = str(exc)
+        if "model_not_found" in message or "model_decommissioned" in message:
+            message = (
+                f'Model "{runtime_cfg.selected_model}" is unavailable for this API key. '
+                "Edit the configuration, choose another model, and test again."
+            )
         return ConnectionTestResponse(
             ok=False,
             provider_id=payload.provider_id,
             model=payload.model,
             latency_ms=latency_ms,
-            message=str(exc),
+            message=message,
             error_category=exc.category,
-            discovered_models=[],
+            discovered_models=discovered,
             capabilities=caps,
         )
 
