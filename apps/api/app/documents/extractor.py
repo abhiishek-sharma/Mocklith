@@ -1,12 +1,17 @@
 """Safe file validation and text extraction for PDF, DOCX, and TXT documents."""
 
+import codecs
 import io
 import re
 import zipfile
 
 import docx
+from docx.document import Document as DocxDocument
+from docx.section import _Header
+from docx.table import Table, _Cell
 from fastapi import HTTPException, UploadFile, status
 from pypdf import PdfReader
+from pypdf.errors import DependencyError, FileNotDecryptedError
 
 from app.core.config import get_settings
 from app.core.security import sanitize_text
@@ -16,11 +21,53 @@ ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
 
 def normalize_extracted_text(raw: str) -> str:
     """Normalize line endings and collapse excessive blank lines without losing structure."""
+    # Lone surrogates from a broken PDF font map cannot be sent back as JSON.
+    raw = raw.encode("utf-8", errors="ignore").decode("utf-8")
     text = sanitize_text(raw, max_length=120_000)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
+
+
+def decode_text(content: bytes) -> str:
+    """Decode a TXT upload, including the UTF-16 and Windows-1252 files Notepad writes."""
+    if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return content.decode("utf-16", errors="replace")
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", errors="replace")
+
+
+def _docx_lines(container: DocxDocument | _Cell | _Header) -> list[str]:
+    """Collect text in reading order. Many resumes are laid out in tables, some of them nested."""
+    lines: list[str] = []
+    for block in container.iter_inner_content():
+        if not isinstance(block, Table):
+            if block.text.strip():
+                lines.append(block.text)
+            continue
+        seen = set()
+        for row in block.rows:
+            cells = []
+            for cell in row.cells:
+                # A merged cell is listed again for every column and row it spans.
+                if cell._tc not in seen:
+                    seen.add(cell._tc)
+                    cells.append(_docx_lines(cell))
+            cells = [cell for cell in cells if cell]
+            if all(len(cell) == 1 for cell in cells):
+                lines.extend([" | ".join(cell[0].strip() for cell in cells)] if cells else [])
+            else:
+                lines.extend(line for cell in cells for line in cell)
+    return lines
+
+
+def _docx_text(document: DocxDocument) -> str:
+    # Contact details often sit in the page header.
+    header = _docx_lines(document.sections[0].header) if document.sections else []
+    return "\n".join([*header, *_docx_lines(document)])
 
 
 async def extract_text_from_upload(file: UploadFile) -> tuple[str, str]:
@@ -60,6 +107,11 @@ async def extract_text_from_upload(file: UploadFile) -> tuple[str, str]:
             reader = PdfReader(io.BytesIO(content))
             pages = [page.extract_text() or "" for page in reader.pages]
             text = normalize_extracted_text("\n\n".join(pages))
+        except (FileNotDecryptedError, DependencyError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This PDF is locked. Save a copy without a password and upload that.",
+            ) from exc
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -80,13 +132,7 @@ async def extract_text_from_upload(file: UploadFile) -> tuple[str, str]:
             )
         try:
             document = docx.Document(io.BytesIO(content))
-            parts: list[str] = [p.text for p in document.paragraphs if p.text.strip()]
-            for table in document.tables:
-                for row in table.rows:
-                    cells = [c.text.strip() for c in row.cells if c.text.strip()]
-                    if cells:
-                        parts.append(" | ".join(cells))
-            text = normalize_extracted_text("\n".join(parts))
+            text = normalize_extracted_text(_docx_text(document))
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -100,11 +146,7 @@ async def extract_text_from_upload(file: UploadFile) -> tuple[str, str]:
         return "docx", text
 
     # .txt
-    try:
-        decoded = content.decode("utf-8")
-    except UnicodeDecodeError:
-        decoded = content.decode("latin-1", errors="replace")
-    text = normalize_extracted_text(decoded)
+    text = normalize_extracted_text(decode_text(content))
     if not text:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
