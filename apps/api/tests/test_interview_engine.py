@@ -14,6 +14,8 @@ from app.interview.schemas import (
     InterviewStage,
     InterviewStatePayload,
     InterviewTurn,
+    RequestedCodingQuestion,
+    RequestedQuestion,
 )
 from app.main import app
 from app.providers.adapters import OpenAICompatibleAdapter, ProviderError
@@ -499,3 +501,10 @@ def test_a_repeated_question_is_asked_for_again(monkeypatch: pytest.MonkeyPatch)
     response = _post("turn", state, candidate_answer="With POST and an idempotency key.")
     assert response.json()["state"]["current_question"] == "When does an index slow a table down?"
     assert len(operations) == 3
+
+
+def test_the_request_for_a_coding_question_asks_for_every_part_but_starter_code() -> None:
+    task = RequestedCodingQuestion.model_json_schema()["$defs"]["RequestedCodingTask"]
+    assert {"title", "prompt", "test_cases"} <= set(task["required"])
+    assert "starter_code" not in task["properties"]
+    assert "coding_task" not in RequestedQuestion.model_json_schema()["properties"]

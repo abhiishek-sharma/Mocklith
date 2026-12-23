@@ -369,6 +369,11 @@ export function CodingWorkspace({
 
             {result.test_results.length > 0 && (
               <div className="space-y-1.5">
+                {wrongAnswer && (
+                  <p className="text-slate-600">
+                    The AI wrote these tests, so a test can be wrong. You can still submit your code and explain why.
+                  </p>
+                )}
                 {result.test_results.map((tc, index) => (
                   <div
                     key={index}

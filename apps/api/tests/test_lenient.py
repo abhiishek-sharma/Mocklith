@@ -108,6 +108,15 @@ def test_half_an_emoji_in_a_reply_is_dropped() -> None:
     assert read_json('{"a": "Great \\ud83d", "b": "\\ud83d\\ude80"}') == {"a": "Great ", "b": "🚀"}
 
 
+@pytest.mark.parametrize("end", ["", "\n```", " Good luck!"])
+def test_brackets_forgotten_at_the_end_are_closed(end: str) -> None:
+    reply = '{"question": "Print }", "task": {"id": "t", "cases": [{"stdin": "[1"}]' + end
+    assert read_json(reply) == {
+        "question": "Print }",
+        "task": {"id": "t", "cases": [{"stdin": "[1"}]},
+    }
+
+
 @pytest.mark.parametrize(
     ("given", "expected"),
     [("Skills", "Technical Skills"), ("Work Experience", "Experience"), ("Summary", "Other")],

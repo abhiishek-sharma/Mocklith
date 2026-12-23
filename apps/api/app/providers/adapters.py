@@ -203,7 +203,7 @@ def _adjust_rejected_body(body: dict[str, object], detail: str) -> bool:
     if "max_tokens" in body and "max_completion_tokens" in detail:
         body["max_completion_tokens"] = body.pop("max_tokens")
         return True
-    if "response_format" in body and "response_format" in detail:
+    if "response_format" in body and re.search(r"response_format|schema|grammar", detail):
         del body["response_format"]
         return True
     return False
@@ -236,7 +236,8 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         timeout_seconds: float | None = None,
     ) -> str:
         caps = get_provider_capabilities(config.provider_id)
-        local_qwen = config.provider_id == "ollama" and config.selected_model.startswith("qwen3.5:")
+        local = config.provider_id == "ollama"
+        local_qwen = local and config.selected_model.startswith("qwen3.5:")
         groq_qwen = config.provider_id == "groq" and config.selected_model == GROQ_QWEN_MODEL
         groq_oss = config.provider_id == "groq" and config.selected_model in GROQ_GPT_OSS_MODELS
         reasoning = bool(_REASONING_MODEL.match(config.selected_model.rpartition("/")[2]))
@@ -253,9 +254,10 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
             body["max_completion_tokens"] = max_tokens
         else:
             body["max_tokens"] = max_tokens
-        if json_mode and (caps.supports_json_schema or local_qwen or groq_qwen or groq_oss):
+        if json_mode and (caps.supports_json_schema or local or groq_qwen or groq_oss):
             body["response_format"] = {"type": "json_object"}
-        if local_qwen and output_schema:
+        # Small models forget brackets in long replies. Ollama can hold any model to the schema.
+        if local and output_schema:
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": "mocklith_output", "schema": output_schema},

@@ -140,6 +140,7 @@ async def generate_structured_output(
     messages: list[ChatMessage],
     schema: type[TModel],
     *,
+    ask_for: type[BaseModel] | None = None,
     task_type: TaskType,
     operation: str,
     preferred_config_id: str | None = None,
@@ -150,8 +151,11 @@ async def generate_structured_output(
     max_tokens: int = 2500,
     timeout_seconds: float | None = None,
 ) -> tuple[TModel, ProviderInvocationMeta]:
-    """Generate and validate structured JSON output against a Pydantic schema with repair."""
-    output_schema = schema.model_json_schema()
+    """Generate and validate structured JSON output against a Pydantic schema with repair.
+
+    `ask_for` is a stricter form to show the model. Its reply only has to fit `schema`.
+    """
+    output_schema = (ask_for or schema).model_json_schema()
     schema_hint = json.dumps(output_schema, separators=(",", ":"))
     format_rules = (
         "Return ONLY valid JSON conforming strictly to this JSON Schema. "

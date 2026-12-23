@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.analysis.schemas import CandidateProfile, InterviewType, JDAnalysis
 from app.providers.schemas import ProviderInvocationMeta, RuntimeProviderConfig
@@ -109,7 +109,7 @@ class InterviewTurn(BaseModel):
 
 
 class CodingTestCase(BaseModel):
-    id: str
+    id: str = ""
     name: str
     stdin: str = ""
     expected_stdout: str = ""
@@ -117,7 +117,7 @@ class CodingTestCase(BaseModel):
 
 
 class CodingTask(BaseModel):
-    id: str
+    id: str = ""
     title: str
     prompt: str
     competency: str
@@ -178,6 +178,37 @@ class GeneratedQuestionOutput(BaseModel):
     competency: str
     requires_coding_task: bool = False
     coding_task: CodingTask | None = None
+
+
+class RequestedQuestion(BaseModel):
+    """What a model is asked for when the stage needs no code."""
+
+    model_config = ConfigDict(title="GeneratedQuestionOutput")
+
+    question: str
+    competency: str
+
+
+class RequestedTestCase(BaseModel):
+    name: str
+    stdin: str
+    expected_stdout: str
+
+
+class RequestedCodingTask(BaseModel):
+    """Without starter code: models put the solution in it. The editor opens on its own template."""
+
+    title: str
+    prompt: str
+    competency: str
+    recommended_language: CodingLanguage
+    test_cases: list[RequestedTestCase] = Field(min_length=2, max_length=3)
+
+
+class RequestedCodingQuestion(RequestedQuestion):
+    """The same with every part of the task, since small models leave out what is optional."""
+
+    coding_task: RequestedCodingTask
 
 
 class InterviewTurnResponse(BaseModel):

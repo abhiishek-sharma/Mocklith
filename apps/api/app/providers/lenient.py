@@ -41,7 +41,8 @@ def read_json(raw_text: str) -> Any:
     decoder = json.JSONDecoder(strict=False)
     for match in itertools.islice(re.finditer(r"\{", text), MAX_JSON_STARTS):
         rest = text[match.start() :]
-        for candidate in (rest, re.sub(r",(\s*[}\]])", r"\1", rest)):
+        tidy = re.sub(r",(\s*[}\]])", r"\1", rest)
+        for candidate in (rest, tidy, _close(tidy)):
             try:
                 value, _ = decoder.raw_decode(candidate)
             except (json.JSONDecodeError, RecursionError):
@@ -51,6 +52,18 @@ def read_json(raw_text: str) -> Any:
                 clean = json.dumps(value, ensure_ascii=False).encode("utf-8", errors="ignore")
                 return json.loads(clean)
     raise ValueError("The reply holds no valid JSON object.")
+
+
+def _close(text: str) -> str:
+    """Add the closing brackets a model forgot at the end of a long reply."""
+    text = text[: max(text.rfind("}"), text.rfind("]")) + 1]
+    closers = []
+    for token in re.findall(r'"(?:\\.|[^"\\])*"|[{}\[\]]', text, flags=re.DOTALL):
+        if token in "{[":
+            closers.append("}" if token == "{" else "]")
+        elif token in "}]" and closers:
+            closers.pop()
+    return text + "".join(reversed(closers))
 
 
 def fit(schema: type[TModel], data: Any, *, fill_missing: bool = False) -> TModel:
