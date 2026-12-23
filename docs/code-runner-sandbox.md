@@ -14,11 +14,25 @@ Untrusted candidate code is **never** executed inside the main `apps/api` proces
    - Memory cap (`CODE_RUNNER_MAX_MEMORY_MB`, default `256`): `ulimit -v` for Python and C++, and heap flags for Node and Java. Go relies on the container's `mem_limit`.
    - Test cases stop running after the first timeout, or once they have used 30 seconds in total.
    - Stdout/stderr truncation (`CODE_RUNNER_MAX_OUTPUT_BYTES`, default `65536`).
+   - At most `CODE_RUNNER_MAX_PARALLEL` submissions run at once (default: one per CPU, `1` in Docker Compose). The others wait up to `CODE_RUNNER_QUEUE_SECONDS` (default `60`), so a busy moment never pushes correct code over its time limit.
 5. **Container Hardening (`docker-compose.yml`)**:
    - Dedicated `internal: true` Docker network (`sandbox_internal`) with no outbound internet egress.
    - `read_only: true` root filesystem with size-capped `tmpfs` mounts.
-   - `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit: 64`, `mem_limit: 512m`, `cpus: "1.0"`.
+   - `cap_drop: [ALL]`, `no-new-privileges:true`, and by default `pids_limit: 64`, `mem_limit: 512m`, `cpus: 1.0` (`CODE_RUNNER_PIDS`, `CODE_RUNNER_MEMORY`, `CODE_RUNNER_CPUS`).
    - Runs as non-root `sandbox` user.
+
+## Many Candidates at Once
+
+With the defaults, 100 candidates who press **Run Test Cases** in the same second all get their result within about 40 seconds. For a class that codes together, give the runner four CPUs, which brings that to about 10 seconds:
+
+```bash
+CODE_RUNNER_MAX_PARALLEL=4
+CODE_RUNNER_CPUS=4.0
+CODE_RUNNER_MEMORY=2g
+CODE_RUNNER_PIDS=256
+```
+
+The Docker image holds a read-only Go build cache with the standard library (`CODE_RUNNER_GO_CACHE`), so a Go submission compiles only the candidate's own code.
 
 ## Toolchain Availability
 

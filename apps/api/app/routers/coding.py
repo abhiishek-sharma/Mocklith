@@ -10,8 +10,8 @@ from app.interview.schemas import CodingLanguage
 
 router = APIRouter(prefix="/api/v1/coding", tags=["coding"])
 
-# Longer than the runner's own worst case: a cold compile followed by its test-case budget.
-EXECUTE_TIMEOUT_SECONDS = 75.0
+# Longer than the runner's own worst case: a full queue, a cold compile and the test-case budget.
+EXECUTE_TIMEOUT_SECONDS = 150.0
 
 
 class TestCaseInput(BaseModel):
@@ -55,6 +55,8 @@ async def execute_coding_submission(payload: ExecuteCodingRequest) -> dict:
                 headers={"X-Code-Runner-Token": settings.code_runner_internal_token},
                 json=payload.model_dump(),
             )
+            if resp.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
+                raise HTTPException(status_code=resp.status_code, detail=resp.json()["detail"])
             if resp.status_code >= 400:
                 detail = resp.text[:300]
                 raise HTTPException(

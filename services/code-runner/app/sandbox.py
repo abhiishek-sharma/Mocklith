@@ -25,6 +25,10 @@ class RunnerSettings(BaseSettings):
     code_runner_max_memory_mb: int = 256
     code_runner_timeout_seconds: int = 8
     code_runner_max_output_bytes: int = 65536
+    code_runner_max_parallel: int = Field(default_factory=lambda: os.cpu_count() or 1, ge=1)
+    code_runner_queue_seconds: int = 60
+    # A read-only Go build cache with the standard library already compiled.
+    code_runner_go_cache: str = ""
 
 
 class TestCaseInput(BaseModel):
@@ -384,11 +388,15 @@ def _prepare_commands(
     src = workdir / "main.go"
     bin_path = workdir / "main_go_bin"
     src.write_text(code, encoding="utf-8")
+    cache = workdir / ".gocache"
+    if settings.code_runner_go_cache:
+        # Links to the shared entries. New entries stay in this run's own directory.
+        shutil.copytree(settings.code_runner_go_cache, cache, copy_function=os.symlink)
     code_rc, out, err, timed_out, elapsed = _run_subprocess(
         [go_bin, "build", "-o", str(bin_path), str(src)],
         cwd=str(workdir),
         stdin_data="",
-        env={**safe_env, "GOCACHE": str(workdir / ".gocache")},
+        env={**safe_env, "GOCACHE": str(cache)},
         timeout_seconds=settings.code_runner_timeout_seconds * 2,
         cpu_seconds=settings.code_runner_max_cpu_seconds * 4,
         max_output_bytes=settings.code_runner_max_output_bytes,
