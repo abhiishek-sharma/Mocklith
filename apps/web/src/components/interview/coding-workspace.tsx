@@ -1,16 +1,16 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Code2, Loader2, Play, XCircle } from "lucide-react";
 import { Alert } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, Textarea } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
+import { postJson } from "@/lib/api-client";
 import { readBrandColor } from "@/lib/theme";
-import type { CodingLanguage, CodingTask } from "@/types/mocklith";
+import type { CodingLanguage, CodingTask, InterviewDraft } from "@/types/mocklith";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
@@ -30,6 +30,34 @@ const DEFAULT_TEMPLATES: Record<CodingLanguage, string> = {
   go: "package main\n\nimport (\n\t\"bufio\"\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() {\n\tscanner := bufio.NewScanner(os.Stdin)\n\tif scanner.Scan() {\n\t\tfmt.Println(scanner.Text())\n\t}\n}\n",
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  ok: "Finished",
+  compile_error: "Did not compile",
+  runtime_error: "Runtime error",
+  timeout: "Timed out",
+  unavailable: "Language not installed",
+};
+
+export interface CodeSubmission {
+  language: CodingLanguage;
+  code: string;
+  stdout: string;
+  stderr: string;
+  passedTests: number;
+  /** 0 when the attached code has not been run against the test cases. */
+  totalTests: number;
+}
+
+/** The code a task opens with, before the candidate types anything. */
+export function starterCode(task: CodingTask, language: CodingLanguage): string {
+  return task.starterCode[language] || DEFAULT_TEMPLATES[language];
+}
+
+export function initialLanguage(task: CodingTask, defaultLanguage: CodingLanguage): CodingLanguage {
+  // Python is the unset default, so only another choice overrides the interviewer's suggestion.
+  return defaultLanguage !== "python" ? defaultLanguage : task.recommendedLanguage || "python";
+}
+
 interface ExecutionOutput {
   status: string;
   stdout: string;
@@ -46,52 +74,99 @@ interface ExecutionOutput {
     stdout: string;
     stderr: string;
     expected_stdout: string;
+    exit_code: number;
     execution_time_ms: number;
   }>;
+}
+
+function describeCase(tc: ExecutionOutput["test_results"][number], hidden: boolean): string {
+  if (tc.passed) return "Passed";
+  if (tc.exit_code !== 0) return tc.stderr.startsWith("Not run") ? "Not run" : "Stopped with an error";
+  return hidden
+    ? "Failed on a hidden case"
+    : `Expected "${tc.expected_stdout.trim()}", got "${tc.stdout.trim()}"`;
 }
 
 export function CodingWorkspace({
   task,
   defaultLanguage = "python",
+  draft,
+  attached,
+  onDraftChange,
   onAttachSolution,
 }: {
   task: CodingTask;
   defaultLanguage?: CodingLanguage;
-  onAttachSolution: (submission: {
-    language: CodingLanguage;
-    code: string;
-    stdout: string;
-    stderr: string;
-    passedTests: number;
-    totalTests: number;
-  }) => void;
+  draft?: InterviewDraft;
+  attached: boolean;
+  onDraftChange: (draft: Pick<InterviewDraft, "language" | "code">) => void;
+  onAttachSolution: (submission: CodeSubmission) => void;
 }) {
-  const initialLang = task.recommendedLanguage || defaultLanguage;
-  const [language, setLanguage] = useState<CodingLanguage>(initialLang);
-  const [code, setCode] = useState<string>(
-    task.starterCode[initialLang] || DEFAULT_TEMPLATES[initialLang],
+  const [language, setLanguage] = useState<CodingLanguage>(
+    draft?.language ?? initialLanguage(task, defaultLanguage),
   );
+  // Each language keeps its own code, so looking at another one loses nothing.
+  const [codeByLanguage, setCodeByLanguage] = useState(draft?.code ?? {});
+  const code = codeByLanguage[language] ?? starterCode(task, language);
   const [customStdin, setCustomStdin] = useState("");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ExecutionOutput | null>(null);
+  const [testedCode, setTestedCode] = useState<{ code: string; result: ExecutionOutput } | null>(null);
   const [execError, setExecError] = useState<string | null>(null);
-  const [attached, setAttached] = useState(false);
+  const [editorFailed, setEditorFailed] = useState(false);
 
-  function handleLanguageChange(nextLang: CodingLanguage) {
-    setLanguage(nextLang);
-    setCode(task.starterCode[nextLang] || DEFAULT_TEMPLATES[nextLang]);
+  useEffect(() => {
+    let active = true;
+    // The editor itself is downloaded on first use. Offline, a plain text box still works.
+    void import("@monaco-editor/react").then(({ loader }) =>
+      loader.init().catch(() => {
+        if (active) setEditorFailed(true);
+      }),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function attach(nextLanguage: CodingLanguage, nextCode: string) {
+    // Results only count for the exact code they came from.
+    const tested = testedCode?.code === nextCode ? testedCode.result : null;
+    onAttachSolution({
+      language: nextLanguage,
+      code: nextCode,
+      stdout: tested?.stdout ?? "",
+      stderr: tested?.stderr ?? "",
+      passedTests: tested?.passed_tests ?? 0,
+      totalTests: tested?.total_tests ?? 0,
+    });
+  }
+
+  function handleLanguageChange(nextLanguage: CodingLanguage) {
+    setLanguage(nextLanguage);
     setResult(null);
-    setAttached(false);
+    onDraftChange({ language: nextLanguage, code: codeByLanguage });
+    if (attached) attach(nextLanguage, codeByLanguage[nextLanguage] ?? starterCode(task, nextLanguage));
+  }
+
+  function handleCodeChange(nextCode: string) {
+    const next = { ...codeByLanguage, [language]: nextCode };
+    setCodeByLanguage(next);
+    onDraftChange({ language, code: next });
+    // An attached solution follows later edits, so an old version is never sent by mistake.
+    if (attached) attach(language, nextCode);
   }
 
   async function runCode(withTests: boolean) {
+    if (!code.trim()) {
+      setExecError("Write some code before running it.");
+      return;
+    }
     setRunning(true);
     setExecError(null);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/coding/execute`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postJson<ExecutionOutput>(
+        "/api/v1/coding/execute",
+        {
           language,
           code,
           stdin: withTests ? "" : customStdin,
@@ -103,14 +178,23 @@ export function CodingWorkspace({
                 expected_stdout: tc.expectedStdout,
               }))
             : [],
-        }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || `Execution failed (${resp.status})`);
-      }
-      const data = (await resp.json()) as ExecutionOutput;
+        },
+        "Execution failed",
+      );
       setResult(data);
+      if (data.total_tests > 0) {
+        setTestedCode({ code, result: data });
+        if (attached) {
+          onAttachSolution({
+            language,
+            code,
+            stdout: data.stdout,
+            stderr: data.stderr,
+            passedTests: data.passed_tests,
+            totalTests: data.total_tests,
+          });
+        }
+      }
     } catch (err) {
       setExecError(err instanceof Error ? err.message : "Code execution error");
     } finally {
@@ -118,17 +202,11 @@ export function CodingWorkspace({
     }
   }
 
-  function handleAttach() {
-    onAttachSolution({
-      language,
-      code,
-      stdout: result?.stdout ?? "",
-      stderr: result?.stderr ?? "",
-      passedTests: result?.passed_tests ?? 0,
-      totalTests: result?.total_tests ?? task.testCases.length,
-    });
-    setAttached(true);
-  }
+  const wrongAnswer =
+    result?.status === "runtime_error" &&
+    result.test_results.length > 0 &&
+    result.test_results.every((tc) => tc.exit_code === 0);
+  const hiddenCases = new Set(task.testCases.filter((tc) => tc.hidden).map((tc) => tc.id));
 
   return (
     <Card>
@@ -158,6 +236,15 @@ export function CodingWorkspace({
       </CardHeader>
       <CardContent className="space-y-4 pt-4">
         <div className="overflow-hidden rounded-lg border border-slate-300">
+          {editorFailed ? (
+            <Textarea
+              aria-label="Code editor"
+              className="h-80 rounded-none border-0 bg-neutral-900 font-mono text-neutral-100 hover:border-0 focus-visible:bg-neutral-900 sm:text-[13px]"
+              spellCheck={false}
+              value={code}
+              onChange={(e) => handleCodeChange(e.target.value)}
+            />
+          ) : (
           <MonacoEditor
             height="320px"
             language={language}
@@ -187,8 +274,8 @@ export function CodingWorkspace({
             }}
             value={code}
             onChange={(val) => {
-              setCode(val ?? "");
-              setAttached(false);
+              // Switching language also changes the editor's text, which is not an edit.
+              if ((val ?? "") !== code) handleCodeChange(val ?? "");
             }}
             options={{
               minimap: { enabled: false },
@@ -197,22 +284,21 @@ export function CodingWorkspace({
               automaticLayout: true,
             }}
           />
+          )}
         </div>
 
-        {task.testCases.length === 0 && (
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="customStdin">
-              Standard Input (stdin)
-            </label>
-            <Textarea
-              id="customStdin"
-              rows={2}
-              value={customStdin}
-              onChange={(e) => setCustomStdin(e.target.value)}
-              placeholder="Optional stdin passed to your program..."
-            />
-          </div>
-        )}
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="customStdin">
+            Standard input for Run Code
+          </label>
+          <Textarea
+            id="customStdin"
+            rows={2}
+            value={customStdin}
+            onChange={(e) => setCustomStdin(e.target.value)}
+            placeholder="Optional stdin passed to your program..."
+          />
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2">
@@ -239,7 +325,7 @@ export function CodingWorkspace({
             )}
           </div>
 
-          <Button type="button" variant="primary" size="sm" onClick={handleAttach}>
+          <Button type="button" variant="primary" size="sm" onClick={() => attach(language, code)}>
             {attached ? "Solution Attached ✓" : "Attach Solution to Answer"}
           </Button>
         </div>
@@ -251,7 +337,7 @@ export function CodingWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Badge variant={result.status === "ok" ? "success" : "destructive"}>
-                  {result.status}
+                  {wrongAnswer ? "Wrong answer" : STATUS_LABELS[result.status] ?? result.status}
                 </Badge>
                 <span className="text-slate-600">
                   Exit {result.exit_code} · {result.execution_time_ms} ms
@@ -284,9 +370,9 @@ export function CodingWorkspace({
 
             {result.test_results.length > 0 && (
               <div className="space-y-1.5">
-                {result.test_results.map((tc) => (
+                {result.test_results.map((tc, index) => (
                   <div
-                    key={tc.id}
+                    key={index}
                     className="flex items-center justify-between rounded border border-slate-200 bg-white px-3 py-2"
                   >
                     <div className="flex items-center gap-2">
@@ -298,7 +384,7 @@ export function CodingWorkspace({
                       <span className="font-medium text-slate-800">{tc.name}</span>
                     </div>
                     <span className="text-slate-500">
-                      {tc.passed ? "Passed" : `Expected "${tc.expected_stdout.trim()}", got "${tc.stdout.trim()}"`}
+                      {describeCase(tc, hiddenCases.has(tc.id))}
                     </span>
                   </div>
                 ))}

@@ -192,6 +192,13 @@ export type SessionStatus =
   | "completed"
   | "error_recoverable";
 
+/** What the candidate has typed for the current question but not sent yet. */
+export interface InterviewDraft {
+  answer: string;
+  language?: CodingLanguage;
+  code?: Partial<Record<CodingLanguage, string>>;
+}
+
 export interface InterviewSessionState {
   id: string;
   title: string;
@@ -206,6 +213,7 @@ export interface InterviewSessionState {
   currentQuestion?: string;
   currentCompetency?: string;
   activeCodingTask?: CodingTask;
+  draft?: InterviewDraft;
   turns: InterviewTurn[];
   followUpStreak: number;
   competencyCoverage: CompetencyCoverageItem[];

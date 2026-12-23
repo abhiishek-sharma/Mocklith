@@ -2,6 +2,7 @@ import Dexie, { type Table } from "dexie";
 import type {
   AppPreferences,
   CandidateProfile,
+  InterviewDraft,
   InterviewReport,
   InterviewSessionState,
   ProviderConfig,
@@ -120,6 +121,11 @@ export async function saveSession(session: InterviewSessionState): Promise<void>
     ...session,
     updatedAt: new Date().toISOString(),
   });
+}
+
+/** Save unsent work without marking the session as changed. */
+export async function saveSessionDraft(id: string, draft: InterviewDraft): Promise<void> {
+  await db.sessions.update(id, { draft });
 }
 
 export async function deleteSession(id: string): Promise<void> {

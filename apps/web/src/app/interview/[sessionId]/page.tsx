@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Award,
@@ -14,7 +14,11 @@ import {
   Send,
   StopCircle,
 } from "lucide-react";
-import { CodingWorkspace } from "@/components/interview/coding-workspace";
+import {
+  type CodeSubmission,
+  CodingWorkspace,
+  starterCode,
+} from "@/components/interview/coding-workspace";
 import { InterviewerFigurine } from "@/components/interview/interviewer-figurine";
 import { AppShell } from "@/components/layout/app-shell";
 import { Alert, Progress } from "@/components/ui/feedback";
@@ -22,13 +26,41 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, Textarea } from "@/components/ui/input";
-import { API_BASE_URL } from "@/lib/api-client";
-import { getSession } from "@/lib/db/dexie";
+import { apiFetch, postJson, readApiError } from "@/lib/api-client";
+import { getSession, saveSessionDraft } from "@/lib/db/dexie";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { mapSessionToApiPayload, mergeApiStateIntoSession } from "@/lib/session-mapper";
 import { emitOperationalTelemetry } from "@/lib/telemetry";
 import { useAppStore } from "@/stores/app-store";
-import type { CodingLanguage, InterviewSessionState } from "@/types/mocklith";
+import type { InterviewDraft, InterviewSessionState } from "@/types/mocklith";
+
+const MAX_ANSWER_LENGTH = 25000;
+const EMPTY_DRAFT: InterviewDraft = { answer: "" };
+
+function describeTests(submission: { passedTests?: number; totalTests?: number }): string {
+  return submission.totalTests
+    ? `Passed ${submission.passedTests ?? 0}/${submission.totalTests} tests`
+    : "Tests not run";
+}
+
+/** Code the candidate wrote for this task that is neither attached nor already sent. */
+function hasUnsentCode(session: InterviewSessionState, draft: InterviewDraft): boolean {
+  const task = session.activeCodingTask;
+  const code = draft.language && draft.code?.[draft.language];
+  if (!task || !draft.language || !code?.trim() || code === starterCode(task, draft.language)) {
+    return false;
+  }
+  return !session.turns.some((turn) => turn.codeSubmission?.code === code);
+}
+
+const leavingDraftKey = (sessionId: string) => `mocklith-draft-${sessionId}`;
+
+/** Work typed in the last moment before a refresh, when the browser may cut off an IndexedDB write. */
+function takeLeavingDraft(sessionId: string): InterviewDraft | null {
+  const kept = sessionStorage.getItem(leavingDraftKey(sessionId));
+  sessionStorage.removeItem(leavingDraftKey(sessionId));
+  return kept ? (JSON.parse(kept) as InterviewDraft) : null;
+}
 
 export default function InterviewRoomPage() {
   const params = useParams<{ sessionId: string }>();
@@ -42,16 +74,15 @@ export default function InterviewRoomPage() {
   const [streamingPreview, setStreamingPreview] = useState("");
   const [answerText, setAnswerText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirmedWithoutCode, setConfirmedWithoutCode] = useState(false);
   const [activeConfigId, setActiveConfigId] = useState<string>("");
   const [showCodingPanel, setShowCodingPanel] = useState(false);
-  const [pendingCodeSubmission, setPendingCodeSubmission] = useState<{
-    language: CodingLanguage;
-    code: string;
-    stdout?: string;
-    stderr?: string;
-    passedTests?: number;
-    totalTests?: number;
-  } | null>(null);
+  const [pendingCodeSubmission, setPendingCodeSubmission] = useState<CodeSubmission | null>(null);
+  const draftRef = useRef<InterviewDraft>(EMPTY_DRAFT);
+  const draftTimer = useRef<number | undefined>(undefined);
+  // The provider can be switched while a turn is being processed.
+  const activeConfigIdRef = useRef("");
 
   const enabledConfigs = providerConfigs.filter((c) => c.enabled);
 
@@ -63,6 +94,9 @@ export default function InterviewRoomPage() {
       if (found) {
         setSession(found);
         setActiveConfigId(found.activeProviderConfigId || "");
+        activeConfigIdRef.current = found.activeProviderConfigId || "";
+        draftRef.current = takeLeavingDraft(sessionId) ?? found.draft ?? EMPTY_DRAFT;
+        setAnswerText(draftRef.current.answer);
         if (found.activeCodingTask) {
           setShowCodingPanel(true);
         }
@@ -77,41 +111,78 @@ export default function InterviewRoomPage() {
 
   const persistSession = useCallback(
     async (next: InterviewSessionState) => {
-      setSession(next);
-      await upsertSession(next);
+      window.clearTimeout(draftTimer.current);
+      const saved = {
+        ...next,
+        draft: draftRef.current,
+        activeProviderConfigId: activeConfigIdRef.current || undefined,
+      };
+      setSession(saved);
+      await upsertSession(saved);
     },
     [upsertSession],
   );
 
+  const flushDraft = useCallback(() => {
+    if (draftTimer.current === undefined) return;
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = undefined;
+    void saveSessionDraft(sessionId, draftRef.current);
+  }, [sessionId]);
+
+  function updateDraft(patch: Partial<InterviewDraft>) {
+    draftRef.current = { ...draftRef.current, ...patch };
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(flushDraft, 400);
+  }
+
+  useEffect(() => {
+    function keepDraft() {
+      if (draftTimer.current === undefined) return;
+      sessionStorage.setItem(leavingDraftKey(sessionId), JSON.stringify(draftRef.current));
+      flushDraft();
+    }
+    // Coming back with the Back button restores the page as it was, so the copy is not needed.
+    function dropCopy(event: PageTransitionEvent) {
+      if (event.persisted) sessionStorage.removeItem(leavingDraftKey(sessionId));
+    }
+    window.addEventListener("pagehide", keepDraft);
+    window.addEventListener("pageshow", dropCopy);
+    return () => {
+      window.removeEventListener("pagehide", keepDraft);
+      window.removeEventListener("pageshow", dropCopy);
+      flushDraft();
+    };
+  }, [flushDraft, sessionId]);
+
   async function handleStartInterview() {
-    if (!session || enabledConfigs.length === 0) {
-      setError("Please configure an active AI provider before starting.");
+    if (!session) return;
+    if (enabledConfigs.length === 0) {
+      setNotice("Add or enable an AI provider in AI Providers before starting.");
       return;
     }
+    setNotice(null);
     setError(null);
     setSubmitting(true);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/interview/start`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const data = await postJson<any>(
+        "/api/v1/interview/start",
+        {
           state: mapSessionToApiPayload(session),
           provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
           preferred_config_id: activeConfigId || undefined,
           allow_fallback: preferences.allowProviderFallback,
-        }),
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || `Failed to start interview (${resp.status})`);
-      }
-      const data = await resp.json();
+        },
+        "Could not start the interview",
+      );
       const updated = mergeApiStateIntoSession(session, data.state, data.meta);
       await persistSession(updated);
       void emitOperationalTelemetry(preferences.telemetryConsent, {
         eventType: "interview_started",
         providerId: data.meta?.provider_id,
         model: data.meta?.model,
+        latencyMs: data.meta?.latency_ms,
         feature: updated.interviewPlan?.interviewType ?? "mixed",
       });
       if (updated.activeCodingTask) {
@@ -128,28 +199,50 @@ export default function InterviewRoomPage() {
 
   async function handleSendAnswer(endEarly = false) {
     if (!session) return;
-    if (!endEarly && !answerText.trim() && !pendingCodeSubmission) {
-      setError("Please enter your response before submitting.");
+    const answer = answerText.trim();
+    if (!endEarly && !answer && !pendingCodeSubmission) {
+      setNotice("Please enter your response before submitting.");
+      return;
+    }
+    if (answer.length > MAX_ANSWER_LENGTH) {
+      setNotice(
+        `Your response is ${answer.length.toLocaleString()} characters long. Shorten it to ${MAX_ANSWER_LENGTH.toLocaleString()} or fewer.`,
+      );
+      return;
+    }
+    if (endEarly && !answer && !pendingCodeSubmission && !session.turns.some((t) => t.role === "candidate")) {
+      setNotice("Answer at least one question first, so there is something to evaluate.");
       return;
     }
     if (enabledConfigs.length === 0) {
-      setError("No enabled AI provider found. Add or enable one in AI Providers.");
+      setNotice("No enabled AI provider found. Add or enable one in AI Providers.");
+      return;
+    }
+    if (!pendingCodeSubmission && !confirmedWithoutCode && hasUnsentCode(session, draftRef.current)) {
+      setConfirmedWithoutCode(true);
+      setNotice("Your code is not attached yet. Attach it, or submit again to send only your written response.");
       return;
     }
 
+    setNotice(null);
     setError(null);
     setSubmitting(true);
     setStreamingPreview("");
 
     const payloadState = mapSessionToApiPayload(session);
-    const effectiveAnswer =
-      answerText.trim() ||
-      (endEarly
-        ? "Please conclude the interview and evaluate the responses provided so far."
-        : "Submitted coding solution.");
+    const effectiveAnswer = answer || (pendingCodeSubmission ? "Submitted coding solution." : "");
+    let errorCategory = "network";
 
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/v1/interview/turn/stream`, {
+      const stored = await getSession(session.id);
+      if (stored && stored.turns.length > session.turns.length) {
+        setSession(stored);
+        setPendingCodeSubmission(null);
+        setNotice("This interview moved on in another tab. Check the latest question before you answer.");
+        return;
+      }
+
+      const resp = await apiFetch("/api/v1/interview/turn/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -159,10 +252,10 @@ export default function InterviewRoomPage() {
             ? {
                 language: pendingCodeSubmission.language,
                 code: pendingCodeSubmission.code,
-                stdout: pendingCodeSubmission.stdout ?? "",
-                stderr: pendingCodeSubmission.stderr ?? "",
-                passed_tests: pendingCodeSubmission.passedTests ?? 0,
-                total_tests: pendingCodeSubmission.totalTests ?? 0,
+                stdout: pendingCodeSubmission.stdout,
+                stderr: pendingCodeSubmission.stderr,
+                passed_tests: pendingCodeSubmission.passedTests,
+                total_tests: pendingCodeSubmission.totalTests,
               }
             : null,
           end_early: endEarly,
@@ -173,8 +266,8 @@ export default function InterviewRoomPage() {
       });
 
       if (!resp.ok || !resp.body) {
-        const body = await resp.json().catch(() => ({}));
-        throw new Error(body.detail || `Turn request failed (${resp.status})`);
+        errorCategory = "bad_request";
+        throw await readApiError(resp, "Your answer could not be sent");
       }
 
       const reader = resp.body.getReader();
@@ -182,6 +275,7 @@ export default function InterviewRoomPage() {
       let buffer = "";
       let currentEvent = "message";
       let updatedFromStream: InterviewSessionState | null = null;
+      let latencyMs: number | undefined;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -203,46 +297,56 @@ export default function InterviewRoomPage() {
             } else if (currentEvent === "state") {
               const parsed = JSON.parse(dataStr);
               updatedFromStream = mergeApiStateIntoSession(session, parsed.state, parsed.meta);
+              latencyMs = parsed.meta?.latency_ms;
             } else if (currentEvent === "error") {
-              const parsed = JSON.parse(dataStr) as { detail: string };
+              const parsed = JSON.parse(dataStr) as { detail: string; category?: string };
+              errorCategory = parsed.category ?? "unknown";
               throw new Error(parsed.detail || "Provider stream failed");
             }
           }
         }
       }
 
-      if (updatedFromStream) {
-        setStreamingPreview("");
-        await persistSession(updatedFromStream);
-        if (updatedFromStream.status === "completed") {
-          const startedMs = updatedFromStream.startedAt
-            ? new Date(updatedFromStream.startedAt).getTime()
-            : Date.now();
-          const durationSeconds = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
-          const lastModel = updatedFromStream.modelHistory.at(-1);
-          void emitOperationalTelemetry(preferences.telemetryConsent, {
-            eventType: "interview_completed",
-            providerId: lastModel?.providerId,
-            model: lastModel?.model,
-            feature: updatedFromStream.interviewPlan?.interviewType ?? "mixed",
-            durationSeconds,
-          });
-        }
-        setAnswerText("");
-        setPendingCodeSubmission(null);
-        if (updatedFromStream.activeCodingTask) {
-          setShowCodingPanel(true);
-        }
+      if (!updatedFromStream) {
+        throw new Error("The connection closed before the interviewer replied.");
+      }
+      setStreamingPreview("");
+      const sameTask = updatedFromStream.activeCodingTask?.id === session.activeCodingTask?.id;
+      draftRef.current = sameTask ? { ...draftRef.current, answer: "" } : EMPTY_DRAFT;
+      setAnswerText("");
+      setPendingCodeSubmission(null);
+      setConfirmedWithoutCode(false);
+      await persistSession(updatedFromStream);
+      if (updatedFromStream.status === "completed") {
+        const startedMs = updatedFromStream.startedAt
+          ? new Date(updatedFromStream.startedAt).getTime()
+          : Date.now();
+        const durationSeconds = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
+        const lastModel = updatedFromStream.modelHistory.at(-1);
+        void emitOperationalTelemetry(preferences.telemetryConsent, {
+          eventType: "interview_completed",
+          providerId: lastModel?.providerId,
+          model: lastModel?.model,
+          feature: updatedFromStream.interviewPlan?.interviewType ?? "mixed",
+          durationSeconds,
+          latencyMs,
+        });
+      }
+      if (updatedFromStream.activeCodingTask) {
+        setShowCodingPanel(true);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to process interview turn";
       setError(msg);
       setStreamingPreview("");
       await persistSession({ ...session, status: "error_recoverable", lastError: msg });
+      const usedConfig = enabledConfigs.find((config) => config.id === activeConfigId);
       void emitOperationalTelemetry(preferences.telemetryConsent, {
         eventType: "interview_interrupted",
+        providerId: usedConfig?.providerId,
+        model: usedConfig?.selectedModel,
         status: "error",
-        errorCategory: msg.includes("quota") ? "quota" : "provider_error",
+        errorCategory,
       });
     } finally {
       setSubmitting(false);
@@ -280,7 +384,8 @@ export default function InterviewRoomPage() {
 
   const plan = session.interviewPlan;
   const currentStage = plan?.stages[session.currentStageIndex];
-  const readyToBegin = session.status === "ready" || session.status === "draft";
+  const readyToBegin = session.turns.length === 0 && session.status !== "completed";
+  const underWay = !readyToBegin && session.status !== "completed";
   const assessedCount = session.competencyCoverage.filter((c) => c.assessedCount > 0).length;
   const coveragePct = session.competencyCoverage.length
     ? Math.round((assessedCount / session.competencyCoverage.length) * 100)
@@ -303,6 +408,7 @@ export default function InterviewRoomPage() {
             onChange={(e) => {
               const id = e.target.value;
               setActiveConfigId(id);
+              activeConfigIdRef.current = id;
               void persistSession({ ...session, activeProviderConfigId: id });
             }}
           >
@@ -314,9 +420,9 @@ export default function InterviewRoomPage() {
             ))}
           </Select>
 
-          {session.status === "in_progress" && (
+          {underWay && (
             <>
-              <Button variant="outline" size="sm" onClick={() => void handlePauseSession()}>
+              <Button variant="outline" size="sm" disabled={submitting} onClick={() => void handlePauseSession()}>
                 <PauseCircle className="h-4 w-4" />
                 Save & Pause
               </Button>
@@ -337,6 +443,7 @@ export default function InterviewRoomPage() {
       <div className="grid gap-6 lg:grid-cols-4">
         {/* Main Conversation & Coding Column */}
         <div className="space-y-4 lg:col-span-3">
+          {notice && <Alert variant="warning">{notice}</Alert>}
           {error && (
             <Alert variant="error" className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -378,7 +485,7 @@ export default function InterviewRoomPage() {
           />
 
           {/* Transcript */}
-          <Card hidden={readyToBegin && session.turns.length === 0}>
+          <Card hidden={readyToBegin}>
             <CardHeader className="items-start gap-3 space-y-0 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle>Interview Transcript</CardTitle>
@@ -424,8 +531,7 @@ export default function InterviewRoomPage() {
                       <span className="font-medium">
                         Code attached ({turn.codeSubmission.language})
                       </span>{" "}
-                      · Passed {turn.codeSubmission.passedTests ?? 0}/
-                      {turn.codeSubmission.totalTests ?? 0} tests
+                      · {describeTests(turn.codeSubmission)}
                     </div>
                   )}
                 </div>
@@ -445,9 +551,13 @@ export default function InterviewRoomPage() {
           {/* Integrated Monaco Coding Workspace */}
           {showCodingPanel && session.activeCodingTask && (
             <CodingWorkspace
+              key={session.activeCodingTask.id}
               task={session.activeCodingTask}
               defaultLanguage={preferences.defaultCodingLanguage}
-              onAttachSolution={(submission) => setPendingCodeSubmission(submission)}
+              draft={draftRef.current}
+              attached={pendingCodeSubmission !== null}
+              onDraftChange={updateDraft}
+              onAttachSolution={setPendingCodeSubmission}
             />
           )}
 
@@ -467,7 +577,7 @@ export default function InterviewRoomPage() {
                 Generate & View Evaluation Report
               </Link>
             </Alert>
-          ) : !readyToBegin ? (
+          ) : underWay ? (
             <Card>
               <CardContent className="space-y-3 pt-5">
                 <label className="block text-xs font-medium text-slate-700" htmlFor="candidateAns">
@@ -477,7 +587,11 @@ export default function InterviewRoomPage() {
                   id="candidateAns"
                   rows={5}
                   value={answerText}
-                  onChange={(e) => setAnswerText(e.target.value)}
+                  readOnly={submitting}
+                  onChange={(e) => {
+                    setAnswerText(e.target.value);
+                    updateDraft({ answer: e.target.value });
+                  }}
                   onKeyDown={(e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !submitting) {
                       e.preventDefault();
@@ -486,6 +600,16 @@ export default function InterviewRoomPage() {
                   }}
                   placeholder="Type your answer"
                 />
+                {pendingCodeSubmission && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                    <span>
+                      Code attached ({pendingCodeSubmission.language}) · {describeTests(pendingCodeSubmission)}
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={() => setPendingCodeSubmission(null)}>
+                      Remove
+                    </Button>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-slate-500">
                     Ctrl/⌘ + Enter to submit
