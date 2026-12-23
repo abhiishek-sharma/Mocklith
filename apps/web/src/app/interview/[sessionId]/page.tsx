@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, Textarea } from "@/components/ui/input";
-import { apiFetch, postJson, readApiError } from "@/lib/api-client";
+import { apiFetch, postJson, readApiError, toJson } from "@/lib/api-client";
 import { getSession, saveSessionDraft } from "@/lib/db/dexie";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { mapSessionToApiPayload, mergeApiStateIntoSession } from "@/lib/session-mapper";
@@ -251,7 +251,7 @@ export default function InterviewRoomPage() {
       const resp = await apiFetch("/api/v1/interview/turn/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: toJson({
           state: payloadState,
           candidate_answer: effectiveAnswer,
           code_submission: pendingCodeSubmission

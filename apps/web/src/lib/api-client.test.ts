@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { postJson } from "./api-client";
+import { postJson, toJson } from "./api-client";
 
 function respond(status: number, body: string) {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status })));
@@ -19,6 +19,10 @@ describe("API errors", () => {
   ])("turns a %i response into a sentence", async (status, body, message) => {
     respond(status, body);
     await expect(postJson("/x", {}, "Analysis failed")).rejects.toThrow(message);
+  });
+
+  it("mends text that holds half an emoji", () => {
+    expect(toJson({ answer: "Done \ud83d and \ud83d\ude80" })).toBe('{"answer":"Done \ufffd and \ud83d\ude80"}');
   });
 
   it("says when the API is not running", async () => {

@@ -47,11 +47,18 @@ export async function readApiResult<T>(response: Response, failure: string): Pro
   return response.json() as Promise<T>;
 }
 
+/** Serializes a request. Half an emoji, which cutting or pasting can leave, would make the API refuse it. */
+export function toJson(payload: object): string {
+  return JSON.stringify(payload, (_key, value) =>
+    typeof value === "string" ? (value.toWellFormed?.() ?? value) : value,
+  );
+}
+
 export async function postJson<T>(path: string, payload: object, failure: string): Promise<T> {
   const response = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: toJson(payload),
   });
   return readApiResult(response, failure);
 }

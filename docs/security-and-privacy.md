@@ -21,12 +21,13 @@
 ## 3. File Upload Validation & Sanitization
 
 - `/api/v1/analysis/extract-document` accepts only `.pdf`, `.docx`, and `.txt` files up to `MAX_UPLOAD_SIZE_MB` (default `5 MB`).
-- PDFs are checked for `%PDF-` magic headers; DOCX files are validated as ZIP/OOXML archives; null bytes and control whitespace are stripped before AI analysis.
+- PDFs are checked for `%PDF-` magic headers; DOCX files are validated as ZIP/OOXML archives; null bytes and control whitespace are stripped before AI analysis. DOCX files that unpack to more than 40 MB are refused.
 
 ## 4. Rate Limiting & Backend Protection
 
 - Expensive AI and code-execution endpoints enforce a sliding-window rate limiter per browser tab (`RATE_LIMIT_REQUESTS_PER_MINUTE`, default `60`) and per network address (`RATE_LIMIT_REQUESTS_PER_MINUTE_PER_ADDRESS`, default `3000`). Tabs are told apart by a random ID that is made anew on each page load and never stored.
-- Admin analytics endpoints (`/api/v1/admin/analytics`) require a signed timed Bearer token issued by `/api/v1/admin/login` against `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables.
+- Admin analytics endpoints (`/api/v1/admin/analytics`) require a signed timed Bearer token issued by `/api/v1/admin/login` against `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables. Sign-in is limited to 10 tries per minute and address.
+- Refused requests are answered without repeating their content, which may hold an API key.
 - Code execution is isolated in `services/code-runner` and protected by `X-Code-Runner-Token` (`CODE_RUNNER_INTERNAL_TOKEN`).
 
 ## 5. Telemetry & Privacy Controls
