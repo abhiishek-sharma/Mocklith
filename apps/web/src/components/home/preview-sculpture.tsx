@@ -169,7 +169,7 @@ export default function PreviewSculpture({
       const { width, height } = canvas.getBoundingClientRect();
       if (!width || !height) return;
       const aspect = width / height;
-      const halfHeight = Math.max(1.53, 2.30 / aspect);
+      const halfHeight = Math.max(1.53, 2.6 / aspect);
       camera.left = -halfHeight * aspect;
       camera.right = halfHeight * aspect;
       camera.top = halfHeight;

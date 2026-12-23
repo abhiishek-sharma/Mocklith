@@ -7,9 +7,8 @@ test("workspace navigation fits a phone and returns focus on Escape", async ({ p
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   const preview = page.getByRole("region", { name: "Product preview" });
   await expect(preview.getByRole("heading", { name: "Interview feedback" })).toBeVisible();
-  await preview.getByRole("button", { name: "Previous example" }).click();
+  await preview.getByRole("tab", { name: "Resume edit" }).click();
   await expect(preview.getByRole("heading", { name: "Suggested resume edit" })).toBeVisible();
-  await preview.getByRole("button", { name: "Suggested changes" }).click();
   await expect(preview.getByText("Example GitHub evidence")).toBeVisible();
 
   await page.getByRole("link", { name: "Open Dashboard" }).click();
