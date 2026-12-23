@@ -246,6 +246,7 @@ export function CodingWorkspace({
             />
           ) : (
           <MonacoEditor
+            key={language}
             height="320px"
             language={language}
             theme="mocklith"
@@ -272,11 +273,9 @@ export function CodingWorkspace({
                 },
               });
             }}
-            value={code}
-            onChange={(val) => {
-              // Switching language also changes the editor's text, which is not an edit.
-              if ((val ?? "") !== code) handleCodeChange(val ?? "");
-            }}
+            // The editor owns its text. Feeding each edit back as `value` drops letters typed meanwhile.
+            defaultValue={code}
+            onChange={(val) => handleCodeChange(val ?? "")}
             options={{
               minimap: { enabled: false },
               fontSize: 13,
