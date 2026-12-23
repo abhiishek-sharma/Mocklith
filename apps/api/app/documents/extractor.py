@@ -17,6 +17,8 @@ from pypdf.errors import DependencyError, FileNotDecryptedError
 from app.core.config import get_settings
 from app.core.security import sanitize_text
 
+# A small archive can unpack to gigabytes, which would take the whole API down.
+MAX_UNPACKED_DOCX_BYTES = 40 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
 
 
@@ -94,7 +96,7 @@ async def extract_text_from_upload(file: UploadFile) -> tuple[str, str]:
         )
     if len(content) > settings.max_upload_bytes:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=413,
             detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
         )
 
@@ -136,6 +138,13 @@ def _extract(ext: str, content: bytes) -> tuple[str, str]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid DOCX archive.",
+            )
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            unpacked = sum(entry.file_size for entry in archive.infolist())
+        if unpacked > MAX_UNPACKED_DOCX_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="This DOCX holds too much content. Paste the text instead.",
             )
         try:
             document = docx.Document(io.BytesIO(content))

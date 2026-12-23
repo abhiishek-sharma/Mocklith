@@ -1,6 +1,7 @@
 """Uploads that candidates really send: Notepad files, table layouts, and locked PDFs."""
 
 import io
+import zipfile
 
 import docx
 import pytest
@@ -61,3 +62,15 @@ def test_locked_pdf_says_what_to_do() -> None:
     code, body = _upload("resume.pdf", buffer.getvalue())
     assert code == 400
     assert "without a password" in body["detail"]
+
+
+def test_docx_that_unpacks_to_a_huge_size_is_refused() -> None:
+    buffer = io.BytesIO()
+    docx.Document().save(buffer)
+    with zipfile.ZipFile(buffer, "a", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/extra.xml", b"A" * (41 * 1024 * 1024))
+    assert len(buffer.getvalue()) < 1024 * 1024
+
+    code, body = _upload("resume.docx", buffer.getvalue())
+    assert code == 413
+    assert "too much content" in body["detail"]
