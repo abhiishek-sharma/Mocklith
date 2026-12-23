@@ -2,6 +2,7 @@
 
 import { liveQuery } from "dexie";
 import { useEffect, useId, useState } from "react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { db, saveDocument, type DocumentKind, type SavedDocument } from "@/lib/db/dexie";
@@ -65,6 +66,20 @@ export function SavedDocuments({
     }
   }
 
+  async function handleDelete() {
+    if (!selected || !window.confirm(`Delete the saved ${label} "${selected.title}" from this device?`)) return;
+    setBusy(true);
+    try {
+      await db.documents.delete(selected.id);
+      setSelectedId("");
+      setMessage(`Deleted ${label}.`);
+    } catch {
+      setMessage(`Could not delete the saved ${label}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function downloadOriginal(file: File) {
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
@@ -103,6 +118,11 @@ export function SavedDocuments({
             {draft && selected?.file && (
               <Button type="button" size="sm" variant="ghost" disabled={disabled || busy} onClick={() => selected.file && downloadOriginal(selected.file)}>
                 Download original
+              </Button>
+            )}
+            {selected && (
+              <Button type="button" size="sm" variant="ghost" aria-label={`Delete saved ${label}`} disabled={disabled || busy} onClick={() => void handleDelete()}>
+                <Trash2 className="h-4 w-4" />
               </Button>
             )}
           </>

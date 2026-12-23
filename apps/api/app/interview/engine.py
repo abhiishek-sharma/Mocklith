@@ -5,6 +5,7 @@ import uuid
 from datetime import UTC, datetime
 
 from app.interview.schemas import (
+    SKIPPED_SUMMARY,
     AnswerAssessmentOutput,
     CodingTask,
     CompetencyCoverageItem,
@@ -456,7 +457,7 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
     if skipped:
         assessment = AnswerAssessmentOutput(
             evidence_strength="none",
-            evidence_summary="Question skipped. No answer to assess.",
+            evidence_summary=SKIPPED_SUMMARY,
             gaps_detected=[target_comp],
             recommended_difficulty_delta=-1,
             score_hint=0,

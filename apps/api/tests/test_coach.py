@@ -108,6 +108,7 @@ def test_curriculum_batches_keep_all_source_points() -> None:
         "\n".join(
             [
                 "name@example.com",
+                "----------",
                 "Projects",
                 *projects,
                 "Education: BSc in Computer Science",

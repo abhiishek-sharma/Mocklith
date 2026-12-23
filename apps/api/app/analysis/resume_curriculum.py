@@ -66,7 +66,7 @@ def resume_points(resume: str) -> list[ResumePoint]:
     area: ResumeArea | None = None
     for line in resume.splitlines():
         text = BULLET.sub("", line).strip()
-        if not text or CONTACT.search(text):
+        if not any(character.isalnum() for character in text) or CONTACT.search(text):
             continue
         heading = text.rstrip(":").strip().casefold()
         if heading in HEADINGS or heading in OTHER_HEADINGS:

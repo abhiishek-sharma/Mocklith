@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.evaluation.service import map_score_to_recommendation
+from app.interview.schemas import SKIPPED_SUMMARY
 from app.main import app
 from app.providers.adapters import OpenAICompatibleAdapter
 
@@ -187,3 +188,26 @@ def test_report_covers_every_answer_even_when_the_model_skips_some(
     assert report["overall_score"] == 84
     assert [c["competency"] for c in report["competency_scores"]] == ["API Design"]
     assert "Leadership" in report["recommendations"][-1]
+
+
+def test_a_skipped_question_scores_nothing_however_kind_the_model_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
+        return EVALUATION
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+    payload = copy.deepcopy(PAYLOAD)
+    question, answer = payload["state"]["turns"]
+    answer["evaluation_snapshot"] = {"evidence_summary": SKIPPED_SUMMARY, "score_hint": 0}
+    with TestClient(app) as client:
+        nothing_answered = client.post("/api/v1/evaluation/report", json=payload)
+        payload["state"]["turns"] += [
+            {**question, "id": "q2", "turn_index": 3},
+            {**answer, "id": "a2", "turn_index": 4, "evaluation_snapshot": None},
+        ]
+        one_answered = client.post("/api/v1/evaluation/report", json=payload)
+    assert nothing_answered.status_code == 400
+    assert "skipped" in nothing_answered.json()["detail"]
+    skipped = one_answered.json()["report"]["question_evaluations"][0]
+    assert (skipped["score"], skipped["correct_elements"]) == (0, [])

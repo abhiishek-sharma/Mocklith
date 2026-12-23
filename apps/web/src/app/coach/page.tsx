@@ -35,6 +35,7 @@ function readLocalTopics(): CoachClaim[] {
     return [];
   }
 }
+const answerKey = "mocklith-coach-answer";
 const qwenOptionPrefix = "groq-qwen:";
 const localOption = "device-local-coach";
 const pendingLocalOption = "device-coach-hosted-bridge";
@@ -95,6 +96,28 @@ export default function CoachPage() {
       sessionStorage.removeItem("mocklith-coach-resume");
     }
   }, []);
+  // Keep a half-written answer through a refresh. It belongs to one lesson only.
+  const lessonPrompt = practice?.drill.prompt;
+  useEffect(() => {
+    if (!lessonPrompt) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(answerKey) ?? "null");
+      if (saved?.prompt !== lessonPrompt || !saved.answer) return;
+      setAnswer(saved.answer);
+      setCheckVisible(true);
+    } catch {
+      sessionStorage.removeItem(answerKey);
+    }
+  }, [lessonPrompt]);
+  function typeAnswer(text: string) {
+    setAnswer(text);
+    sessionStorage.setItem(answerKey, JSON.stringify({ prompt: lessonPrompt, answer: text }));
+  }
+  function clearAnswer() {
+    setAnswer("");
+    setCheckVisible(false);
+    sessionStorage.removeItem(answerKey);
+  }
   useEffect(() => {
     const controller = new AbortController();
     let poll: number | undefined;
@@ -187,8 +210,7 @@ export default function CoachPage() {
     setResume("");
     setResumeSource({ sourceType: "text" });
     if (!currentPractice) {
-      setAnswer("");
-      setCheckVisible(false);
+      clearAnswer();
     }
   }
 
@@ -213,8 +235,7 @@ export default function CoachPage() {
     await updatePreferences({ coach: {
       ...workspace, practice: { lane, language: languageCode, claimId: claim?.id, criterion, focus, drill },
     } });
-    setAnswer("");
-    setCheckVisible(false);
+    clearAnswer();
   }
 
   async function checkDrill() {
@@ -233,8 +254,7 @@ export default function CoachPage() {
         }, ...workspace.attempts],
       },
     });
-    setAnswer("");
-    setCheckVisible(false);
+    clearAnswer();
     setChosenCheckId("");
   }
 
@@ -278,7 +298,7 @@ export default function CoachPage() {
                       <p className="text-xs text-slate-600">{practice.drill.success_check}</p>
                       <label className="block space-y-1 text-sm font-medium">
                         <span>Explain in your own words</span>
-                        <Textarea value={answer} maxLength={6500} rows={5} disabled={!!busy} onChange={(event) => setAnswer(event.target.value)} />
+                        <Textarea value={answer} maxLength={6500} rows={5} disabled={!!busy} onChange={(event) => typeAnswer(event.target.value)} />
                       </label>
                     </section>
                   )}
@@ -288,8 +308,7 @@ export default function CoachPage() {
                       : <Button disabled={!!busy} onClick={() => setCheckVisible(true)}>Check my understanding</Button>}
                     <Button variant="ghost" disabled={!!busy} onClick={() => void run("Closing practice", async () => {
                       await updatePreferences({ coach: { ...workspace, practice: undefined } });
-                      setAnswer("");
-                      setCheckVisible(false);
+                      clearAnswer();
                     })}>Back to curriculum</Button>
                   </div>
                 </>
@@ -396,6 +415,12 @@ export default function CoachPage() {
                                   </li>
                                 ))}
                               </ul>
+                              {!claim.evidence && storedWorkspace.claims.includes(claim) && (
+                                <Button variant="ghost" size="sm" disabled={!!busy || !!practice} onClick={() => void run("Removing topic", async () => {
+                                  await updatePreferences({ coach: { ...workspace, claims: workspace.claims.filter((item) => item.id !== claim.id) } });
+                                  setChosenCheckId("");
+                                })}>Remove topic</Button>
+                              )}
                             </details>
                           ))}
                         </div>

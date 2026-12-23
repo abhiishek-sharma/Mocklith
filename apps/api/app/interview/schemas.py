@@ -84,6 +84,9 @@ class EvaluationSnapshot(BaseModel):
     score_hint: int = Field(ge=0, le=100)
 
 
+SKIPPED_SUMMARY = "Question skipped. No answer to assess."
+
+
 class InterviewTurn(BaseModel):
     id: str
     turn_index: int
@@ -98,6 +101,11 @@ class InterviewTurn(BaseModel):
     provider_used: str | None = None
     model_used: str | None = None
     created_at: str
+
+    @property
+    def skipped(self) -> bool:
+        snapshot = self.evaluation_snapshot
+        return snapshot is not None and snapshot.evidence_summary == SKIPPED_SUMMARY
 
 
 class CodingTestCase(BaseModel):

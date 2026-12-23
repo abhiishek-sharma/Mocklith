@@ -56,6 +56,9 @@ def _evaluate_every_question(
                 ideal_answer="The model did not provide one for this question.",
                 improvement_guidance="Review the gaps noted above.",
             )
+        if answer.skipped:
+            item.score = 0
+            item.correct_elements = []
         evaluations.append(
             QuestionEvaluation(
                 **item.model_dump(exclude={"question_id"}),
@@ -91,6 +94,8 @@ async def generate_interview_report(req: GenerateReportRequest) -> GenerateRepor
 
     if not qa_pairs:
         raise ValueError("Cannot evaluate an interview with no candidate responses.")
+    if all(answer.skipped for _, answer, _ in qa_pairs):
+        raise ValueError("Every question was skipped, so there is no answer to evaluate.")
 
     assessed = [c for c in state.competency_coverage if c.assessed_count]
     not_covered = [c.competency for c in state.competency_coverage if not c.assessed_count]
