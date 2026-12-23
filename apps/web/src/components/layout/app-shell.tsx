@@ -54,6 +54,9 @@ export function AppShell({
   const pathname = usePathname();
   const mobileMenu = useRef<HTMLDialogElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Until the page's code has loaded, anything typed or chosen would be lost without a word.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const { hydrated, hydrate, providerConfigs, sessions, apiHealth, refreshHealth } = useAppStore();
 
   useEffect(() => {
@@ -189,7 +192,7 @@ export function AppShell({
           {sidebar()}
         </aside>
 
-        <main id="main-content" tabIndex={-1} className="min-w-0 px-4 py-6 sm:px-7 lg:px-9 lg:py-9">
+        <main id="main-content" tabIndex={-1} inert={!ready} className="min-w-0 px-4 py-6 sm:px-7 lg:px-9 lg:py-9">
           {(title || actions) && (
             <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-slate-200/90 pb-5">
               <div className="min-w-0">
