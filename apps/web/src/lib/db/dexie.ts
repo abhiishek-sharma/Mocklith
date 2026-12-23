@@ -129,7 +129,10 @@ export async function saveSessionDraft(id: string, draft: InterviewDraft): Promi
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  await db.transaction("rw", db.sessions, db.reports, async () => {
+  await db.transaction("rw", db.sessions, db.reports, db.candidateProfiles, async () => {
+    const session = await db.sessions.get(id);
+    // The saved profile holds resume details, so it goes with the interview it was made for.
+    if (session?.candidateProfile) await db.candidateProfiles.delete(session.candidateProfile.id);
     await db.sessions.delete(id);
     await db.reports.where("sessionId").equals(id).delete();
   });

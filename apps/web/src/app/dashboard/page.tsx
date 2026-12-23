@@ -4,18 +4,8 @@ import Link from "next/link";
 import { ArrowRight, Check, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { formatRelativeDate } from "@/lib/utils";
+import { formatRelativeDate, SESSION_STATUS_LABELS } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
-import type { SessionStatus } from "@/types/mocklith";
-
-const statusLabels: Record<SessionStatus, string> = {
-  draft: "Draft",
-  ready: "Ready",
-  in_progress: "In progress",
-  paused: "Paused",
-  completed: "Completed",
-  error_recoverable: "Interrupted",
-};
 
 export default function DashboardPage() {
   const {
@@ -78,7 +68,7 @@ export default function DashboardPage() {
                     <div className="min-w-0 flex-1 basis-44">
                       <p className="break-words text-sm font-semibold">{session.title}</p>
                       <p className="mt-1 text-xs text-slate-600">
-                        {statusLabels[session.status]} · Saved {formatRelativeDate(session.updatedAt)}
+                        {SESSION_STATUS_LABELS[session.status]} · Saved {formatRelativeDate(session.updatedAt)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
@@ -128,7 +118,7 @@ export default function DashboardPage() {
                         <div className="min-w-0">
                           <p className="break-words text-sm font-semibold">{session.title}</p>
                           <p className="mt-1 text-xs text-slate-600">
-                            {statusLabels[session.status]} · {formatRelativeDate(session.updatedAt)}
+                            {SESSION_STATUS_LABELS[session.status]} · {formatRelativeDate(session.updatedAt)}
                           </p>
                         </div>
                         <span className="shrink-0 text-right text-sm font-medium text-brand">

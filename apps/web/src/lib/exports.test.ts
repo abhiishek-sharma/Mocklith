@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildDeterministicReportJson, buildTranscriptMarkdown } from "./exports";
+import {
+  buildDeterministicReportJson,
+  buildReportPdf,
+  buildTranscriptMarkdown,
+  toPdfText,
+} from "./exports";
 import type { InterviewReport, InterviewSessionState } from "@/types/mocklith";
 
 const sampleReport: InterviewReport = {
@@ -81,5 +86,43 @@ describe("report exports", () => {
     const md = buildTranscriptMarkdown(session);
     expect(md).toContain("# Mocklith Interview Transcript — Backend Engineer");
     expect(md).toContain("Explain CAP theorem.");
+  });
+
+  it("spells out symbols the PDF fonts do not have", () => {
+    expect(toPdfText("O(n²) → n ≥ 2, “café” Łódź")).toBe('O(n²) -> n >= 2, “café” ?ódz');
+  });
+
+  it("puts the feedback on each answer in the PDF", () => {
+    const [question] = sampleReport.questionEvaluations;
+    const pdf = buildReportPdf({
+      ...sampleReport,
+      questionEvaluations: Array.from({ length: 30 }, () => ({ ...question, incorrectClaims: ["PUT is unsafe"] })),
+    });
+    const content = pdf.output();
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(2);
+    for (const text of ["Ready for interviews.", "Idempotency-Key", "PUT is unsafe", "Mention payload mismatch"]) {
+      expect(content).toContain(text);
+    }
+  });
+
+  it("does not claim test results for code that was never run", () => {
+    const md = buildTranscriptMarkdown({
+      id: "s",
+      title: "Backend Engineer",
+      status: "completed",
+      turns: [
+        {
+          id: "t",
+          turnIndex: 1,
+          stageId: "stage-1",
+          role: "candidate",
+          content: "Here is my code.",
+          createdAt: "2026-01-01T00:00:00Z",
+          codeSubmission: { language: "python", code: 'print("""```""")', passedTests: 0, totalTests: 0 },
+        },
+      ],
+    } as unknown as InterviewSessionState);
+    expect(md).toContain("Tests not run");
+    expect(md).toContain("````python");
   });
 });

@@ -25,15 +25,20 @@ export function Alert({ className, variant = "info", ...props }: AlertProps) {
 export function Progress({
   value,
   className,
+  barClassName,
 }: {
   value: number;
   className?: string;
+  barClassName?: string;
 }) {
   const clamped = Math.max(0, Math.min(100, value));
   return (
     <div className={cn("h-2 w-full overflow-hidden rounded-full bg-slate-200", className)}>
       <div
-        className="h-full rounded-full bg-brand motion-safe:transition-[width] motion-safe:duration-300"
+        className={cn(
+          "h-full rounded-full bg-brand motion-safe:transition-[width] motion-safe:duration-300",
+          barClassName,
+        )}
         style={{ width: `${clamped}%` }}
       />
     </div>
