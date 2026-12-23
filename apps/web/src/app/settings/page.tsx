@@ -211,7 +211,7 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><HardDrive className="size-4 text-brand" /> Your Data</CardTitle>
             <CardDescription>
-              A backup holds your interviews, reports, saved text, job tracker and coach progress. It leaves out
+              A backup holds your interviews, reports, saved text, job tracker and learning progress. It leaves out
               API keys and original files. Deleting removes all of it from this browser and stops the job watch.
             </CardDescription>
           </CardHeader>

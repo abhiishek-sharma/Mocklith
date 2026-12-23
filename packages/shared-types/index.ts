@@ -278,69 +278,40 @@ export interface InterviewReport {
   generatedAt: string;
 }
 
-export type CoachLane = "resume" | "read_code" | "concepts";
-export type CoachResumeArea = "experience" | "projects" | "skills" | "education" | "achievements";
+export type LessonLevel = "basic" | "intermediate" | "advanced";
 export type CoachRating = "needs_work" | "developing" | "ready";
-
-export interface CoachClaim {
-  id: string;
-  label: string;
-  evidence: string;
-  area?: CoachResumeArea;
-  mastery?: string[];
-  source_only?: boolean;
-}
-
-export interface CoachDrill {
-  title: string;
-  why: string;
-  lesson?: string;
-  prompt: string;
-  code: string;
-  success_check: string;
-}
-
-export interface CoachPractice {
-  lane: CoachLane | "write_code";
-  language?: CodingLanguage;
-  claimId?: string;
-  criterion?: string;
-  focus: string;
-  drill: CoachDrill;
-}
 
 export interface CoachFeedback {
   rating: CoachRating;
+  grade: number;
+  scores: { understanding: number; reasoning: number; clarity: number };
   worked: string;
   improve: string;
+  gaps: string[];
   example: string;
   next_step: string;
+}
+
+/** What a student has done with one lesson or problem. */
+export interface LearningMark {
+  status: "done" | "again";
+  at: string;
   grade?: number;
-  gaps?: string[];
-  scores?: { understanding: number; reasoning: number; clarity: number };
 }
 
-export interface CoachAttempt {
-  id: string;
-  lane: CoachLane | "write_code";
-  claimId?: string;
-  criterion?: string;
-  title: string;
-  feedback: CoachFeedback;
-  completedAt: string;
-}
-
+/** Browsers that used an earlier version can also hold `claims`, `practice` and `attempts` here. */
 export interface CoachWorkspace {
-  claims: CoachClaim[];
-  practice?: CoachPractice;
-  attempts: CoachAttempt[];
+  goal?: string;
+  /** Subjects the student added, or that their resume names. */
+  subjects?: string[];
+  /** Keyed by "track/lesson" or "problem/id". */
+  marks?: Record<string, LearningMark>;
 }
 
 export interface AppPreferences {
   githubProfile?: string;
   coach?: CoachWorkspace;
   coachProviderConfigId?: string;
-  coachLanguage?: CodingLanguage;
   id: "default";
   saveHistory: boolean;
   telemetryConsent: boolean;

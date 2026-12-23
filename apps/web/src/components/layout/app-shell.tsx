@@ -28,7 +28,7 @@ const NAV_GROUPS = [
   [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/interview/new", label: "New Interview", icon: PlayCircle },
-    { href: "/coach", label: "Interview Coach", icon: BookOpen },
+    { href: "/learn", label: "Learn", icon: BookOpen },
     { href: "/resume", label: "Resume Review", icon: FileText },
     { href: "/jobs", label: "Job Dashboard", icon: BriefcaseBusiness },
     { href: "/history", label: "History", icon: History },
@@ -44,11 +44,14 @@ export function AppShell({
   children,
   title,
   subtitle,
+  back,
   actions,
 }: {
   children: React.ReactNode;
   title?: string;
   subtitle?: string;
+  /** A link to the page above this one, shown over the title. */
+  back?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -98,7 +101,7 @@ export function AppShell({
           {NAV_GROUPS.map((items, index) => (
             <ul key={items[0].href} className={cn("space-y-0.5", index > 0 && "mt-4 border-t border-slate-200 pt-4")}>
               {items.map(({ href, label, icon: Icon }) => {
-                const active = pathname === href;
+                const active = pathname === href || (href === "/learn" && pathname.startsWith("/learn/"));
                 return (
                   <li key={href}>
                     <Link
@@ -195,6 +198,7 @@ export function AppShell({
           {(title || actions) && (
             <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-slate-200/90 pb-5">
               <div className="min-w-0">
+                {back}
                 {title && <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>}
                 {subtitle && <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{subtitle}</p>}
               </div>

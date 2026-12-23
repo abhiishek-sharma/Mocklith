@@ -36,10 +36,13 @@ test("saved resumes and job descriptions are reusable after reload", async ({ pa
   await page.getByRole("button", { name: "Download original" }).click();
   expect((await original).suggestedFilename()).toBe("engineering-resume.txt");
 
-  await page.goto("/coach");
+  await page.route("**/api/v1/coach/curriculum", (route) => route.fulfill({ json: { topics: [], tracks: [{
+    id: "python", title: "Python", group: "languages", summary: "", aliases: ["Python"], lessons: [],
+  }] } }));
+  await page.goto("/learn");
   await page.getByLabel("Saved resumes").selectOption({ label: "engineering-resume" });
   await page.getByRole("button", { name: "Load saved resume" }).click();
-  await expect(page.getByLabel("Resume text")).toHaveValue(resume);
+  await expect(page.getByText("1 subject from your resume is in your plan now.")).toBeVisible();
   await page.goto("/jobs");
   await page.getByText("Resume matching").click();
   await page.getByLabel("Saved resumes").selectOption({ label: "engineering-resume" });

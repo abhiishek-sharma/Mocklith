@@ -596,10 +596,10 @@ export default function InterviewRoomPage() {
                 </div>
               </div>
               <Link
-                href="/coach"
+                href="/learn"
                 className="inline-flex h-9 items-center justify-center rounded-lg border border-emerald-700 px-4 text-xs font-medium text-emerald-900"
               >
-                Practice with the coach
+                Learn and practice
               </Link>
               <Link
                 href={`/report/${session.id}`}

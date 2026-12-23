@@ -123,15 +123,21 @@ The homepage includes interactive examples of interview feedback, a practice pla
 
 In **New Interview**, choose **Job description** or **Resume**, then paste your text or upload a PDF, DOCX, or TXT file. Review the analysis, choose an interview type, and generate a plan. Select **Begin Interview** and type your answer to each question. **Skip question** or a standalone **I don’t know** moves the interview forward and records the gap for practice. Quill remains beside the transcript, follows your device’s reduced-motion setting, and uses a still illustration when WebGL is unavailable.
 
-Use **Save resume** or **Save job description** to reuse the source later on the same browser. Job descriptions are also saved after analysis when local history is enabled. Choose a saved document and press the bin to delete it from this browser. Saved resumes can be loaded from New Interview, Resume Review, and Interview Coach. If you saved the original file, you can also load it as your application resume in Jobs.
+Use **Save resume** or **Save job description** to reuse the source later on the same browser. Job descriptions are also saved after analysis when local history is enabled. Choose a saved document and press the bin to delete it from this browser. Saved resumes can be loaded from New Interview, Resume Review, and Learn. If you saved the original file, you can also load it as your application resume in Jobs.
 
-## Practice with Interview Coach
+## Learn
 
-Open **Interview Coach** before or after a mock interview. Upload a resume, load a saved one, or choose **Practice this resume** from Resume Review, then select **Build curriculum**. The curriculum covers your work, projects, skills, education and achievements. **Continue curriculum** takes you through the topics, combining plain-English explanations, fundamentals and reading short snippets where relevant. The coach grades understanding, reasoning and clarity, then returns to gaps after you have covered the other checkpoints. Open any topic to see its source text, revisit a checkpoint, or add a missing topic below the curriculum. Progress stays in your browser. Building the curriculum sends resume excerpts to your configured AI provider, and lessons and grades send the selected lesson context.
+Open **Learn** and choose the job you want. You get a plan of short lessons from basic to advanced, and Quill climbs a step as you finish each level. The curriculum covers programming languages, coding tools, frameworks, databases, DevOps, computer science and interview skills. Every lesson explains one idea, shows code where it helps, and ends with a question that interviewers ask. Write your answer, then compare it with the model answer or have your AI provider grade it. Lessons that you mark come back under **See again**.
 
-Choose a coach-specific model in **Coaching settings**. If you already have a Groq key saved, you can select **Qwen 3.8 27B** for coaching only. OpenRouter offers `z-ai/glm-5.3:free` and `openrouter/free` with usage limits. To run locally, install a model such as `qwen3.5:4b` or `deepseek-r1:8b` in Ollama and add an **Ollama (Local)** configuration in AI Providers. DeepSeek's direct API is metered.
+**DSA problems** has practice problems on the common interview patterns. Fill in one function in Python, JavaScript, TypeScript, Java, C++ or Go and run the tests. Hints and a worked solution are there when you need them. Code runs in the code runner described below. Without it, Python and JavaScript run in your browser. Python is downloaded the first time.
 
-Set `MOCKLITH_COACH_LOCAL_MODEL` in the API environment to use an installed Ollama model as the device default for coaching. The coach checks Ollama at `127.0.0.1:11434` and offers the local option when the model is installed. A model explicitly selected in Coaching settings takes precedence.
+**Plan from your resume** adds the subjects that your resume names. The matching happens in your browser. Progress stays in your browser too, and is part of the backup in Settings. Only **Grade my answer** uses AI: it sends the lesson and your answer to your AI provider and grades the answer against the lesson.
+
+Under a lesson you can choose which model grades answers. If you already have a Groq key saved, you can select **Qwen 3.8 27B** for grading only. To run locally, install a model such as `qwen3.5:4b` in Ollama and add an **Ollama (Local)** configuration in AI Providers. Set `MOCKLITH_COACH_LOCAL_MODEL` in the API environment to use an installed Ollama model by default. The API looks for Ollama at `127.0.0.1:11434`.
+
+### Add to the curriculum
+
+Lessons and problems are Markdown files in `apps/api/app/curriculum/tracks` and `apps/api/app/curriculum/problems`. To add a subject, copy a file and keep its headings. The API tests check the format and run the solution of every problem.
 
 ## Review a resume with GitHub
 

@@ -242,10 +242,10 @@ export default function ResumePage() {
                   disabled={busy !== null || resumeText.trim().length < 20 || resumeText.trim().length > 30000}
                   onClick={() => {
                     sessionStorage.setItem("mocklith-coach-resume", resumeText.trim());
-                    router.push("/coach");
+                    router.push("/learn");
                   }}
                 >
-                  Practice this resume
+                  Study these skills
                 </Button>
               </div>
             </CardContent>

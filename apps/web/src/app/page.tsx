@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const NAVIGATION = [
   { href: "/interview/new", label: "Practice" },
   { href: "/resume", label: "Resume review" },
-  { href: "/coach", label: "Coach" },
+  { href: "/learn", label: "Learn" },
   { href: "/jobs", label: "Jobs" },
   { href: "/history", label: "History" },
   { href: "/settings/providers", label: "AI providers" },
@@ -32,10 +32,10 @@ const STEPS = [
 
 const TOOLS = [
   {
-    href: "/coach",
+    href: "/learn",
     icon: BookOpen,
-    title: "Interview Coach",
-    text: "Short lessons on the topics in your resume, with a grade for each answer.",
+    title: "Learn",
+    text: "Lessons on languages, tools and DevOps from basic to advanced, and DSA problems with a code editor.",
   },
   {
     href: "/resume",
@@ -189,7 +189,7 @@ export default function HomePage() {
             <h2 className="text-base font-semibold">Prepare</h2>
             <ul className={footerLinks}>
               <li><Link href="/interview/new">Mock interview</Link></li>
-              <li><Link href="/coach">Interview Coach</Link></li>
+              <li><Link href="/learn">Learn</Link></li>
               <li><Link href="/resume">Resume review</Link></li>
             </ul>
           </nav>
