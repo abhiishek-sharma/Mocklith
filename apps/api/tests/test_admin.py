@@ -20,6 +20,10 @@ def test_admin_auth_and_telemetry_consent() -> None:
             json={"username": settings.admin_username, "password": "wrong-password"},
         )
         assert bad_login.status_code == 401
+        non_ascii = client.post(
+            "/api/v1/admin/login", json={"username": "admín", "password": "pässword"}
+        )
+        assert non_ascii.status_code == 401
 
         # Telemetry without consent must NOT record
         no_consent = client.post(
