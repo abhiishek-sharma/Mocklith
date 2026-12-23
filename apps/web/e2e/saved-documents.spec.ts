@@ -53,10 +53,15 @@ test("saved resumes and job descriptions are reusable after reload", async ({ pa
   await expect(page.getByText(/Saved "OpenAI Primary" locally/)).toBeVisible();
 
   await page.goto("/interview/new");
+  await expect(page.getByLabel("Resume Text")).toHaveValue(resume);
+  await page.getByLabel("Interview source").selectOption("jd");
   await page.getByLabel("Job Description Text").fill(jd);
   await page.getByRole("button", { name: "Analyze JD & Continue" }).click();
   await expect(page.getByRole("heading", { name: "Candidate Background (Optional)" })).toBeVisible();
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Candidate Background (Optional)" })).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Start over" }).click();
   await page.getByLabel("Saved job descriptions").selectOption({ label: "Python Engineer" });
   await page.getByRole("button", { name: "Load saved job description" }).click();
   await expect(page.getByLabel("Job Description Text")).toHaveValue(jd);
