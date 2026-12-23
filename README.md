@@ -123,7 +123,7 @@ The homepage includes interactive examples of interview feedback, a practice pla
 
 In **New Interview**, choose **Job description** or **Resume**, then paste your text or upload a PDF, DOCX, or TXT file. Review the analysis, choose an interview type, and generate a plan. Select **Begin Interview** and type your answer to each question. **Skip question** or a standalone **I don’t know** moves the interview forward and records the gap for practice. Quill remains beside the transcript, follows your device’s reduced-motion setting, and uses a still illustration when WebGL is unavailable.
 
-Use **Save resume** or **Save job description** to reuse the source later on the same browser. Job descriptions are also saved after analysis when local history is enabled. Saved resumes can be loaded from New Interview, Resume Review, and Interview Coach. If you saved the original file, you can also load it as your application resume in Jobs.
+Use **Save resume** or **Save job description** to reuse the source later on the same browser. Job descriptions are also saved after analysis when local history is enabled. Choose a saved document and press the bin to delete it from this browser. Saved resumes can be loaded from New Interview, Resume Review, and Interview Coach. If you saved the original file, you can also load it as your application resume in Jobs.
 
 ## Practise with Interview Coach
 
