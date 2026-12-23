@@ -1,6 +1,8 @@
 """Unified AI provider adapters for OpenAI-compatible, Anthropic, and Google Gemini APIs."""
 
 import json
+import math
+import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 
@@ -9,6 +11,9 @@ import httpx
 from app.core.security import redact_secrets
 from app.providers.capabilities import classify_http_error, get_provider_capabilities
 from app.providers.schemas import ChatMessage, ErrorCategory, RuntimeProviderConfig
+
+GROQ_GPT_OSS_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+GROQ_QWEN_MODEL = "qwen/qwen3.8-27b"
 
 
 class ProviderError(Exception):
@@ -20,11 +25,13 @@ class ProviderError(Exception):
         category: ErrorCategory,
         status_code: int | None = None,
         retryable: bool = False,
+        retry_after_seconds: float | None = None,
     ) -> None:
         super().__init__(redact_secrets(message))
         self.category = category
         self.status_code = status_code
         self.retryable = retryable
+        self.retry_after_seconds = retry_after_seconds
 
 
 class BaseProviderAdapter(ABC):
@@ -39,6 +46,7 @@ class BaseProviderAdapter(ABC):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
+        output_schema: dict | None = None,
         timeout_seconds: float = 45.0,
     ) -> str:
         """Execute a non-streaming completion and return the assistant text."""
@@ -75,11 +83,24 @@ def _raise_for_httpx_response(resp: httpx.Response) -> None:
         detail = resp.text[:400]
     category = classify_http_error(resp.status_code, detail)
     retryable = category in ("rate_limit", "timeout") or resp.status_code >= 500
+    retry_after_seconds = None
+    if category == "rate_limit":
+        try:
+            delay = float(resp.headers.get("retry-after", ""))
+            if math.isfinite(delay) and delay >= 0:
+                retry_after_seconds = delay
+        except ValueError:
+            pass
+        if retry_after_seconds is None:
+            match = re.search(r"try again in (\d{1,8}(?:\.\d+)?)s\b", detail, re.IGNORECASE)
+            if match:
+                retry_after_seconds = float(match.group(1))
     raise ProviderError(
         f"Provider error ({resp.status_code}): {detail[:300]}",
         category=category,
         status_code=resp.status_code,
         retryable=retryable,
+        retry_after_seconds=retry_after_seconds,
     )
 
 
@@ -106,17 +127,32 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
+        output_schema: dict | None = None,
         timeout_seconds: float = 45.0,
     ) -> str:
         caps = get_provider_capabilities(config.provider_id)
+        local_qwen = config.provider_id == "ollama" and config.selected_model.startswith("qwen3.5:")
+        groq_qwen = config.provider_id == "groq" and config.selected_model == GROQ_QWEN_MODEL
+        groq_oss = config.provider_id == "groq" and config.selected_model in GROQ_GPT_OSS_MODELS
         body: dict[str, object] = {
             "model": config.selected_model,
             "messages": [m.model_dump() for m in messages],
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            ("max_completion_tokens" if config.provider_id == "groq" else "max_tokens"): max_tokens,
         }
-        if json_mode and caps.supports_json_schema:
+        if json_mode and (caps.supports_json_schema or local_qwen or groq_qwen or groq_oss):
             body["response_format"] = {"type": "json_object"}
+        if local_qwen and output_schema:
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "mocklith_output", "schema": output_schema},
+            }
+        if local_qwen and (json_mode or config.id == "connection-test"):
+            body["reasoning_effort"] = "none"
+        if groq_qwen:
+            body["reasoning_effort"] = "none"
+        elif groq_oss and (json_mode or config.id == "connection-test"):
+            body["reasoning_effort"] = "low"
 
         try:
             async with httpx.AsyncClient(timeout=timeout_seconds) as client:
@@ -135,9 +171,25 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         choices = data.get("choices") or []
         if not choices:
             raise ProviderError("Provider returned no choices.", category="invalid_output")
-        content = choices[0].get("message", {}).get("content", "")
+        choice = choices[0]
+        message = choice.get("message") or {}
+        content = message.get("content")
         if not isinstance(content, str) or not content.strip():
-            raise ProviderError("Provider returned empty content.", category="invalid_output")
+            finish_reason = choice.get("finish_reason")
+            if message.get("refusal") or finish_reason == "content_filter":
+                raise ProviderError(
+                    f"{config.selected_model} declined to answer this request.",
+                    category="invalid_output",
+                )
+            detail = (
+                "ran out of output tokens before returning an answer"
+                if finish_reason == "length" else "returned an empty reply"
+            )
+            raise ProviderError(
+                f"{config.selected_model} {detail}.",
+                category="invalid_output",
+                retryable=finish_reason in (None, "stop", "length"),
+            )
         return content
 
     async def stream(
@@ -153,7 +205,7 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
             "model": config.selected_model,
             "messages": [m.model_dump() for m in messages],
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            ("max_completion_tokens" if config.provider_id == "groq" else "max_tokens"): max_tokens,
             "stream": True,
         }
         try:
@@ -235,6 +287,7 @@ class AnthropicAdapter(BaseProviderAdapter):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
+        output_schema: dict | None = None,
         timeout_seconds: float = 45.0,
     ) -> str:
         system_text, convo = self._split_messages(messages)
@@ -382,6 +435,7 @@ class GeminiAdapter(BaseProviderAdapter):
         temperature: float = 0.2,
         max_tokens: int = 2000,
         json_mode: bool = False,
+        output_schema: dict | None = None,
         timeout_seconds: float = 45.0,
     ) -> str:
         endpoint = (

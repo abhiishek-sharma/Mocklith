@@ -1,6 +1,7 @@
 """Tests for document extraction, JD analysis, and candidate profile processing."""
 
 import io
+import json
 
 import docx
 import pytest
@@ -168,21 +169,35 @@ def test_analyze_resume_uses_one_extraction_without_a_jd(
 def test_resume_review_returns_evidence_links_and_escaped_latex(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    calls = []
+    summary = (
+        "Software engineer with experience building internal services, data pipelines, "
+        "and accessible web applications. Collaborates with designers and analysts to "
+        "ship maintainable software. Works with Python & TypeScript."
+    )
+
     async def fake_complete(self, config, messages, **kwargs):
+        calls.append(messages)
         assert "candidate/event-relay" in messages[1].content
-        return r"""{
+        response = json.loads(r"""{
           "edits": [
             {"section": "Projects", "change": "Describe retry handling.",
-             "reason": "The repository shows retries.", "repository": "candidate/event-relay"},
+             "reason": "The repository shows retries.", "repository": "candidate/event-relay",
+             "source_excerpt": "Built Event Relay,  a service for delivering events."},
             {"section": "Experience", "change": "Clarify team size.",
-             "reason": "Ownership is unclear.", "repository": "unknown/project"}
+             "reason": "Ownership is unclear.", "repository": "unknown/project",
+             "source_excerpt": "Led a team of 20."}
           ],
           "draft": {"name": "A & B", "sections": [
             {"title": "Projects", "entries": [
               {"title": "event_relay", "bullets": ["Handled 10% retries", "\\input{other-file}"]}
             ]}
           ]}
-        }"""
+        }""")
+        response["draft"]["sections"].insert(
+            0, {"title": "Summary", "entries": [{"title": summary}]}
+        )
+        return json.dumps(response)
 
     monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
     with TestClient(app) as client:
@@ -196,9 +211,16 @@ def test_resume_review_returns_evidence_links_and_escaped_latex(
         )
 
     assert response.status_code == 200
+    assert len(calls) == 1
     body = response.json()
     assert [edit["repository"] for edit in body["edits"]] == ["candidate/event-relay", ""]
+    assert [edit["source_excerpt"] for edit in body["edits"]] == [
+        "Built Event Relay, a service for delivering events.",
+        "",
+    ]
+    assert body["draft"]["sections"][0]["entries"][0]["title"] == summary
     assert r"A \& B" in body["latex"]
+    assert summary.replace("&", r"\&") + r"\par" in body["latex"]
     assert r"event\_relay" in body["latex"]
     assert r"10\%" in body["latex"]
     assert r"\input{other-file}" not in body["latex"]

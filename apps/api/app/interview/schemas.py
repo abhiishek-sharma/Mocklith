@@ -144,8 +144,9 @@ class StartInterviewRequest(BaseModel):
 
 class SubmitTurnRequest(BaseModel):
     state: InterviewStatePayload
-    candidate_answer: str = Field(min_length=1, max_length=25000)
+    candidate_answer: str = Field(default="", max_length=25000)
     code_submission: CodeSubmissionPayload | None = None
+    skip_question: bool = False
     end_early: bool = False
     provider_configs: list[RuntimeProviderConfig]
     preferred_config_id: str | None = None
@@ -176,4 +177,4 @@ class InterviewTurnResponse(BaseModel):
     interviewer_message: str
     transition_action: Literal["start", "follow_up", "next_question", "advance_stage", "complete"]
     assessment: AnswerAssessmentOutput | None = None
-    meta: ProviderInvocationMeta
+    meta: ProviderInvocationMeta | None = None

@@ -69,6 +69,17 @@ export default function ProviderSettingsPage() {
   const [testingId, setTestingId] = useState<string | null>(null);
 
   const catalogEntry = getProviderCatalogEntry(form.providerId);
+  const editing = providerConfigs.find((config) => config.id === form.editingId);
+  const sameEndpoint = editing?.providerId === form.providerId && editing.baseUrl === form.baseUrl.trim();
+  const suggestedModels = [...new Set([
+    ...catalogEntry.suggestedModels,
+    ...(sameEndpoint ? editing.availableModels.filter((model) => model !== editing.selectedModel) : []),
+  ])];
+  const groqReplacement = form.providerId === "groq" ? ({
+    "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
+    "llama-3.1-8b-instant": "openai/gpt-oss-20b",
+    "qwen-qwq-32b": "openai/gpt-oss-120b",
+  } as Record<string, string>)[form.selectedModel] : undefined;
 
   function handleProviderChange(nextProviderId: ProviderId) {
     const entry = getProviderCatalogEntry(nextProviderId);
@@ -114,6 +125,9 @@ export default function ProviderSettingsPage() {
     }
 
     const now = new Date().toISOString();
+    const sameConnection = existing?.providerId === parsed.data.providerId &&
+      existing.baseUrl === parsed.data.baseUrl && existing.apiKey === parsed.data.apiKey;
+    const sameModel = sameConnection && existing.selectedModel === parsed.data.selectedModel;
     const record: ProviderConfig = {
       id: existing?.id ?? crypto.randomUUID(),
       name: parsed.data.name,
@@ -125,13 +139,14 @@ export default function ProviderSettingsPage() {
         new Set([
           parsed.data.selectedModel,
           ...getProviderCatalogEntry(parsed.data.providerId).suggestedModels,
+          ...(sameConnection ? existing.availableModels.filter((model) => model !== existing.selectedModel) : []),
         ]),
       ),
       isDefault: parsed.data.isDefault,
       enabled: parsed.data.enabled,
-      lastTestedAt: existing?.lastTestedAt,
-      lastTestStatus: existing?.lastTestStatus,
-      lastTestMessage: existing?.lastTestMessage,
+      lastTestedAt: sameModel ? existing.lastTestedAt : undefined,
+      lastTestStatus: sameModel ? existing.lastTestStatus : undefined,
+      lastTestMessage: sameModel ? existing.lastTestMessage : undefined,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -339,10 +354,21 @@ export default function ProviderSettingsPage() {
                     placeholder="Enter or pick a model"
                   />
                   <datalist id="suggested-models">
-                    {catalogEntry.suggestedModels.map((model) => (
+                    {suggestedModels.map((model) => (
                       <option key={model} value={model} />
                     ))}
                   </datalist>
+                  {groqReplacement && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setForm((current) => ({ ...current, selectedModel: groqReplacement }))}
+                    >
+                      Use {groqReplacement}
+                    </Button>
+                  )}
                   {formErrors.selectedModel && (
                     <p className="mt-1 text-xs text-red-600">{formErrors.selectedModel}</p>
                   )}

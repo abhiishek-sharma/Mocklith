@@ -1,0 +1,149 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { discoverJobs } from "./job-feeds";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+it("reads public employer listings and preserves official workplace modes and application links", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const ashbyJob = {
+    title: "Backend Engineer", isListed: true, location: "London, United Kingdom", workplaceType: "Hybrid",
+    descriptionPlain: "Build Python services. Other positions may be fully remote.",
+    address: { postalAddress: { addressCountry: "United Kingdom" } },
+    publishedAt: "2026-12-21T09:00:00Z",
+    jobUrl: "https://jobs.ashbyhq.com/linear/public-job",
+    applyUrl: "https://jobs.ashbyhq.com/linear/public-job/application",
+    compensation: { summaryComponents: [
+      { compensationType: "Salary", interval: "1 YEAR", currencyCode: "GBP", minValue: 80000, maxValue: 100000 },
+      { compensationType: "Bonus", interval: "1 YEAR", currencyCode: "GBP", minValue: 10000, maxValue: 10000 },
+    ] },
+  };
+  const leverJob = {
+    text: "Software Engineer", categories: { location: "New York" }, workplaceType: "on-site",
+    descriptionPlain: "Build data processing tools.", createdAt: Date.parse("2026-12-21T08:00:00Z"),
+    hostedUrl: "https://jobs.lever.co/palantir/public-job",
+    applyUrl: "https://jobs.lever.co/palantir/public-job/apply",
+  };
+  const workableJob = {
+    title: "AI Engineer", url: "https://apply.workable.com/j/sample",
+    application_url: "https://apply.workable.com/j/sample/apply",
+    telecommuting: true, description: "Work remotely from India. Build Python services.",
+    published_on: "2026-12-22", locations: [{ city: "Bengaluru", country: "India" }, { country: "United Kingdom", hidden: true }],
+  };
+  const smartJob = {
+    id: "744000123456", name: "Forward Deployed Engineer", visibility: "PUBLIC",
+    location: { city: "Bengaluru", country: "in", hybrid: true }, releasedDate: "2026-12-22T08:00:00Z",
+  };
+  let linearUnavailable = false;
+  const fetchMock = vi.fn(async (url: URL, options?: RequestInit) => {
+    if (url.hostname === "api.ashbyhq.com" && url.pathname.endsWith("/linear")) {
+      if (linearUnavailable) return new Response(null, { status: 503 });
+      if (new Headers(options?.headers).get("If-None-Match") === '"linear-v1"') {
+        return new Response(null, { status: 304 });
+      }
+      return Response.json({ jobs: [
+        ashbyJob,
+        { ...ashbyJob, isListed: false, jobUrl: "https://jobs.ashbyhq.com/linear/unlisted" },
+      ] }, { headers: { ETag: '"linear-v1"' } });
+    }
+    if (url.hostname === "api.lever.co") return Response.json([leverJob]);
+    if (url.hostname === "apply.workable.com" && url.pathname.endsWith("/cloudfactory")) return Response.json({ jobs: [workableJob] });
+    if (url.hostname === "api.smartrecruiters.com") {
+      const content = url.pathname.includes("/Freshworks/") ? [smartJob, { ...smartJob, id: "744000123457", visibility: "INTERNAL" }] : [];
+      return Response.json({ content, totalFound: content.length });
+    }
+    return Response.json({ jobs: [] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  const [result, concurrent] = await Promise.all([
+    discoverJobs("", [], "India", [], true),
+    discoverJobs("", [], "India", [], true),
+  ]);
+  expect(concurrent).toEqual(result);
+
+  expect(result.sources).toEqual(["Employer career sites"]);
+  expect(result.unavailable).toEqual([]);
+  expect(result.jobs).toEqual([
+    expect.objectContaining({
+      title: ashbyJob.title, workplaceType: "Hybrid", applyUrl: ashbyJob.applyUrl,
+      publishedAt: Date.parse(ashbyJob.publishedAt), locations: ["London, United Kingdom"],
+      annualSalaries: [{ currency: "GBP", minimum: 80000, maximum: 100000 }],
+      skills: ["Python"],
+    }),
+    expect.objectContaining({
+      title: leverJob.text, workplaceType: "On-site", applyUrl: leverJob.applyUrl,
+      publishedAt: leverJob.createdAt, description: leverJob.descriptionPlain,
+    }),
+    expect.objectContaining({
+      title: workableJob.title, workplaceType: "Remote", applyUrl: workableJob.application_url,
+      platform: "Workable", locations: ["Bengaluru, India"], remoteEligibility: { countries: ["IN"], worldwide: false, excludes: [] },
+    }),
+    expect.objectContaining({
+      title: smartJob.name, workplaceType: "Hybrid", platform: "SmartRecruiters", locations: ["Bengaluru, India"],
+      applyUrl: `https://jobs.smartrecruiters.com/Freshworks/${smartJob.id}`,
+    }),
+  ]);
+  expect(fetchMock.mock.calls.every(([url]) => [
+    "api.ashbyhq.com", "api.lever.co", "boards-api.greenhouse.io", "api.smartrecruiters.com", "apply.workable.com",
+  ].includes(url.hostname))).toBe(true);
+  const requests = fetchMock.mock.calls.length;
+  await discoverJobs("", [], "India", [], true);
+  expect(fetchMock).toHaveBeenCalledTimes(requests);
+
+  vi.setSystemTime(Date.now() + 20_000);
+  expect(await discoverJobs("", [], "India", [], true)).toEqual(result);
+  expect(fetchMock).toHaveBeenCalledTimes(requests * 2);
+  expect(fetchMock.mock.calls.some(([url, options]) =>
+    url.pathname.endsWith("/linear") && new Headers(options?.headers).has("If-None-Match"),
+  )).toBe(true);
+
+  linearUnavailable = true;
+  vi.setSystemTime(Date.now() + 20_000);
+  const partial = await discoverJobs("", [], "India", [], true);
+  expect(partial.unavailable).toEqual(["Employer career sites"]);
+  expect(partial.jobs).toEqual(result.jobs);
+});
+
+it("imports opted-in India searches through SerpApi and reuses LinkedIn results for an hour", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.stubEnv("SERPAPI_API_KEY", "test-key");
+  const linkedInRequests: URL[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: URL) => {
+    if (url.hostname === "serpapi.com") {
+      linkedInRequests.push(url);
+      return Response.json({ search_metadata: { status: "Success" }, jobs_results: [
+        { job_id: "123", title: "AI Engineer", company_name: "Example Labs",
+          location: "Bengaluru, India", posted_date: "2026-12-22",
+          link: "https://in.linkedin.com/jobs/view/ai-engineer-123" },
+        { job_id: "124", title: "Invalid link", company_name: "Example",
+          link: "https://example.com/jobs/view/invalid-link-124" },
+      ] });
+    }
+    if (url.hostname === "api.smartrecruiters.com") return Response.json({ content: [], totalFound: 0 });
+    if (url.hostname === "api.lever.co") return Response.json([]);
+    if (url.hostname === "www.arbeitnow.com") return Response.json({ data: [], links: { next: null } });
+    return Response.json({ jobs: [], totalCount: 0, limit: 20, nextCursor: null });
+  }));
+  const search = (enabled: boolean) => discoverJobs("", ["India", "Remote"], "India", ["AI engineer", "forward deployed engineer"], false, false, enabled);
+  await search(false);
+  expect(linkedInRequests).toHaveLength(0);
+  const first = await search(true);
+  expect(first.jobs.filter((job) => job.source === "LinkedIn")).toEqual([expect.objectContaining({
+    id: "https://www.linkedin.com/jobs/view/123", title: "AI Engineer", board: "Example Labs",
+    locations: ["Bengaluru, India"], publishedAt: Date.parse("2026-12-22"),
+  })]);
+  expect(linkedInRequests[0].searchParams.get("engine")).toBe("linkedin_jobs");
+  expect(linkedInRequests[0].searchParams.get("location")).toBe("India");
+  expect(linkedInRequests[0].searchParams.get("date_posted")).toBe("past_week");
+  expect(linkedInRequests[0].searchParams.get("q")).toBe('"AI engineer" OR "forward deployed engineer"');
+  vi.setSystemTime(Date.now() + 20_000);
+  await search(true);
+  expect(linkedInRequests).toHaveLength(1);
+  vi.setSystemTime(Date.now() + 60 * 60_000);
+  await search(true);
+  expect(linkedInRequests).toHaveLength(2);
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Check, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatRelativeDate } from "@/lib/utils";
@@ -40,12 +40,20 @@ export default function DashboardPage() {
     .slice(0, 5);
   const sessionsWithReports = new Set(reports.map(({ sessionId }) => sessionId));
   const needsProviderTest = activeProvider && activeProvider.lastTestStatus !== "ok";
+  const coachPractice = preferences.coach?.practice;
+  const nextPractice = (coachPractice?.lane !== "write_code" && coachPractice?.drill.lesson
+    ? coachPractice.drill.title : undefined)
+    ?? preferences.coach?.attempts[0]?.feedback.next_step
+    ?? "Build a practice list from your resume or start with a short code-reading drill.";
 
   return (
     <AppShell
       title="Candidate Dashboard"
       actions={(
         <>
+          <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
+            <BriefcaseBusiness className="size-4" aria-hidden="true" /> Job Dashboard
+          </Link>
           <Link href="/resume" className={buttonVariants({ variant: "outline" })}>Review resume</Link>
           <Link href="/interview/new" className={buttonVariants({ variant: "primary" })}>
             <Plus className="size-4" aria-hidden="true" /> New Interview
@@ -102,6 +110,16 @@ export default function DashboardPage() {
               </ul>
             </section>
           )}
+
+          <section aria-labelledby="next-practice" className="flex flex-wrap items-center justify-between gap-4 border-y border-slate-200 py-4">
+            <div className="min-w-0">
+              <h2 id="next-practice" className="text-lg font-semibold">Next practice</h2>
+              <p className="mt-1 text-sm text-slate-600">{nextPractice}</p>
+            </div>
+            <Link href="/coach" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Open Interview Coach <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </section>
 
           <section aria-labelledby="recent-interviews">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

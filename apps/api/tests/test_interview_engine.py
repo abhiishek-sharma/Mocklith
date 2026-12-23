@@ -89,6 +89,39 @@ def _sample_state() -> InterviewStatePayload:
     )
 
 
+def test_resume_plan_gets_named_work_examples(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = _sample_state()
+
+    async def fake_complete(self, config, messages, **kwargs):
+        prompt = messages[1].content
+        assert "Event Relay: Batched webhook retries" in prompt
+        assert "Backend Engineer at Example: Prevented duplicate deliveries" in prompt
+        assert "Unverified project" not in prompt
+        return state.interview_plan.model_dump_json()
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/interview/plan",
+            json={
+                "jd_analysis": {**state.jd_analysis.model_dump(), "source": "resume"},
+                "candidate_profile": {
+                    "projects": [
+                        {"name": "Event Relay", "description": "Batched webhook retries"},
+                        {"name": "Unverified project", "source": "inferred"},
+                    ],
+                    "experiences": [{
+                        "role": "Backend Engineer",
+                        "company": "Example",
+                        "highlights": ["Prevented duplicate deliveries"],
+                    }],
+                },
+                "provider_configs": [_sample_provider()],
+            },
+        )
+    assert response.status_code == 200
+
+
 def test_difficulty_ladder_and_coverage_guard() -> None:
     assert adjust_difficulty("intermediate", 1) == "advanced"
     assert adjust_difficulty("staff", 1) == "staff"
@@ -117,6 +150,38 @@ def test_difficulty_ladder_and_coverage_guard() -> None:
     assert next_stage == 0
     assert streak == 0
     assert next_comp == "Databases"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["I don’t know.", "I don't know the answer of that coding question", ""],
+)
+def test_passing_moves_on_without_asking_the_provider(
+    monkeypatch: pytest.MonkeyPatch, answer: str
+) -> None:
+    async def fail_if_called(*args, **kwargs):
+        raise AssertionError("Skipping should not call the AI provider")
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fail_if_called)
+    state = _sample_state()
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/interview/turn",
+            json={
+                "state": state.model_dump(),
+                "candidate_answer": answer,
+                "skip_question": not answer,
+                "provider_configs": [],
+            },
+        )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["transition_action"] == "next_question"
+    assert result["meta"] is None
+    assert result["assessment"]["evidence_strength"] == "none"
+    assert result["state"]["current_competency"] == "Databases"
+    assert result["state"]["current_question"] != state.current_question
+    assert result["state"]["follow_up_streak"] == 0
 
 
 def test_followup_and_stream_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:

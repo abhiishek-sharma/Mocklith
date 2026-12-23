@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import type { ReactNode } from "react";
 import figurine from "@/assets/interviewer-figurine.webp";
 import { cn } from "@/lib/utils";
 import type { SessionStatus } from "@/types/mocklith";
@@ -32,12 +31,10 @@ export function InterviewerFigurine({
   status,
   working,
   streaming,
-  actions,
 }: {
   status: SessionStatus;
   working: boolean;
   streaming: boolean;
-  actions?: ReactNode;
 }) {
   const active = working || streaming;
   const opening = status === "draft" || status === "ready";
@@ -48,9 +45,9 @@ export function InterviewerFigurine({
   return (
     <section
       aria-label="Quill interviewer"
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 border-y border-slate-200 py-3 sm:gap-5"
+      className="flex flex-col items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 text-center sm:p-3"
     >
-      <div className="relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-100 sm:size-32">
+      <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-100 sm:size-24 xl:size-28">
         <QuillCanvas pose={active ? "thinking" : poses[status]} />
         <Image
           src={figurine}
@@ -58,18 +55,15 @@ export function InterviewerFigurine({
           width={120}
           height={120}
           unoptimized
-          className="pointer-events-none relative size-[88px] object-contain peer-data-[quill-renderer=webgl]:invisible sm:size-[120px]"
+          className="pointer-events-none relative size-11 object-contain peer-data-[quill-renderer=webgl]:invisible sm:size-24 xl:size-28"
         />
       </div>
-      <div className="min-w-0 space-y-2">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-900">Quill</h2>
-          <p className="text-xs text-slate-600 sm:text-sm">Interviewer</p>
-        </div>
+      <div className="min-w-0 space-y-1">
+        <h2 className="text-[11px] font-semibold text-slate-900 sm:text-base">Quill</h2>
         <p
           role="status"
           className={cn(
-            "flex items-center gap-1.5 text-xs leading-snug",
+            "sr-only items-center justify-center gap-1.5 text-xs leading-snug sm:not-sr-only sm:flex",
             status === "completed" ? "text-emerald-800"
               : readyForAnswer || active ? "text-brand"
                 : "text-slate-600",
@@ -81,7 +75,6 @@ export function InterviewerFigurine({
           />
           {label}
         </p>
-        {actions && <div className="pt-1">{actions}</div>}
       </div>
     </section>
   );

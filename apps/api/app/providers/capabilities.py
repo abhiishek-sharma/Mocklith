@@ -45,7 +45,7 @@ PROVIDER_CAPABILITIES: dict[ProviderId, ProviderCapabilities] = {
         supports_streaming=True,
         supports_json_schema=False,
         default_context_window=131072,
-        suggested_models=["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen-qwq-32b"],
+        suggested_models=["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
     ),
     "openrouter": ProviderCapabilities(
         provider_id="openrouter",
@@ -59,6 +59,8 @@ PROVIDER_CAPABILITIES: dict[ProviderId, ProviderCapabilities] = {
             "openai/gpt-4o-mini",
             "anthropic/claude-3.5-sonnet",
             "google/gemini-2.5-flash",
+            "z-ai/glm-5.3:free",
+            "openrouter/free",
         ],
     ),
     "together": ProviderCapabilities(
@@ -77,12 +79,12 @@ PROVIDER_CAPABILITIES: dict[ProviderId, ProviderCapabilities] = {
     "deepseek": ProviderCapabilities(
         provider_id="deepseek",
         name="DeepSeek",
-        default_base_url="https://api.deepseek.com/v1",
+        default_base_url="https://api.deepseek.com",
         requires_api_key=True,
         supports_streaming=True,
         supports_json_schema=False,
-        default_context_window=64000,
-        suggested_models=["deepseek-chat", "deepseek-reasoner"],
+        default_context_window=1000000,
+        suggested_models=["deepseek-flash", "deepseek-v4-pro"],
     ),
     "mistral": ProviderCapabilities(
         provider_id="mistral",
@@ -102,7 +104,9 @@ PROVIDER_CAPABILITIES: dict[ProviderId, ProviderCapabilities] = {
         supports_streaming=True,
         supports_json_schema=False,
         default_context_window=32768,
-        suggested_models=["llama3.1:8b", "qwen2.5-coder:7b", "mistral:7b"],
+        suggested_models=[
+            "llama3.1:8b", "qwen3.5:4b", "deepseek-r1:8b", "qwen2.5-coder:7b", "mistral:7b",
+        ],
     ),
     "custom": ProviderCapabilities(
         provider_id="custom",

@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
+  BookOpen,
+  BriefcaseBusiness,
   Cpu,
   FileText,
   History,
@@ -26,7 +28,9 @@ const NAV_GROUPS = [
   [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/interview/new", label: "New Interview", icon: PlayCircle },
+    { href: "/coach", label: "Interview Coach", icon: BookOpen },
     { href: "/resume", label: "Resume Review", icon: FileText },
+    { href: "/jobs", label: "Job Dashboard", icon: BriefcaseBusiness },
     { href: "/history", label: "History", icon: History },
   ],
   [

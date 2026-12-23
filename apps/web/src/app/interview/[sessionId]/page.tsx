@@ -126,13 +126,13 @@ export default function InterviewRoomPage() {
     }
   }
 
-  async function handleSendAnswer(endEarly = false) {
-    if (!session) return;
-    if (!endEarly && !answerText.trim() && !pendingCodeSubmission) {
+  async function handleSendAnswer(endEarly = false, skipQuestion = false) {
+    if (!session || submitting) return;
+    if (!endEarly && !skipQuestion && !answerText.trim() && !pendingCodeSubmission) {
       setError("Please enter your response before submitting.");
       return;
     }
-    if (enabledConfigs.length === 0) {
+    if (!skipQuestion && enabledConfigs.length === 0) {
       setError("No enabled AI provider found. Add or enable one in AI Providers.");
       return;
     }
@@ -154,8 +154,9 @@ export default function InterviewRoomPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           state: payloadState,
-          candidate_answer: effectiveAnswer,
-          code_submission: pendingCodeSubmission
+          candidate_answer: skipQuestion ? "" : effectiveAnswer,
+          skip_question: skipQuestion,
+          code_submission: !skipQuestion && pendingCodeSubmission
             ? {
                 language: pendingCodeSubmission.language,
                 code: pendingCodeSubmission.code,
@@ -211,29 +212,26 @@ export default function InterviewRoomPage() {
         }
       }
 
-      if (updatedFromStream) {
-        setStreamingPreview("");
-        await persistSession(updatedFromStream);
-        if (updatedFromStream.status === "completed") {
-          const startedMs = updatedFromStream.startedAt
-            ? new Date(updatedFromStream.startedAt).getTime()
-            : Date.now();
-          const durationSeconds = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
-          const lastModel = updatedFromStream.modelHistory.at(-1);
-          void emitOperationalTelemetry(preferences.telemetryConsent, {
-            eventType: "interview_completed",
-            providerId: lastModel?.providerId,
-            model: lastModel?.model,
-            feature: updatedFromStream.interviewPlan?.interviewType ?? "mixed",
-            durationSeconds,
-          });
-        }
-        setAnswerText("");
-        setPendingCodeSubmission(null);
-        if (updatedFromStream.activeCodingTask) {
-          setShowCodingPanel(true);
-        }
+      if (!updatedFromStream) throw new Error("The interview response ended before the next question arrived.");
+      setStreamingPreview("");
+      await persistSession(updatedFromStream);
+      if (updatedFromStream.status === "completed") {
+        const startedMs = updatedFromStream.startedAt
+          ? new Date(updatedFromStream.startedAt).getTime()
+          : Date.now();
+        const durationSeconds = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
+        const lastModel = updatedFromStream.modelHistory.at(-1);
+        void emitOperationalTelemetry(preferences.telemetryConsent, {
+          eventType: "interview_completed",
+          providerId: lastModel?.providerId,
+          model: lastModel?.model,
+          feature: updatedFromStream.interviewPlan?.interviewType ?? "mixed",
+          durationSeconds,
+        });
       }
+      setAnswerText("");
+      setPendingCodeSubmission(null);
+      setShowCodingPanel(Boolean(updatedFromStream.activeCodingTask));
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to process interview turn";
       setError(msg);
@@ -299,6 +297,7 @@ export default function InterviewRoomPage() {
           <Select
             aria-label="Active AI provider"
             className="w-56"
+            disabled={submitting}
             value={activeConfigId}
             onChange={(e) => {
               const id = e.target.value;
@@ -316,7 +315,7 @@ export default function InterviewRoomPage() {
 
           {session.status === "in_progress" && (
             <>
-              <Button variant="outline" size="sm" onClick={() => void handlePauseSession()}>
+              <Button variant="outline" size="sm" disabled={submitting} onClick={() => void handlePauseSession()}>
                 <PauseCircle className="h-4 w-4" />
                 Save & Pause
               </Button>
@@ -334,9 +333,9 @@ export default function InterviewRoomPage() {
         </div>
       }
     >
-      <div className="grid gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_10rem] sm:gap-4 xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-6">
         {/* Main Conversation & Coding Column */}
-        <div className="space-y-4 lg:col-span-3">
+        <div className="min-w-0 space-y-4">
           {error && (
             <Alert variant="error" className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -351,31 +350,30 @@ export default function InterviewRoomPage() {
             </Alert>
           )}
 
-          <InterviewerFigurine
-            status={session.status}
-            working={submitting}
-            streaming={Boolean(streamingPreview)}
-            actions={readyToBegin && (
-              <Button
-                variant="primary"
-                className="h-auto min-h-9 max-w-full whitespace-normal"
-                disabled={submitting}
-                onClick={() => void handleStartInterview()}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
-                    Preparing question…
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4 shrink-0" />
-                    Begin Interview
-                  </>
-                )}
-              </Button>
-            )}
-          />
+          {readyToBegin && (
+            <Card>
+              <CardContent className="pt-5">
+                <Button
+                  variant="primary"
+                  className="h-auto min-h-9 max-w-full whitespace-normal"
+                  disabled={submitting}
+                  onClick={() => void handleStartInterview()}
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
+                      Preparing question…
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-4 w-4 shrink-0" />
+                      Begin Interview
+                    </>
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Transcript */}
           <Card hidden={readyToBegin && session.turns.length === 0}>
@@ -445,6 +443,7 @@ export default function InterviewRoomPage() {
           {/* Integrated Monaco Coding Workspace */}
           {showCodingPanel && session.activeCodingTask && (
             <CodingWorkspace
+              key={session.activeCodingTask.id}
               task={session.activeCodingTask}
               defaultLanguage={preferences.defaultCodingLanguage}
               onAttachSolution={(submission) => setPendingCodeSubmission(submission)}
@@ -460,6 +459,12 @@ export default function InterviewRoomPage() {
                   <p className="font-semibold">Interview Completed</p>
                 </div>
               </div>
+              <Link
+                href="/coach"
+                className="inline-flex h-9 items-center rounded-lg border border-emerald-700 px-4 text-xs font-medium text-emerald-900"
+              >
+                Practise with the coach
+              </Link>
               <Link
                 href={`/report/${session.id}`}
                 className="inline-flex h-9 items-center rounded-lg bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-800"
@@ -487,9 +492,9 @@ export default function InterviewRoomPage() {
                   placeholder="Type your answer"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-slate-500">
-                    Ctrl/⌘ + Enter to submit
-                  </span>
+                  <Button variant="ghost" disabled={submitting} onClick={() => void handleSendAnswer(false, true)}>
+                    Skip question
+                  </Button>
                   <Button
                     variant="primary"
                     disabled={submitting}
@@ -514,8 +519,9 @@ export default function InterviewRoomPage() {
         </div>
 
         {/* Competency Coverage Sidebar */}
-        <div className="space-y-4">
-          <Card>
+        <aside className="sticky top-16 space-y-3 self-start lg:top-6">
+          <InterviewerFigurine status={session.status} working={submitting} streaming={Boolean(streamingPreview)} />
+          <Card className="hidden xl:block">
             <CardHeader>
               <CardTitle>Competency Coverage</CardTitle>
               <CardDescription>
@@ -525,7 +531,7 @@ export default function InterviewRoomPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <Progress value={coveragePct} />
-              <div className="space-y-2 pt-2">
+              <div className="max-h-[38vh] space-y-2 overflow-y-auto pt-2">
                 {session.competencyCoverage.map((item) => (
                   <div
                     key={item.competency}
@@ -557,7 +563,7 @@ export default function InterviewRoomPage() {
               </div>
             </CardContent>
           </Card>
-        </div>
+        </aside>
       </div>
     </AppShell>
   );

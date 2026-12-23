@@ -1,5 +1,8 @@
 """Tests for AI provider adapters, selection, retry/backoff, fallback, and schema repair."""
 
+import json
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -10,6 +13,7 @@ from app.providers.adapters import (
     GeminiAdapter,
     OpenAICompatibleAdapter,
     ProviderError,
+    _raise_for_httpx_response,
 )
 from app.providers.resilience import complete_with_resilience, generate_structured_output
 from app.providers.schemas import ChatMessage, ModelSelectionRequest, RuntimeProviderConfig
@@ -55,6 +59,45 @@ def test_provider_catalog_lists_all_supported_providers() -> None:
         "ollama",
         "custom",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("model", "effort"),
+    [("qwen/qwen3.8-27b", "none"), ("openai/gpt-oss-20b", "low")],
+)
+async def test_groq_retries_an_empty_structured_reply(
+    monkeypatch: pytest.MonkeyPatch, model: str, effort: str
+) -> None:
+    requests: list[dict] = []
+    actual_client = httpx.AsyncClient
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        choice = (
+            {"finish_reason": "length", "message": {"content": None, "reasoning": "private"}}
+            if len(requests) == 1 else
+            {"finish_reason": "stop", "message": {"content": '{"answer":"ok"}'}}
+        )
+        return httpx.Response(200, json={"choices": [choice]})
+
+    monkeypatch.setattr(
+        "app.providers.adapters.httpx.AsyncClient",
+        lambda **kwargs: actual_client(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    reply, meta = await complete_with_resilience(
+        [_cfg("coach", "groq", model)],
+        [ChatMessage(role="user", content="Return a JSON answer.")],
+        task_type="interview_turn",
+        operation="coach_resume_map",
+        json_mode=True,
+        base_backoff_seconds=0,
+    )
+    assert reply == '{"answer":"ok"}'
+    assert meta.attempts == len(requests) == 2
+    for request in requests:
+        assert request["response_format"] == {"type": "json_object"}
+        assert request["reasoning_effort"] == effort
 
 
 def test_anthropic_and_gemini_message_payload_translation() -> None:
@@ -143,6 +186,54 @@ async def test_retry_and_fallback_respects_candidate_setting(
     assert meta.config_id == "backup"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("headers", "expected_wait"),
+    [({"retry-after": "11"}, 11.0), ({}, 10.995), ({"retry-after": "60"}, None)],
+)
+async def test_rate_limit_retry_respects_provider_wait(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], expected_wait: float | None
+) -> None:
+    waits: list[float] = []
+    attempts = 0
+
+    async def fake_sleep(delay: float) -> None:
+        waits.append(delay)
+
+    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            _raise_for_httpx_response(
+                httpx.Response(
+                    429,
+                    headers=headers,
+                    json={"error": {"message": "Token rate limit. Please try again in 10.995s."}},
+                )
+            )
+        return "OK"
+
+    monkeypatch.setattr("app.providers.resilience.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+
+    invocation = complete_with_resilience(
+        [_cfg("primary", "groq", "openai/gpt-oss-120b", is_default=True)],
+        [ChatMessage(role="user", content="Hello")],
+        task_type="profile_extraction",
+        operation="resume_review",
+    )
+    if expected_wait is None:
+        with pytest.raises(ProviderError, match="Provider error"):
+            await invocation
+        assert attempts == 1
+        assert waits == []
+    else:
+        result, meta = await invocation
+        assert result == "OK"
+        assert meta.attempts == 2
+        assert waits == [expected_wait]
+
+
 class _SampleSchema(BaseModel):
     title: str
     score: int
@@ -193,3 +284,42 @@ def test_connection_test_endpoint_with_mocked_adapter(monkeypatch: pytest.Monkey
     body = resp.json()
     assert body["ok"] is True
     assert "gpt-4.1" in body["discovered_models"]
+
+
+def test_groq_connection_test_keeps_models_after_missing_model_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    replacement = "openai/gpt-oss-120b"
+    retired = "llama-3.3-70b-versatile"
+
+    async def fake_list_models(self, config, **kwargs):  # noqa: ANN001
+        return [replacement]
+
+    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
+        assert config.selected_model == retired
+        assert kwargs["max_tokens"] == 256
+        raise ProviderError(
+            'Provider error (404): {"error": {"code": "model_not_found"}}',
+            category="bad_request",
+            status_code=404,
+        )
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "list_models", fake_list_models)
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/providers/test",
+            json={
+                "provider_id": "groq",
+                "base_url": "https://api.groq.com/openai/v1",
+                "api_key": "gsk-mock-1234",
+                "model": retired,
+            },
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is False
+    assert body["discovered_models"] == [replacement]
+    assert retired in body["message"]
+    assert "choose another model" in body["message"]

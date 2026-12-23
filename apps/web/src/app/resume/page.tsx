@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Download, FileUp, Github, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SavedDocuments } from "@/components/saved-documents";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/feedback";
 import { Input, Textarea } from "@/components/ui/input";
 import { API_BASE_URL } from "@/lib/api-client";
+import type { SavedDocument } from "@/lib/db/dexie";
 import { extractDocument, readApiResult } from "@/lib/document-upload";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { useAppStore } from "@/stores/app-store";
@@ -22,7 +25,15 @@ interface GitHubSnapshot {
 }
 
 interface ResumeReview {
-  edits: Array<{ section: string; change: string; reason: string; repository: string }>;
+  edits: Array<{ section: string; change: string; reason: string; repository: string; source_excerpt?: string }>;
+  draft?: {
+    name: string;
+    contact: string[];
+    sections: Array<{
+      title: string;
+      entries: Array<{ title: string; subtitle: string; dates: string; bullets: string[] }>;
+    }>;
+  };
   latex: string;
 }
 
@@ -45,11 +56,13 @@ async function post<T>(path: string, payload: object, failure: string): Promise<
 }
 
 export default function ResumePage() {
+  const router = useRouter();
   const { providerConfigs, preferences, updatePreferences } = useAppStore();
   const [profileInput, setProfileInput] = useState<string | null>(null);
   const profile = profileInput ?? preferences.githubProfile ?? "";
   const [token, setToken] = useState("");
   const [resumeText, setResumeText] = useState("");
+  const [resumeSource, setResumeSource] = useState<Pick<SavedDocument, "sourceType" | "file">>({ sourceType: "text" });
   const [snapshot, setSnapshot] = useState<GitHubSnapshot | null>(null);
   const [review, setReview] = useState<ResumeReview | null>(null);
   const [busy, setBusy] = useState<"import" | "upload" | "review" | "profile" | null>(null);
@@ -202,8 +215,9 @@ export default function ResumePage() {
                     const file = event.target.files?.[0];
                     event.target.value = "";
                     if (file) void run("upload", async () => {
-                      const { text } = await extractDocument(file);
+                      const { text, source_type } = await extractDocument(file);
                       setResumeText(text);
+                      setResumeSource({ file, sourceType: source_type });
                       setReview(null);
                     });
                   }}
@@ -216,6 +230,7 @@ export default function ResumePage() {
                   value={resumeText}
                   onChange={(event) => {
                     setResumeText(event.target.value);
+                    setResumeSource({ sourceType: "text" });
                     setReview(null);
                   }}
                   className="mt-1"
@@ -223,12 +238,30 @@ export default function ResumePage() {
                   disabled={busy !== null}
                 />
               </div>
+              <SavedDocuments kind="resume" draft={{ text: resumeText, ...resumeSource }}
+                disabled={busy !== null} onLoad={(document) => {
+                  setResumeText(document.text);
+                  setResumeSource({ file: document.file, sourceType: document.sourceType });
+                  setReview(null);
+                  setError("");
+                }} />
               <Button
                 disabled={busy !== null || !resumeText.trim()}
                 onClick={() => void run("review", generateReview)}
               >
                 {busy === "review" && <Loader2 className="h-4 w-4 animate-spin" />}
                 {busy === "review" ? "Reviewing…" : "Review Resume"}
+              </Button>
+              <Button
+                variant="outline"
+                className="ml-2"
+                disabled={busy !== null || resumeText.trim().length < 20 || resumeText.trim().length > 30000}
+                onClick={() => {
+                  sessionStorage.setItem("mocklith-coach-resume", resumeText.trim());
+                  router.push("/coach");
+                }}
+              >
+                Practise this resume
               </Button>
             </CardContent>
           </Card>
@@ -238,15 +271,18 @@ export default function ResumePage() {
           <Card>
             <CardHeader>
               <CardTitle>Suggested Updates</CardTitle>
-              <CardDescription>
-                Upload the draft as <code>main.tex</code> in Overleaf and select XeLaTeX as the compiler.
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <ul className="grid gap-3 lg:grid-cols-2">
                 {review.edits.map((edit, index) => (
                   <li key={index} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                     <p className="text-sm font-semibold">{edit.section}</p>
+                    {edit.source_excerpt && (
+                      <blockquote className="mt-2 border-l-2 pl-3 text-sm text-slate-600">
+                        <span className="font-medium">Original</span>
+                        <p>{edit.source_excerpt}</p>
+                      </blockquote>
+                    )}
                     <p className="mt-1 text-sm">{edit.change}</p>
                     <p className="mt-1 text-sm text-slate-600">{edit.reason}</p>
                     {edit.repository && (
@@ -262,9 +298,48 @@ export default function ResumePage() {
                   </li>
                 ))}
               </ul>
+            </CardContent>
+          </Card>
+        )}
+        {review && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Resume draft</CardTitle>
+              <CardDescription>
+                Upload <code>main.tex</code> to Overleaf and choose XeLaTeX.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
               <Button onClick={() => download("main.tex", review.latex, "application/x-tex;charset=utf-8")}>
                 <Download className="h-4 w-4" /> Download sb2nov LaTeX
               </Button>
+              {review.draft && (
+                <article aria-label="Resume draft preview" className="mx-auto max-w-3xl space-y-5 border p-4 text-sm sm:p-8">
+                  <header className="text-center">
+                    <h2 className="break-words text-xl font-semibold">{review.draft.name}</h2>
+                    <p className="mt-1 break-words text-slate-600">{review.draft.contact.join(" · ")}</p>
+                  </header>
+                  {review.draft.sections.map((section, index) => (
+                    <section key={index} className="space-y-3">
+                      <h3 className="border-b pb-1 font-semibold">{section.title}</h3>
+                      {section.entries.map((entry, entryIndex) => (
+                        <div key={entryIndex} className="break-words">
+                          <div className="flex flex-wrap justify-between gap-x-4">
+                            <p className="font-medium">{entry.title}</p>
+                            {entry.dates && <p className="text-slate-600">{entry.dates}</p>}
+                          </div>
+                          {entry.subtitle && <p className="text-slate-600">{entry.subtitle}</p>}
+                          {entry.bullets.length > 0 && (
+                            <ul className="mt-1 list-disc space-y-1 pl-5">
+                              {entry.bullets.map((bullet, bulletIndex) => <li key={bulletIndex}>{bullet}</li>)}
+                            </ul>
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                  ))}
+                </article>
+              )}
             </CardContent>
           </Card>
         )}

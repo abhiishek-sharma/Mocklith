@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { ProviderCatalogEntry, ProviderId } from "@/types/mocklith";
 
+export const GROQ_QWEN_MODEL = "qwen/qwen3.8-27b";
+
 export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
   {
     id: "openai",
@@ -40,7 +42,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: false,
     supportsModelDiscovery: true,
-    suggestedModels: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen-qwq-32b"],
+    suggestedModels: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", GROQ_QWEN_MODEL],
   },
   {
     id: "openrouter",
@@ -50,7 +52,10 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: true,
     supportsModelDiscovery: true,
-    suggestedModels: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.5-flash"],
+    suggestedModels: [
+      "openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.5-flash",
+      "z-ai/glm-5.3:free", "openrouter/free",
+    ],
   },
   {
     id: "together",
@@ -68,12 +73,12 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
   {
     id: "deepseek",
     name: "DeepSeek",
-    defaultBaseUrl: "https://api.deepseek.com/v1",
+    defaultBaseUrl: "https://api.deepseek.com",
     requiresApiKey: true,
     supportsStreaming: true,
     supportsJsonSchema: false,
     supportsModelDiscovery: true,
-    suggestedModels: ["deepseek-chat", "deepseek-reasoner"],
+    suggestedModels: ["deepseek-flash", "deepseek-v4-pro"],
   },
   {
     id: "mistral",
@@ -93,7 +98,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsStreaming: true,
     supportsJsonSchema: false,
     supportsModelDiscovery: true,
-    suggestedModels: ["llama3.1:8b", "qwen2.5-coder:7b", "mistral:7b"],
+    suggestedModels: ["llama3.1:8b", "qwen3.5:4b", "deepseek-r1:8b", "qwen2.5-coder:7b", "mistral:7b"],
   },
   {
     id: "custom",

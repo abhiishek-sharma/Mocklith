@@ -14,6 +14,7 @@ import type { CodingLanguage, InterviewIntensity, InterviewType } from "@/types/
 export default function SettingsPage() {
   const { preferences, updatePreferences, clearAllData } = useAppStore();
   const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
   async function handleExportBackup() {
@@ -29,9 +30,21 @@ export default function SettingsPage() {
   }
 
   async function handleClearAll() {
-    await clearAllData();
-    setConfirmClear(false);
-    setNotice("Cleared all local IndexedDB sessions, reports, profiles, and provider configs.");
+    setNotice(null);
+    setError(null);
+    try {
+      const response = await fetch("/api/jobs/watch", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: "null",
+      });
+      if (!response.ok) throw new Error("Could not clear the job watch.");
+      await clearAllData();
+      setConfirmClear(false);
+      setNotice("Cleared local workspace data and stopped the background job watch.");
+    } catch {
+      setError("Could not finish clearing local workspace data. Try again.");
+    }
   }
 
   return (
@@ -41,6 +54,7 @@ export default function SettingsPage() {
     >
       <div className="max-w-3xl space-y-6">
         {notice && <Alert variant="success">{notice}</Alert>}
+        {error && <Alert variant="error">{error}</Alert>}
 
         <Card>
           <CardHeader>
@@ -182,8 +196,8 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><HardDrive className="size-4 text-brand" /> Local Data Export & Deletion</CardTitle>
             <CardDescription>
-              Export your profiles, sessions, and reports (secrets excluded) or erase all browser
-              data.
+              Export profiles, sessions, reports, and application history with API keys redacted.
+              Erasing local data also clears saved resumes, job descriptions, filters, and the server-side job watch.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3">

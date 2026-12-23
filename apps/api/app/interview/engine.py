@@ -1,5 +1,6 @@
 """Adaptive interview engine with explicit state transitions and competency coverage guards."""
 
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -28,6 +29,13 @@ STRENGTH_RANK: dict[EvidenceStrength, int] = {
 }
 MAX_FOLLOW_UPS_PER_QUESTION = 2
 MAX_QUESTIONS_PER_STAGE = 4
+PASS_RESPONSE = re.compile(
+    r"(?:sorry[ ,]+)?(?:i (?:(?:do not|don['’]?t) know|(?:am|['’]?m) not sure|"
+    r"can['’]?t answer(?: this)?)(?: the answer)?"
+    r"(?:(?: to| of| about| how to solve) (?:this|that)(?: (?:coding )?question)?)?"
+    r"|(?:please )?skip(?: this| the)?(?: question)?|pass)[.!?\s]*",
+    re.IGNORECASE,
+)
 
 
 def adjust_difficulty(current: DifficultyLevel, delta: int) -> DifficultyLevel:
@@ -299,6 +307,12 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
     current_stage = state.interview_plan.stages[state.current_stage_index]
     target_comp = state.current_competency or current_stage.competencies[0]
     now = datetime.now(UTC).isoformat()
+    answer = req.candidate_answer.strip()
+    skipped = req.skip_question or (
+        req.code_submission is None and PASS_RESPONSE.fullmatch(answer) is not None
+    )
+    if not skipped and not answer and req.code_submission is None:
+        raise ValueError("Enter an answer or skip the question.")
 
     # Record candidate turn
     candidate_turn = InterviewTurn(
@@ -306,9 +320,9 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
         turn_index=len(state.turns) + 1,
         stage_id=current_stage.id,
         role="candidate",
-        content=req.candidate_answer.strip(),
+        content=(answer if not req.skip_question and answer else "I’d like to skip this question."),
         competency=target_comp,
-        code_submission=req.code_submission,
+        code_submission=None if skipped else req.code_submission,
         created_at=now,
     )
 
@@ -345,16 +359,26 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
         ),
     ]
 
-    assessment, assess_meta = await generate_structured_output(
-        req.provider_configs,
-        assess_messages,
-        AnswerAssessmentOutput,
-        task_type="coding_eval" if req.code_submission else "interview_turn",
-        operation="answer_assessment",
-        preferred_config_id=req.preferred_config_id,
-        allow_fallback=req.allow_fallback,
-        coding_required=bool(req.code_submission),
-    )
+    if skipped:
+        assessment = AnswerAssessmentOutput(
+            evidence_strength="none",
+            evidence_summary="Question skipped. No answer to assess.",
+            gaps_detected=[target_comp],
+            recommended_difficulty_delta=-1,
+            score_hint=0,
+        )
+        assess_meta = None
+    else:
+        assessment, assess_meta = await generate_structured_output(
+            req.provider_configs,
+            assess_messages,
+            AnswerAssessmentOutput,
+            task_type="coding_eval" if req.code_submission else "interview_turn",
+            operation="answer_assessment",
+            preferred_config_id=req.preferred_config_id,
+            allow_fallback=req.allow_fallback,
+            coding_required=bool(req.code_submission),
+        )
 
     candidate_turn.evaluation_snapshot = EvaluationSnapshot(
         evidence_summary=assessment.evidence_summary,
@@ -385,9 +409,8 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
 
     if action == "complete":
         closing = (
-            "Thank you for completing the interview. I have gathered sufficient assessment "
-            "evidence across the planned competencies. You can now generate your full evaluation "
-            "report."
+            "That’s the end of this interview. You can review your answers and use the "
+            "skipped topics to plan what to practise next."
         )
         state.status = "completed"
         state.current_question = None
@@ -400,8 +423,8 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
                 role="interviewer",
                 content=closing,
                 question_type="wrap_up",
-                provider_used=assess_meta.provider_id,
-                model_used=assess_meta.model,
+                provider_used=assess_meta.provider_id if assess_meta else None,
+                model_used=assess_meta.model if assess_meta else None,
                 created_at=datetime.now(UTC).isoformat(),
             )
         )
@@ -416,7 +439,7 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
     # 4. Generate next question / follow-up
     next_stage = state.interview_plan.stages[next_stage_idx]
     previous_questions = [t.content for t in state.turns if t.role == "interviewer"]
-    coding_needed = next_stage.requires_coding and action == "advance_stage"
+    coding_needed = next_stage.requires_coding and action != "follow_up"
 
     gen_messages = [
         ChatMessage(
@@ -452,24 +475,34 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
         ),
     ]
 
-    generated, gen_meta = await generate_structured_output(
-        req.provider_configs,
-        gen_messages,
-        GeneratedQuestionOutput,
-        task_type="interview_turn",
-        operation=f"interview_{action}",
-        preferred_config_id=req.preferred_config_id,
-        allow_fallback=req.allow_fallback,
-        coding_required=coding_needed,
-    )
+    if skipped:
+        topic = next_comp or next_stage.title
+        question = (
+            f"Let’s move on. For {topic}, how would you break a small problem into steps "
+            "and check that your approach works?"
+            if coding_needed else
+            f"Let’s move on. What’s one concrete example from your experience that shows "
+            f"how you used {topic}?"
+        )
+        generated = GeneratedQuestionOutput(question=question, competency=topic)
+        gen_meta = None
+    else:
+        generated, gen_meta = await generate_structured_output(
+            req.provider_configs,
+            gen_messages,
+            GeneratedQuestionOutput,
+            task_type="interview_turn",
+            operation=f"interview_{action}",
+            preferred_config_id=req.preferred_config_id,
+            allow_fallback=req.allow_fallback,
+            coding_required=coding_needed,
+        )
 
     state.status = "in_progress"
     state.current_question = generated.question
     state.current_competency = generated.competency or next_comp
-    if action == "advance_stage":
+    if action != "follow_up":
         state.active_coding_task = generated.coding_task if next_stage.requires_coding else None
-    elif action == "next_question" and not next_stage.requires_coding:
-        state.active_coding_task = None
 
     state.turns.append(
         InterviewTurn(
@@ -483,8 +516,8 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
             if action == "follow_up"
             else ("coding" if state.active_coding_task else "primary"),
             difficulty=state.current_difficulty,
-            provider_used=gen_meta.provider_id,
-            model_used=gen_meta.model,
+            provider_used=gen_meta.provider_id if gen_meta else None,
+            model_used=gen_meta.model if gen_meta else None,
             created_at=datetime.now(UTC).isoformat(),
         )
     )

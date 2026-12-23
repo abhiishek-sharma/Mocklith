@@ -19,6 +19,7 @@ from app.providers.schemas import (
 from app.providers.selector import select_best_model
 
 TModel = TypeVar("TModel", bound=BaseModel)
+MAX_RATE_LIMIT_WAIT_SECONDS = 30
 
 
 def extract_json_payload(raw_text: str) -> str:
@@ -78,8 +79,10 @@ async def complete_with_resilience(
     temperature: float = 0.2,
     max_tokens: int = 2000,
     json_mode: bool = False,
+    output_schema: dict | None = None,
     max_retries: int = 2,
     base_backoff_seconds: float = 0.4,
+    timeout_seconds: float = 45.0,
 ) -> tuple[str, ProviderInvocationMeta]:
     """Execute a completion with exponential backoff and optional fallback."""
     candidates = _ordered_candidates(
@@ -93,6 +96,7 @@ async def complete_with_resilience(
 
     last_error: ProviderError | None = None
     total_attempts = 0
+    rate_limit_wait_remaining = MAX_RATE_LIMIT_WAIT_SECONDS
 
     for idx, cfg in enumerate(candidates):
         adapter = get_adapter(cfg.provider_id)
@@ -106,6 +110,8 @@ async def complete_with_resilience(
                     temperature=temperature,
                     max_tokens=max_tokens,
                     json_mode=json_mode,
+                    output_schema=output_schema,
+                    timeout_seconds=timeout_seconds,
                 )
                 elapsed_ms = int((time.perf_counter() - started) * 1000)
                 return text, ProviderInvocationMeta(
@@ -119,8 +125,16 @@ async def complete_with_resilience(
                 )
             except ProviderError as exc:
                 last_error = exc
+                if exc.category == "invalid_output" and retry > 0:
+                    break
                 if exc.retryable and retry < max_retries:
-                    await asyncio.sleep(base_backoff_seconds * (2**retry))
+                    backoff = base_backoff_seconds * (2**retry)
+                    if exc.retry_after_seconds is not None:
+                        backoff = max(backoff, exc.retry_after_seconds)
+                        if backoff > rate_limit_wait_remaining:
+                            break
+                        rate_limit_wait_remaining -= backoff
+                    await asyncio.sleep(backoff)
                     continue
                 break
 
@@ -142,9 +156,11 @@ async def generate_structured_output(
     coding_required: bool = False,
     temperature: float = 0.1,
     max_tokens: int = 2500,
+    timeout_seconds: float = 45.0,
 ) -> tuple[TModel, ProviderInvocationMeta]:
     """Generate and validate structured JSON output against a Pydantic schema with repair."""
-    schema_hint = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+    output_schema = schema.model_json_schema()
+    schema_hint = json.dumps(output_schema, separators=(",", ":"))
     augmented_messages = [
         *messages,
         ChatMessage(
@@ -169,6 +185,8 @@ async def generate_structured_output(
         temperature=temperature,
         max_tokens=max_tokens,
         json_mode=True,
+        output_schema=output_schema,
+        timeout_seconds=timeout_seconds,
     )
 
     try:
@@ -199,7 +217,9 @@ async def generate_structured_output(
             temperature=0.0,
             max_tokens=max_tokens,
             json_mode=True,
+            output_schema=output_schema,
             max_retries=1,
+            timeout_seconds=timeout_seconds,
         )
         try:
             cleaned_repair = extract_json_payload(repaired_text)

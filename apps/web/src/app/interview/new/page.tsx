@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SavedDocuments } from "@/components/saved-documents";
 import { Alert } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { API_BASE_URL } from "@/lib/api-client";
 import { extractDocument } from "@/lib/document-upload";
-import { saveCandidateProfile } from "@/lib/db/dexie";
+import { saveCandidateProfile, saveDocument, type SavedDocument } from "@/lib/db/dexie";
 import {
   mapJDAnalysisFromApi,
   mapJDAnalysisToApi,
@@ -54,9 +55,11 @@ export default function NewInterviewPage() {
   // Step 1: JD Input
   const [jdText, setJdText] = useState("");
   const [jdSourceType, setJdSourceType] = useState<"text" | "pdf" | "docx" | "txt">("text");
+  const [jdFile, setJdFile] = useState<File>();
 
   // Step 2: Candidate Experience
   const [resumeText, setResumeText] = useState("");
+  const [resumeSource, setResumeSource] = useState<Pick<SavedDocument, "sourceType" | "file">>({ sourceType: "text" });
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [manualSkills, setManualSkills] = useState("");
   const [manualNotes, setManualNotes] = useState("");
@@ -91,8 +94,10 @@ export default function NewInterviewPage() {
       if (target === "jd") {
         setJdText(data.text);
         setJdSourceType(data.source_type);
+        setJdFile(file);
       } else {
         setResumeText(data.text);
+        setResumeSource({ file, sourceType: data.source_type });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Document extraction failed");
@@ -142,6 +147,11 @@ export default function NewInterviewPage() {
         setSkipExperience(false);
         setStep(3);
       } else {
+        if (preferences.saveHistory) {
+          await saveDocument({
+            kind: "jd", text, sourceType: jdSourceType, file: jdFile, title: mapped.jobTitle,
+          }).catch(() => setError("The job description was analyzed, but its local copy could not be saved."));
+        }
         setStep(2);
       }
     } catch (err) {
@@ -149,6 +159,12 @@ export default function NewInterviewPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function loadResume(document: SavedDocument) {
+    setResumeText(document.text);
+    setResumeSource({ file: document.file, sourceType: document.sourceType });
+    setError(null);
   }
 
   async function handleAskDiscoveryQuestion() {
@@ -420,14 +436,29 @@ export default function NewInterviewPage() {
                   onChange={(e) => {
                     if (isResume) {
                       setResumeText(e.target.value);
+                      setResumeSource({ sourceType: "text" });
                     } else {
                       setJdText(e.target.value);
                       setJdSourceType("text");
+                      setJdFile(undefined);
                     }
                   }}
                   placeholder={isResume ? "Paste your resume…" : "Paste the full job description…"}
                 />
               </div>
+
+              {isResume ? (
+                <SavedDocuments key="resume" kind="resume" draft={{ text: resumeText, ...resumeSource }}
+                  onLoad={loadResume} disabled={loading} />
+              ) : (
+                <SavedDocuments key="jd" kind="jd" draft={{ text: jdText, sourceType: jdSourceType, file: jdFile }}
+                  disabled={loading} onLoad={(document) => {
+                    setJdText(document.text);
+                    setJdSourceType(document.sourceType);
+                    setJdFile(document.file);
+                    setError(null);
+                  }} />
+              )}
 
               <div className="flex justify-end">
                 <Button disabled={loading} onClick={() => void handleAnalyzeSource()}>
@@ -491,10 +522,14 @@ export default function NewInterviewPage() {
                   id="resumeTxt"
                   rows={5}
                   value={resumeText}
-                  onChange={(e) => setResumeText(e.target.value)}
+                  onChange={(e) => {
+                    setResumeText(e.target.value);
+                    setResumeSource({ sourceType: "text" });
+                  }}
                   placeholder="Paste resume text or upload a file above..."
                 />
               </div>
+              <SavedDocuments kind="resume" draft={{ text: resumeText, ...resumeSource }} onLoad={loadResume} disabled={loading} />
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
