@@ -711,9 +711,9 @@ export default function NewInterviewPage() {
               </CardHeader>
               <CardContent className="grid gap-6 md:grid-cols-2">
                 {!isResume && <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Required Skills (Explicit vs Inferred)
-                  </h4>
+                  </h3>
                   <ul className="mt-2 space-y-2">
                     {jdAnalysis.requiredSkills.map((item, idx) => (
                       <li key={idx} className="flex items-center justify-between gap-2 text-sm">
@@ -728,9 +728,9 @@ export default function NewInterviewPage() {
 
                 <div className="space-y-4">
                   <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                       {isResume ? "Interview Topics" : "Technical Competencies"}
-                    </h4>
+                    </h3>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {jdAnalysis.technicalCompetencies.map((c) => (
                         <Badge key={c}>{c}</Badge>
@@ -738,9 +738,9 @@ export default function NewInterviewPage() {
                     </div>
                   </div>
                   <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Tools & Technologies
-                    </h4>
+                    </h3>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {jdAnalysis.toolsAndTechnologies.map((t) => (
                         <Badge key={t} variant="outline">
@@ -765,9 +765,9 @@ export default function NewInterviewPage() {
               {!candidateProfile.skipped && (
                 <CardContent className="grid gap-4 md:grid-cols-2">
                   <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Confirmed Skills
-                    </h4>
+                    </h3>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {candidateProfile.skills.map((s) => (
                         <Badge key={s} variant="success">
@@ -777,9 +777,9 @@ export default function NewInterviewPage() {
                     </div>
                   </div>
                   <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                       AI-Inferred Skills (Conservative)
-                    </h4>
+                    </h3>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {candidateProfile.inferredSkills.length === 0 ? (
                         <span className="text-xs text-slate-500">None</span>
