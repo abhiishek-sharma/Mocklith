@@ -10,7 +10,9 @@ Untrusted candidate code is **never** executed inside the main `apps/api` proces
 4. **Resource & Timeout Caps**:
    - Wall-clock execution timeout (`CODE_RUNNER_TIMEOUT_SECONDS`, default `8s`) with process-group termination (`os.killpg(..., SIGKILL)`).
    - POSIX CPU time limit (`ulimit -t`, `CODE_RUNNER_MAX_CPU_SECONDS`, default `5s`).
-   - File write cap (`ulimit -f 16384`).
+   - File write cap for candidate programs (`ulimit -f 16384`). Compilers get a larger one for their build cache.
+   - Memory cap (`CODE_RUNNER_MAX_MEMORY_MB`, default `256`): `ulimit -v` for Python and C++, and heap flags for Node and Java. Go relies on the container's `mem_limit`.
+   - Test cases stop running after the first timeout, or once they have used 30 seconds in total.
    - Stdout/stderr truncation (`CODE_RUNNER_MAX_OUTPUT_BYTES`, default `65536`).
 5. **Container Hardening (`docker-compose.yml`)**:
    - Dedicated `internal: true` Docker network (`sandbox_internal`) with no outbound internet egress.

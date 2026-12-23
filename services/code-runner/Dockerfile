@@ -6,7 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     golang-go \
     default-jdk-headless \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g typescript@5
 
 RUN useradd --create-home --shell /usr/sbin/nologin sandbox
 

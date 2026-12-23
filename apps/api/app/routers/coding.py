@@ -10,6 +10,9 @@ from app.interview.schemas import CodingLanguage
 
 router = APIRouter(prefix="/api/v1/coding", tags=["coding"])
 
+# Longer than the runner's own worst case: a cold compile followed by its test-case budget.
+EXECUTE_TIMEOUT_SECONDS = 75.0
+
 
 class TestCaseInput(BaseModel):
     id: str
@@ -46,7 +49,7 @@ async def execute_coding_submission(payload: ExecuteCodingRequest) -> dict:
     """Forward candidate code to the isolated code-runner service."""
     settings = get_settings()
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=EXECUTE_TIMEOUT_SECONDS) as client:
             resp = await client.post(
                 f"{settings.code_runner_url}/execute",
                 headers={"X-Code-Runner-Token": settings.code_runner_internal_token},

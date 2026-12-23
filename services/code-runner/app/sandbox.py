@@ -1,13 +1,15 @@
 """Isolated subprocess execution sandbox with resource limits, timeouts, and cleanup."""
 
 import os
+import re
 import shutil
 import signal
 import subprocess
 import tempfile
 import time
+from contextlib import suppress
 from pathlib import Path
-from typing import Literal
+from typing import IO, Literal
 
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -75,6 +77,26 @@ def _build_safe_env(workdir: str) -> dict[str, str]:
     }
 
 
+# 512-byte blocks: 8 MB for a candidate's program, 256 MB for a compiler's build cache.
+RUN_FILE_BLOCKS = 16384
+COMPILE_FILE_BLOCKS = 524288
+# Stop starting further test cases once a submission has used this much time in total.
+MAX_TEST_SECONDS = 30
+
+LIMIT_SCRIPT = """
+ulimit -S -t "$1" 2>/dev/null; ulimit -H -t "$(($1 + 1))" 2>/dev/null
+ulimit -f "$2" 2>/dev/null
+[ "$3" -gt 0 ] && ulimit -v "$3" 2>/dev/null
+shift 3
+exec "$@"
+"""
+
+
+def _read_capped(stream: IO[bytes], max_bytes: int) -> str:
+    stream.seek(0)
+    return stream.read(max_bytes).decode("utf-8", errors="replace")
+
+
 def _run_subprocess(
     cmd: list[str],
     *,
@@ -83,54 +105,117 @@ def _run_subprocess(
     env: dict[str, str],
     timeout_seconds: int,
     cpu_seconds: int,
-    memory_mb: int,
     max_output_bytes: int,
+    file_blocks: int = RUN_FILE_BLOCKS,
+    memory_mb: int = 0,
 ) -> tuple[int, str, str, bool, int]:
+    """Run one command under POSIX limits. `memory_mb=0` leaves address space uncapped."""
     started = time.perf_counter()
-    # Apply POSIX ulimit CPU & file-size caps and isolate session without preexec_fn
     limited_cmd = [
         "/bin/sh",
         "-c",
-        'ulimit -t "$1" 2>/dev/null || true; ulimit -f 16384 2>/dev/null || true; shift; exec "$@"',
+        LIMIT_SCRIPT,
         "_",
         str(cpu_seconds),
+        str(file_blocks),
+        str(memory_mb * 1024),
         *cmd,
     ]
-    proc = subprocess.Popen(
-        limited_cmd,
-        cwd=cwd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=env,
-        text=True,
-        start_new_session=True,
-    )
     timed_out = False
-    try:
-        out, err = proc.communicate(input=stdin_data, timeout=timeout_seconds)
-        exit_code = proc.returncode if proc.returncode is not None else 1
-        if exit_code in (-signal.SIGXCPU, 128 + signal.SIGXCPU):
-            timed_out = True
-            err = (err or "") + f"\nExecution exceeded CPU limit ({cpu_seconds}s)."
-    except subprocess.TimeoutExpired:
-        timed_out = True
+    # Files keep runaway output out of this process and off pipes a leftover child could hold open.
+    with (
+        tempfile.TemporaryFile() as stdin_file,
+        tempfile.TemporaryFile() as out_file,
+        tempfile.TemporaryFile() as err_file,
+    ):
+        stdin_file.write(stdin_data.encode("utf-8", errors="replace"))
+        stdin_file.seek(0)
+        proc = subprocess.Popen(
+            limited_cmd,
+            cwd=cwd,
+            stdin=stdin_file,
+            stdout=out_file,
+            stderr=err_file,
+            env=env,
+            start_new_session=True,
+        )
+        note = ""
         try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        except OSError:
-            proc.kill()
-        out, err = proc.communicate()
-        err = (err or "") + f"\nExecution timed out after {timeout_seconds}s."
-        exit_code = 124
+            exit_code = proc.wait(timeout=timeout_seconds)
+            cpu_killed = exit_code in (-signal.SIGXCPU, 128 + signal.SIGXCPU) or (
+                # Go ignores SIGXCPU and is killed at the hard limit instead.
+                exit_code == -signal.SIGKILL and time.perf_counter() - started >= cpu_seconds
+            )
+            if cpu_killed:
+                timed_out = True
+                note = f"\nExecution exceeded CPU limit ({cpu_seconds}s)."
+            elif exit_code in (-signal.SIGXFSZ, 128 + signal.SIGXFSZ):
+                note = "\nExecution stopped: the program wrote too much output."
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            exit_code = 124
+            note = f"\nExecution timed out after {timeout_seconds}s."
+        finally:
+            with suppress(OSError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        out = _read_capped(out_file, max_output_bytes)
+        err = _read_capped(err_file, max_output_bytes) + note
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)
-    return (
-        exit_code,
-        (out or "")[:max_output_bytes],
-        (err or "")[:max_output_bytes],
-        timed_out,
-        elapsed_ms,
-    )
+    return exit_code, out, err, timed_out, elapsed_ms
+
+
+# Node's own type definitions are not installed, so its modules and globals are typed as `any`.
+NODE_TYPES = """
+declare module "*";
+declare var require: any;
+declare var process: any;
+declare var Buffer: any;
+declare var console: any;
+declare var module: any;
+declare var exports: any;
+declare function setTimeout(handler: (...args: any[]) => void, ms?: number, ...args: any[]): any;
+declare function clearTimeout(id: any): void;
+declare function setInterval(handler: (...args: any[]) => void, ms?: number, ...args: any[]): any;
+declare function clearInterval(id: any): void;
+declare function setImmediate(handler: (...args: any[]) => void, ...args: any[]): any;
+declare function queueMicrotask(callback: () => void): void;
+declare function structuredClone<T>(value: T): T;
+"""
+
+TSC_FLAGS = [
+    "--target",
+    "ES2022",
+    "--lib",
+    "ES2022",
+    "--module",
+    "commonjs",
+    "--moduleDetection",
+    "force",
+    "--esModuleInterop",
+    "--strict",
+    "false",
+    "--pretty",
+    "false",
+]
+
+
+def _java_class_names(code: str) -> tuple[str, str]:
+    """Return `(source file name, class to run)` for a submission that may not use `Main`."""
+    source = re.sub(r"/\*.*?\*/|//[^\n]*", "", code, flags=re.DOTALL)
+    public = re.search(r"\bpublic\s+(?:(?:final|abstract)\s+)*class\s+(\w+)", source)
+    entry = re.search(r"\bstatic\s+(?:public\s+)?void\s+main\b", source)
+    main_class = "Main"
+    depth = 0
+    for token in re.finditer(r"\bclass\s+(\w+)|[{}]", source[: entry.start()] if entry else ""):
+        if token.group(1) and depth == 0:
+            main_class = token.group(1)
+        elif token.group() == "{":
+            depth += 1
+        elif token.group() == "}":
+            depth -= 1
+    return (public.group(1) if public else main_class), main_class
 
 
 def _prepare_commands(
@@ -141,6 +226,8 @@ def _prepare_commands(
     safe_env: dict[str, str],
 ) -> tuple[list[str] | None, ExecuteResponse | None]:
     """Write source file, compile if needed, and return `(run_cmd, error_response)`."""
+    heap_flag = f"--max-old-space-size={settings.code_runner_max_memory_mb}"
+
     if language == "python":
         py = shutil.which("python3")
         if not py:
@@ -169,7 +256,7 @@ def _prepare_commands(
             )
         src = workdir / "main.js"
         src.write_text(code, encoding="utf-8")
-        return [node, str(src)], None
+        return [node, heap_flag, str(src)], None
 
     if language == "typescript":
         node = shutil.which("node")
@@ -185,27 +272,29 @@ def _prepare_commands(
             )
         src = workdir / "main.ts"
         src.write_text(code, encoding="utf-8")
+        types = workdir / "node.d.ts"
+        types.write_text(NODE_TYPES, encoding="utf-8")
         code_rc, out, err, timed_out, elapsed = _run_subprocess(
-            [tsc, "--target", "ES2022", "--module", "commonjs", str(src)],
+            [tsc, *TSC_FLAGS, str(types), str(src)],
             cwd=str(workdir),
             stdin_data="",
             env=safe_env,
             timeout_seconds=settings.code_runner_timeout_seconds,
             cpu_seconds=settings.code_runner_max_cpu_seconds,
-            memory_mb=settings.code_runner_max_memory_mb,
             max_output_bytes=settings.code_runner_max_output_bytes,
+            file_blocks=COMPILE_FILE_BLOCKS,
         )
         if code_rc != 0:
             return None, ExecuteResponse(
                 status="compile_error",
                 language=language,
-                stdout=out,
+                stdout="",
                 stderr=err or out,
                 exit_code=code_rc,
                 execution_time_ms=elapsed,
                 timed_out=timed_out,
             )
-        return [node, str(workdir / "main.js")], None
+        return [node, heap_flag, str(workdir / "main.js")], None
 
     if language == "cpp":
         compiler = shutil.which("g++") or shutil.which("clang++")
@@ -228,8 +317,8 @@ def _prepare_commands(
             env=safe_env,
             timeout_seconds=settings.code_runner_timeout_seconds,
             cpu_seconds=settings.code_runner_max_cpu_seconds,
-            memory_mb=settings.code_runner_max_memory_mb,
             max_output_bytes=settings.code_runner_max_output_bytes,
+            file_blocks=COMPILE_FILE_BLOCKS,
         )
         if code_rc != 0:
             return None, ExecuteResponse(
@@ -255,7 +344,8 @@ def _prepare_commands(
                 exit_code=127,
                 execution_time_ms=0,
             )
-        src = workdir / "Main.java"
+        source_name, main_class = _java_class_names(code)
+        src = workdir / f"{source_name}.java"
         src.write_text(code, encoding="utf-8")
         code_rc, out, err, timed_out, elapsed = _run_subprocess(
             [javac, str(src)],
@@ -264,8 +354,8 @@ def _prepare_commands(
             env=safe_env,
             timeout_seconds=settings.code_runner_timeout_seconds,
             cpu_seconds=settings.code_runner_max_cpu_seconds,
-            memory_mb=settings.code_runner_max_memory_mb,
             max_output_bytes=settings.code_runner_max_output_bytes,
+            file_blocks=COMPILE_FILE_BLOCKS,
         )
         if code_rc != 0:
             return None, ExecuteResponse(
@@ -277,7 +367,8 @@ def _prepare_commands(
                 execution_time_ms=elapsed,
                 timed_out=timed_out,
             )
-        return [java, "-Xmx192m", "-cp", str(workdir), "Main"], None
+        heap_mb = max(64, settings.code_runner_max_memory_mb * 3 // 4)
+        return [java, f"-Xmx{heap_mb}m", "-cp", str(workdir), main_class], None
 
     # go
     go_bin = shutil.which("go")
@@ -299,9 +390,9 @@ def _prepare_commands(
         stdin_data="",
         env={**safe_env, "GOCACHE": str(workdir / ".gocache")},
         timeout_seconds=settings.code_runner_timeout_seconds * 2,
-        cpu_seconds=settings.code_runner_max_cpu_seconds,
-        memory_mb=settings.code_runner_max_memory_mb,
+        cpu_seconds=settings.code_runner_max_cpu_seconds * 4,
         max_output_bytes=settings.code_runner_max_output_bytes,
+        file_blocks=COMPILE_FILE_BLOCKS,
     )
     if code_rc != 0:
         return None, ExecuteResponse(
@@ -316,6 +407,11 @@ def _prepare_commands(
     return [str(bin_path)], None
 
 
+def _comparable(output: str) -> list[str]:
+    """Ignore trailing spaces on each line and blank lines around the output."""
+    return [line.rstrip() for line in output.strip().splitlines()]
+
+
 def execute_sandboxed(req: ExecuteRequest, settings: RunnerSettings | None = None) -> ExecuteResponse:
     """Execute candidate code in an ephemeral sandbox directory and return structured output."""
     cfg = settings or RunnerSettings()
@@ -326,6 +422,9 @@ def execute_sandboxed(req: ExecuteRequest, settings: RunnerSettings | None = Non
         if compile_err is not None:
             return compile_err
         assert run_cmd is not None
+        # Node, the JVM and Go reserve far more address space than they use, so only Python and C++
+        # can be capped this way. Node and the JVM get heap flags instead.
+        memory_mb = cfg.code_runner_max_memory_mb if req.language in ("python", "cpp") else 0
 
         if not req.test_cases:
             rc, out, err, timed_out, elapsed = _run_subprocess(
@@ -335,7 +434,7 @@ def execute_sandboxed(req: ExecuteRequest, settings: RunnerSettings | None = Non
                 env=safe_env,
                 timeout_seconds=cfg.code_runner_timeout_seconds,
                 cpu_seconds=cfg.code_runner_max_cpu_seconds,
-                memory_mb=cfg.code_runner_max_memory_mb,
+                memory_mb=memory_mb,
                 max_output_bytes=cfg.code_runner_max_output_bytes,
             )
             status_val = "timeout" if timed_out else ("ok" if rc == 0 else "runtime_error")
@@ -353,6 +452,20 @@ def execute_sandboxed(req: ExecuteRequest, settings: RunnerSettings | None = Non
         total_ms = 0
         any_timeout = False
         for tc in req.test_cases:
+            if any_timeout or total_ms > MAX_TEST_SECONDS * 1000:
+                results.append(
+                    TestCaseResult(
+                        id=tc.id,
+                        name=tc.name,
+                        passed=False,
+                        stdout="",
+                        stderr="Not run: an earlier test case used up the time limit.",
+                        expected_stdout=tc.expected_stdout,
+                        exit_code=124,
+                        execution_time_ms=0,
+                    )
+                )
+                continue
             rc, out, err, timed_out, elapsed = _run_subprocess(
                 run_cmd,
                 cwd=tmp_dir,
@@ -360,7 +473,7 @@ def execute_sandboxed(req: ExecuteRequest, settings: RunnerSettings | None = Non
                 env=safe_env,
                 timeout_seconds=cfg.code_runner_timeout_seconds,
                 cpu_seconds=cfg.code_runner_max_cpu_seconds,
-                memory_mb=cfg.code_runner_max_memory_mb,
+                memory_mb=memory_mb,
                 max_output_bytes=cfg.code_runner_max_output_bytes,
             )
             total_ms += elapsed
@@ -368,7 +481,7 @@ def execute_sandboxed(req: ExecuteRequest, settings: RunnerSettings | None = Non
             passed = (
                 not timed_out
                 and rc == 0
-                and out.strip() == tc.expected_stdout.strip()
+                and _comparable(out) == _comparable(tc.expected_stdout)
             )
             results.append(
                 TestCaseResult(
