@@ -86,6 +86,7 @@ export function CodeEditor({ language, code, onChange, height = 320 }: {
         fontSize: 13,
         scrollBeyondLastLine: false,
         automaticLayout: true,
+        renderFinalNewline: "on",
       }}
     />
   );

@@ -30,7 +30,7 @@ export function Stage({ levels, standing, onPick, pickLabel }: {
         {LEVELS.map((level, index) => {
           const content = (
             <>
-              <span className="block text-xs font-semibold sm:text-sm">{levelNames[level]}</span>
+              <span className="block text-xs font-semibold sm:text-sm">{levelNames[level]}</span>{" "}
               {levels[index].total > 0 && <span className="block text-xs text-white/85 tabular-nums">{levels[index].done} of {levels[index].total}</span>}
             </>
           );
@@ -38,10 +38,10 @@ export function Stage({ levels, standing, onPick, pickLabel }: {
           return (
             <li key={level}>
               {onPick ? (
-                <button type="button" aria-label={`${levelNames[level]} ${levels[index].done} of ${levels[index].total} done, ${pickLabel ?? "show"}`}
-                  onClick={() => onPick(index)}
+                <button type="button" onClick={() => onPick(index)}
                   className={cn(style, "cursor-pointer hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white")}>
                   {content}
+                  <span className="sr-only"> done, {pickLabel ?? "show"}</span>
                 </button>
               ) : <div className={style}>{content}</div>}
             </li>
