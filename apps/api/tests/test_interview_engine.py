@@ -1,5 +1,6 @@
 """Tests for interview planning, adaptive state transitions, coverage, and SSE streaming."""
 
+import asyncio
 import json
 
 import pytest
@@ -393,3 +394,16 @@ def test_coding_plan_always_has_a_coding_stage_and_unique_ids(
     stages = response.json()["plan"]["stages"]
     assert [s["id"] for s in stages] == ["stage-1", "stage-2"]
     assert [s["requires_coding"] for s in stages] == [True, False]
+
+
+def test_stream_stays_alive_while_a_slow_model_thinks(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def slow_turn(payload):  # noqa: ANN001
+        await asyncio.sleep(0.05)
+        raise ValueError("done waiting")
+
+    monkeypatch.setattr("app.routers.interview.HEARTBEAT_SECONDS", 0.01)
+    monkeypatch.setattr("app.routers.interview.submit_candidate_turn", slow_turn)
+    state = _sample_state()
+    response = _post("turn/stream", state, candidate_answer="An answer")
+    assert response.text.count(": waiting") >= 2
+    assert "done waiting" in response.text
