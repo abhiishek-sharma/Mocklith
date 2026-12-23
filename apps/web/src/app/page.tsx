@@ -54,6 +54,7 @@ const TOOLS = [
 const contentWidth = "mx-auto w-full max-w-[76rem] px-5 sm:px-8 lg:px-10";
 const sectionTitle = "text-[1.75rem] leading-tight font-bold tracking-[-0.03em] text-balance text-slate-950 sm:text-4xl";
 const lightButton = "min-h-13 bg-white px-6 text-base font-semibold text-brand hover:bg-blue-50 focus-visible:ring-white focus-visible:ring-offset-brand";
+const heroButton = "min-h-12 flex-1 basis-[8.5rem] px-2 text-sm min-[24rem]:text-[0.9375rem] sm:min-h-13 sm:flex-none sm:px-6 sm:text-base";
 const footerLinks = "mt-2 text-sm text-white/85 [&_a]:inline-block [&_a]:py-1.5 [&_a]:underline-offset-4 [&_a:hover]:underline";
 const developerEmail = "abhisheksharmaa1404@gmail.com";
 
@@ -62,7 +63,7 @@ export default function HomePage() {
     <div className="flex min-h-dvh flex-col font-sans">
       <title>Mocklith | Interview practice</title>
       <header className="relative z-20 bg-white">
-        <nav aria-label="Main navigation" className={`${contentWidth} flex items-center justify-between gap-4 py-2 lg:py-3`}>
+        <nav aria-label="Main navigation" className={`${contentWidth} flex items-center justify-between gap-2 py-2 sm:gap-4 lg:py-3`}>
           <BrandLink className="[&_img]:size-9 lg:[&_img]:size-10" />
           <ul className="hidden items-center gap-7 lg:flex">
             {NAVIGATION.map(({ href, label }) => (
@@ -72,7 +73,7 @@ export default function HomePage() {
             ))}
           </ul>
           <div className="flex items-center gap-2">
-            <Link href="/dashboard" aria-label="Open Dashboard" className={cn(buttonVariants({ variant: "outline" }), "min-h-11 border-slate-300")}>
+            <Link href="/dashboard" aria-label="Open Dashboard" className={cn(buttonVariants({ variant: "outline" }), "min-h-11 border-slate-300 px-3 sm:px-4")}>
               Dashboard
             </Link>
             <details className="-mr-2.5 lg:hidden">
@@ -96,21 +97,21 @@ export default function HomePage() {
 
       <main className="flex-1">
         <section aria-labelledby="home-heading" className="overflow-hidden bg-brand text-white">
-          <div className={`${contentWidth} grid items-center gap-10 pt-10 pb-10 sm:pt-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14 lg:py-20`}>
+          <div className={`${contentWidth} grid items-center gap-5 pt-5 pb-5 sm:gap-10 sm:py-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14 lg:py-20`}>
             <div>
-              <h1 id="home-heading" className="max-w-[11ch] text-[clamp(2.75rem,12vw,4.75rem)] leading-[1.02] font-bold tracking-[-0.045em] lg:text-[clamp(3.75rem,6vw,5rem)]">
+              <h1 id="home-heading" className="text-[clamp(2.125rem,10vw,2.75rem)] leading-[1.04] font-bold tracking-[-0.045em] text-balance sm:max-w-[11ch] sm:text-[4.5rem] lg:text-[clamp(3.75rem,6vw,5rem)]">
                 Practice for the role you want.
               </h1>
-              <p className="mt-5 max-w-[36ch] text-lg leading-relaxed text-pretty text-white/90 lg:text-xl lg:leading-relaxed">
+              <p className="mt-3 max-w-[40ch] text-base leading-normal text-pretty text-white/90 sm:mt-5 sm:text-lg sm:leading-relaxed lg:text-xl lg:leading-relaxed">
                 Turn a job description or resume into a mock interview, and get feedback on what to practice next.
               </p>
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-                <Link href="/interview/new" className={cn(buttonVariants(), lightButton)}>
-                  Start an interview <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+              <div className="mt-4 flex flex-wrap gap-2.5 sm:mt-7 sm:gap-3">
+                <Link href="/interview/new" className={cn(buttonVariants(), lightButton, heroButton)}>
+                  Start an interview <ArrowRight className="hidden size-5 shrink-0 min-[25rem]:block" aria-hidden="true" />
                 </Link>
                 <Link
                   href="/resume"
-                  className={cn(buttonVariants(), "min-h-13 border border-white/50 bg-transparent px-6 text-base font-semibold hover:bg-white/10 focus-visible:ring-white focus-visible:ring-offset-brand")}
+                  className={cn(buttonVariants(), "border border-white/50 bg-transparent text-base font-semibold hover:bg-white/10 focus-visible:ring-white focus-visible:ring-offset-brand", heroButton)}
                 >
                   Review my resume
                 </Link>

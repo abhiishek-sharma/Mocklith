@@ -84,7 +84,7 @@ function Learn({ catalog }: { catalog: Catalog }) {
     .filter((item) => item.title.toLowerCase().includes(words)).map((item) => ({ subject, item }))).slice(0, 12) : [];
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8 sm:space-y-10">
       {notice && <Alert variant={notice.error ? "warning" : "success"}>{notice.text}</Alert>}
 
       <section aria-labelledby="plan" className="overflow-hidden rounded-2xl bg-brand text-white">
@@ -194,10 +194,10 @@ function Learn({ catalog }: { catalog: Catalog }) {
           </div>
         ) : (
           <>
-            <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Kind of subject">
+            <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Kind of subject">
               {groups.map((id) => (
                 <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(id)}
-                  className={cn("min-h-10 cursor-pointer rounded-full border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+                  className={cn("min-h-11 shrink-0 cursor-pointer rounded-full border px-4 whitespace-nowrap sm:min-h-10 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                     group === id ? "border-brand bg-brand text-white" : "bg-white text-slate-700 hover:border-brand")}>
                   {groupNames[id]}
                 </button>

@@ -31,6 +31,7 @@ import { getSession, saveSessionDraft } from "@/lib/db/dexie";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { mapSessionToApiPayload, mergeApiStateIntoSession } from "@/lib/session-mapper";
 import { emitOperationalTelemetry } from "@/lib/telemetry";
+import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import type { InterviewDraft, InterviewSessionState } from "@/types/mocklith";
 
@@ -416,10 +417,10 @@ export default function InterviewRoomPage() {
           : "Adaptive Interview Room"
       }
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
           <Select
             aria-label="Active AI provider"
-            className="w-56"
+            className="min-w-0 flex-1 sm:w-56 sm:flex-none"
             disabled={submitting}
             value={activeConfigId}
             onChange={(e) => {
@@ -441,7 +442,7 @@ export default function InterviewRoomPage() {
             <>
               <Button variant="outline" size="sm" disabled={submitting} onClick={() => void handlePauseSession()}>
                 <PauseCircle className="h-4 w-4" />
-                Save & Pause
+                <span><span className="max-sm:hidden">Save & </span>Pause</span>
               </Button>
               <Button
                 variant="outline"
@@ -452,7 +453,7 @@ export default function InterviewRoomPage() {
                 }}
               >
                 <StopCircle className="h-4 w-4" />
-                End & Evaluate
+                <span>End<span className="max-sm:hidden"> & Evaluate</span></span>
               </Button>
             </>
           )}
@@ -546,7 +547,7 @@ export default function InterviewRoomPage() {
                         <Badge variant="warning">Follow-up</Badge>
                       )}
                       {severalModels && turn.modelUsed && (
-                        <span className="text-[11px] text-slate-500">{turn.modelUsed}</span>
+                        <span className="text-xs text-slate-500">{turn.modelUsed}</span>
                       )}
                     </div>
                   </div>
@@ -597,26 +598,29 @@ export default function InterviewRoomPage() {
               </div>
               <Link
                 href="/learn"
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-emerald-700 px-4 text-xs font-medium text-emerald-900"
+                className="inline-flex min-h-11 items-center justify-center rounded-lg sm:min-h-9 border border-emerald-700 px-4 text-xs font-medium text-emerald-900"
               >
                 Learn and practice
               </Link>
               <Link
                 href={`/report/${session.id}`}
-                className="inline-flex h-9 items-center justify-center rounded-lg bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-800"
+                className="inline-flex min-h-11 items-center justify-center rounded-lg sm:min-h-9 bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-800"
               >
                 Generate & View Evaluation Report
               </Link>
             </Alert>
           ) : underWay ? (
-            <Card>
-              <CardContent className="space-y-3 pt-5">
+            // On a phone the answer box stays in reach while the conversation scrolls behind it.
+            <Card className={cn(!(showCodingPanel && session.activeCodingTask) &&
+              "max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-6 max-sm:rounded-none max-sm:rounded-t-3xl max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-[0_-6px_24px_rgb(15_23_42/0.10)]")}>
+              <CardContent className="space-y-3 pt-4 max-sm:px-4 max-sm:pb-4 sm:pt-5">
                 <label className="block text-xs font-medium text-slate-700" htmlFor="candidateAns">
                   Your Response
                 </label>
                 <Textarea
                   id="candidateAns"
                   rows={5}
+                  className="max-sm:h-24"
                   value={answerText}
                   readOnly={submitting}
                   onChange={(e) => {

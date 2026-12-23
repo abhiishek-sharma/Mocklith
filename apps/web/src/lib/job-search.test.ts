@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { remoteEligibility, remoteMarket } from "./job-eligibility";
 import { buildJobFitProfile } from "./job-fit";
-import { addJobLocation, defaultJobSearchFilters, getMinimumYears, groupJobsByLocation, matchesJobFilters, rankJob, restoreJobFilters, withIndiaAIFocus, type JobPosting } from "./job-search";
+import { addJobLocation, compareJobListings, defaultJobSearchFilters, getMinimumYears, matchesJobFilters, mergePlaces, rankJob, restoreJobFilters, type JobPosting } from "./job-search";
 
 const job: JobPosting = {
   id: "example",
@@ -19,7 +19,7 @@ const job: JobPosting = {
 describe("job search filters", () => {
   it("finds adjacent AI and deployment titles without showing unrelated or geographically restricted roles", () => {
     const resumeFit = buildJobFitProfile("Software Engineer. Built Python LLM workflows, model evaluation, and post-training pipelines.");
-    const filters = withIndiaAIFocus({ ...defaultJobSearchFilters, resumeFit });
+    const filters = { ...defaultJobSearchFilters, resumeFit, appliedAI: true, locations: ["India", "Remote"] };
     const fde = { ...job, title: "Forward-Deployed Software Engineer", locations: ["London, United Kingdom"] };
     const solutions = { ...job, title: "Solutions Architect", workplaceType: "Hybrid", skills: ["LLMs", "RAG"] };
     expect(matchesJobFilters(fde, filters)).toBe(true);
@@ -70,7 +70,7 @@ describe("job search filters", () => {
     expect(matchesJobFilters({ ...london, remoteEligibility: remoteEligibility("Remote: Canada") }, { ...filters, workFromCountry: "Canada" })).toBe(true);
   });
 
-  it("requires resume relevance and ranks stronger skill overlap first within a location", () => {
+  it("requires resume relevance and ranks stronger skill overlap first", () => {
     const resumeFit = buildJobFitProfile("Backend Engineer. Built Python services with FastAPI and PostgreSQL.");
     const filters = { ...defaultJobSearchFilters, resumeFit, locations: ["Bengaluru"] };
     const best = { ...job, id: "best", skills: ["Python", "FastAPI", "PostgreSQL"], publishedAt: 1 };
@@ -78,7 +78,7 @@ describe("job search filters", () => {
     expect(matchesJobFilters(best, filters)).toBe(true);
     expect(matchesJobFilters({ ...best, title: "Account Executive" }, filters)).toBe(false);
     expect(matchesJobFilters({ ...best, skills: ["Java", "Ruby", "Kubernetes"] }, filters)).toBe(false);
-    expect(groupJobsByLocation([second, best].map((item) => rankJob(item, resumeFit)), filters.locations)[0].jobs.map(({ id }) => id))
+    expect([second, best].map((item) => rankJob(item, resumeFit)).sort(compareJobListings).map(({ id }) => id))
       .toEqual(["best", "second"]);
   });
   it("does not confuse a partial country name or combine distinct locations", () => {
@@ -92,18 +92,30 @@ describe("job search filters", () => {
     expect(matchesJobFilters({ ...job, locations: ["Gurgaon, India"] }, { ...filters, locations: ["Gurugram"] })).toBe(true);
   });
 
-  it("matches any selected place and groups each posting once in priority order", () => {
-    const indiaOnly = { ...job, id: "india-only", locations: ["Bengaluru, India"], publishedAt: 2 };
-    const ukOnly = { ...job, id: "uk-only", locations: ["London, United Kingdom"] };
-    const multiple = { ...job, id: "multiple", locations: ["London, United Kingdom", "Bengaluru, India"], publishedAt: 1 };
-    const locations = ["India", "London"];
-    const filters = { ...defaultJobSearchFilters, locations };
-    expect(matchesJobFilters(ukOnly, filters)).toBe(true);
-    expect(matchesJobFilters(ukOnly, { ...filters, locations: ["India"] })).toBe(false);
-    const grouped = groupJobsByLocation([ukOnly, multiple, indiaOnly], locations);
-    expect(grouped.map(({ label, jobs }) => [label, jobs.map(({ id }) => id)])).toEqual([
-      ["India", ["india-only", "multiple"]], ["London", ["uk-only"]],
+  it("matches any selected place and shows a job listed once per city once", () => {
+    const london = { ...job, id: "london", locations: ["London, United Kingdom"] };
+    const pune = { ...job, id: "pune", locations: ["Pune, India"] };
+    const filters = { ...defaultJobSearchFilters, locations: ["India", "London"] };
+    expect(matchesJobFilters(london, filters)).toBe(true);
+    expect(matchesJobFilters(london, { ...filters, locations: ["India"] })).toBe(false);
+    expect(mergePlaces([pune, london, { ...pune, id: "other", title: "Data engineer" }]).map(({ id, locations }) => [id, locations])).toEqual([
+      ["pune", ["Pune, India", "London, United Kingdom"]], ["other", ["Pune, India"]],
     ]);
+  });
+
+  it("searches the title, company and skills, and filters by kind of work", () => {
+    const listed = { ...job, board: "Groww", skills: ["Kubernetes"] };
+    const find = (keywords: string) => matchesJobFilters(listed, { ...defaultJobSearchFilters, keywords });
+    expect([find("groww"), find("kubernetes backend"), find("groww designer")]).toEqual([true, true, false]);
+    expect(matchesJobFilters(listed, { ...defaultJobSearchFilters, roles: ["software"] })).toBe(true);
+    expect(matchesJobFilters(listed, { ...defaultJobSearchFilters, roles: ["sales"] })).toBe(false);
+  });
+
+  it("judges experience by the title when the posting states no years", () => {
+    const fits = (title: string, experience: string) =>
+      matchesJobFilters({ ...job, title, minimumYears: null }, { ...defaultJobSearchFilters, experience });
+    expect([fits("Software Engineer Intern", "0"), fits("Senior Engineer", "1"), fits("Staff Engineer", "5"), fits("Product Manager", "1")])
+      .toEqual([true, false, false, true]);
   });
 
   it("restores existing single-location settings and leaves role search optional", () => {

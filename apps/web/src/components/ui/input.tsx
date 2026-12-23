@@ -10,7 +10,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
       ref={ref}
       type={type}
       className={cn(
-        controlClass, "h-10 min-w-0",
+        controlClass, "h-11 min-w-0 sm:h-10",
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      controlClass, "h-10 min-w-0",
+      controlClass, "h-11 min-w-0 sm:h-10",
       className,
     )}
     {...props}

@@ -69,6 +69,7 @@ export function CodeEditor({ language, code, onChange, height = 320 }: {
           colors: {
             "editor.background": "#202020",
             "editor.foreground": "#f5f5f5",
+            "editorLineNumber.foreground": "#9a9a9a",
             "editor.selectionBackground": brand,
             "editor.inactiveSelectionBackground": "#404040",
             "editorSuggestWidget.selectedBackground": brand,

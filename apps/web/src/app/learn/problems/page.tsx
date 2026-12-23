@@ -28,10 +28,10 @@ function Problems({ topics }: { topics: Topic[] }) {
           <p className="text-sm font-medium">{solved} of {keys.length} solved</p>
           <Progress label="Problems solved" value={100 * solved / keys.length} />
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Level">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Level">
           {(["all", ...LEVELS] as const).map((id) => (
             <button key={id} type="button" aria-pressed={level === id} onClick={() => setLevel(id)}
-              className={cn("min-h-10 cursor-pointer rounded-full border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+              className={cn("min-h-11 shrink-0 cursor-pointer rounded-full border px-4 whitespace-nowrap sm:min-h-10 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 level === id ? "border-brand bg-brand text-white" : "bg-white text-slate-700 hover:border-brand")}>
               {id === "all" ? "All levels" : levelNames[id]}
             </button>

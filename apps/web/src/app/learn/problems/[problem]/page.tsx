@@ -82,7 +82,7 @@ function ProblemView({ problem, next }: { problem: Problem; next?: { id: string;
       {solved && (
         <Alert variant="success" className="flex flex-wrap items-center justify-between gap-3">
           <span className="font-semibold">Every test passed. Say out loud how it works and what it costs in time and memory.</span>
-          <Link href={next ? `/learn/problems/${next.id}` : "/learn/problems"} className={cn(buttonVariants())}>
+          <Link href={next ? `/learn/problems/${next.id}` : "/learn/problems"} className={cn(buttonVariants(), "whitespace-normal")}>
             {next ? `Next: ${next.title}` : "All problems"} <ArrowRight className="size-4" />
           </Link>
         </Alert>

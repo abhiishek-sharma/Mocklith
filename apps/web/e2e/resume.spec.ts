@@ -12,12 +12,13 @@ test("workspace navigation fits a phone and returns focus on Escape", async ({ p
   await expect(preview.getByText("Example GitHub evidence")).toBeVisible();
 
   await page.getByRole("link", { name: "Open Dashboard" }).click();
-  await expect(page.getByRole("heading", { name: "Candidate Dashboard" })).toBeVisible();
-  const toggle = page.getByRole("button", { name: "Open navigation menu" });
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  const toggle = page.getByRole("button", { name: "More" });
   await toggle.click();
   const menu = page.getByRole("dialog", { name: "Navigation menu" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Main pages", includeHidden: true }).getByRole("link", { name: "Home", includeHidden: true }))
+    .toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(toggle).toBeFocused();

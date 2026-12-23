@@ -217,7 +217,7 @@ export default function ResumePage() {
                     setResumeSource({ sourceType: "text" });
                     setReview(null);
                   }}
-                  className="mt-1"
+                  className="mt-1 max-sm:h-40"
                   rows={9}
                   disabled={busy !== null}
                 />

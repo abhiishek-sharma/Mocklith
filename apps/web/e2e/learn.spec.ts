@@ -74,7 +74,7 @@ test("a student follows a plan, runs a lesson's code and gets the answer graded"
   await expect(page.getByText("88", { exact: true })).toBeVisible();
 
   await page.goto("/learn/python");
-  await expect(page.getByRole("button", { name: "Go to Basic, 2 of 2 done" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Basic 2 of 2 done, Go to" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/learn/python/generators");
 });
 

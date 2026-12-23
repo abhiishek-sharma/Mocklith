@@ -122,7 +122,7 @@ function LessonView({ subject, lesson }: { subject: Subject<Lesson>; lesson: Les
             <Button size="lg" variant="outline" onClick={() => void finish("again")}><RotateCcw className="size-4" /> Show it again later</Button>
           </>
         ) : (
-          <Link href={nextHref} className={cn(buttonVariants({ size: "lg", variant: feedback ? "default" : "outline" }))}>
+          <Link href={nextHref} className={cn(buttonVariants({ size: "lg", variant: feedback ? "default" : "outline" }), "py-2.5 whitespace-normal")}>
             {following ? `Next: ${following.title}` : `Back to ${subject.title}`} <ArrowRight className="size-4 shrink-0" />
           </Link>
         )}

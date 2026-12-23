@@ -38,7 +38,7 @@ export function Stage({ levels, standing, onPick, pickLabel }: {
           return (
             <li key={level}>
               {onPick ? (
-                <button type="button" aria-label={`${pickLabel ?? "Show"} ${levelNames[level]}, ${levels[index].done} of ${levels[index].total} done`}
+                <button type="button" aria-label={`${levelNames[level]} ${levels[index].done} of ${levels[index].total} done, ${pickLabel ?? "show"}`}
                   onClick={() => onPick(index)}
                   className={cn(style, "cursor-pointer hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white")}>
                   {content}

@@ -145,89 +145,34 @@ Lessons and problems are Markdown files in `apps/api/app/curriculum/tracks` and 
 2. Select **Export GitHub JSON** to download profile data, owned repository metadata, branch heads, and published commits GitHub attributes to the account. Commits reachable from multiple branches are deduplicated within each repository. The import covers owned repositories visible to the request. Contributions to repositories owned by other accounts, local commits, and unreachable history are outside that scope. GitHub rate limits or the import limits (1,000 requests, 50,000 commits, or three minutes) can produce a partial export, which the app labels.
 3. Upload or paste your resume and select **Review Resume**. The AI sees the resume and a short summary of up to ten repositories, which may be private if you imported them. GitHub tokens and the full history are kept out of the AI request. **Download sb2nov LaTeX** provides `main.tex`. Upload it to Overleaf and select **XeLaTeX**. The draft uses the [RenderCV sb2nov layout](https://www.overleaf.com/latex/templates/rendercv-sb2nov-theme/gdspgtsnfncm).
 
-## Find and track job applications
+## Find and track jobs
 
-Open **Jobs** from the homepage or **Job Dashboard** from the sidebar to browse
-live openings without uploading a resume. The dashboard opens with listings
-from employer career sites powered by Greenhouse, Ashby, Lever, Workable, and
-SmartRecruiters. The employer list includes AI teams such as Sarvam AI,
-Anthropic, Scale AI, Cohere, LangChain, and Baseten, along with India listings
-from Freshworks, Eurofins, and Version 1. Disable
-**Employer career sites only** to include [Arbeitnow](https://www.arbeitnow.com/),
-[Jobicy](https://jobicy.com/), [Himalayas](https://himalayas.app/),
-[Remote OK](https://www.remoteok.com/faq), [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed),
-[Working Nomads](https://www.workingnomads.com/), [Remotive](https://github.com/remotive-com/remote-jobs-api),
-and [Youth4work](https://mcp.youth4work.com/docs) for India searches.
-New searches include these public portals by default. Add cities,
-countries, or **Remote** in priority order. Set the country you work from, which
-defaults to India. **UK remote** requires a UK listing with evidence that remote
-work is allowed from your country. The same format works with other countries.
-Upload a resume to filter and rank by the roles and skills found in it. Use
-role keywords, experience, work mode, posting date, and a target annual salary
-to narrow the matches. Select **Employer career sites only** to search the
-connected employer boards directly. The posting-date filter requires a published date.
-A listing that matches several places appears under the first match.
+Open **Jobs** to see openings in India, and remote ones you can do from India. No resume or key is needed.
 
-Choose **AI & FDE jobs in India** to search for applied AI, forward-deployed,
-model evaluation, and AI solutions roles in India or open to remote workers in
-India. The preset searches employer sites and job portals together. You can
-change the country or disable the applied AI filter to search other roles.
-Use **All jobs in India** to start a fresh India search without resume or
-specialty filters. The first search includes enabled portal feeds. The
-**Search on** row opens Naukri, Indeed, Instahyre, or LinkedIn directly and
-works without configuring a provider.
+Mocklith reads the public job lists on the career pages of more than 450 companies, such as Razorpay, Groww, Meesho, Swiggy, Stripe and Databricks. `apps/web/src/lib/job-boards.ts` holds the list, and you can add a company whose page runs on Greenhouse, Ashby, Lever, Workable or SmartRecruiters with one line. Searches also include [Arbeitnow](https://www.arbeitnow.com/), [Jobicy](https://jobicy.com/), [Himalayas](https://himalayas.app/), [Remote OK](https://www.remoteok.com/faq), [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed), [Working Nomads](https://www.workingnomads.com/), [Remotive](https://github.com/remotive-com/remote-jobs-api) and, for India, [Youth4work](https://mcp.youth4work.com/docs).
 
-To bring LinkedIn listings into Mocklith, set `SERPAPI_API_KEY` in the server
-environment or `apps/web/.env.local`, restart the server, and enable
-**Include LinkedIn jobs** with employer-only mode off. LinkedIn results come
-through SerpApi and open on LinkedIn. Mocklith refreshes each LinkedIn query at
-most hourly during active browsing or on your scheduled job watch. It searches
-the past week across up to three selected markets. Uncached requests use your
-SerpApi quota. LinkedIn's search result cards may omit experience, salary, and
-remote eligibility, which Mocklith leaves unspecified in that case.
-To check with the browser closed, choose **Every 5 minutes** in **Job watch**
-while the Mocklith server stays running. The watch uses each provider's
-refresh interval for upstream calls.
+- **Search** by job title, skill or company, in one or more places separated by commas. **Remote** finds jobs you can do from the country you work from, and **UK remote** limits those to one market.
+- **Filter** by kind of work, experience, remote or office, and posting date. **More filters** has pay, the country you work from, and career pages only. Each choice searches at once. When a posting states no years, Mocklith goes by a title such as Senior or Intern.
+- **Match my resume** keeps jobs that share a role and skills with your resume, best match first. The file stays in your browser, and only the roles and skills found in it are sent to your Mocklith server.
+- **Practice an interview for this job**, under **Details**, saves the description and opens the interview setup.
+- **Saved** holds the jobs you keep, with a status and notes for each.
+- **Alerts** repeats your search while the Mocklith server runs, even with the page closed, and marks what is new. Each browser has its own alert, and one that nobody opens for 30 days ends.
 
-**Browse jobs** checks for updates every 20 seconds while the tab is visible.
-Employer feeds are checked on this cycle. Arbeitnow, Remote OK, We Work Remotely,
-Working Nomads, and Youth4work refresh every five minutes. Remotive refreshes
-every six hours under its API guidance. The other enabled portals refresh
-hourly. A successful fetch replaces that source's results so listings that
-disappear from its feed drop out of Browse and Job watch. If a feed fails,
-Mocklith can briefly reuse its last successful results while it retries.
-Tracking records in Saved jobs and Applications remain available.
+The first search after the server starts takes up to a minute or two to read every career page, and jobs appear as they come in. After that each page is checked again every 30 minutes while someone is searching.
 
-Use the Google Jobs links for wider web discovery. To bring Google Jobs results
-into Mocklith itself, set `SERPAPI_API_KEY` in the environment before starting
-Mocklith, or in `apps/web/.env.local` in a source checkout, and restart the server.
-The integration sends job search terms and location to SerpApi. Keep the key
-server-side and check your provider quota before enabling the background watch.
+### Closed jobs
 
-Optional wider coverage uses keys set in the same server environment.
-`JOOBLE_INDIA_API_KEY` connects [Jooble India](https://in.jooble.org/api/about).
-`JSEARCH_API_KEY` connects [JSearch](https://www.openwebninja.com/api/jsearch/docs).
-For India, Mocklith requests publisher-specific results for Naukri, Indeed,
-and Instahyre, and LinkedIn when the dedicated connector is inactive. These
-queries cover listings that the provider indexes. Each query uses the account's
-quota, and direct portal search is available alongside the results.
+A job that is no longer on its employer's page leaves the list at the next check. If a page can't be reached for two hours, its jobs are dropped too, because they may have closed. Listings from other job boards go when they expire or after 45 days. In **Saved**, jobs that closed are marked, and you can remove them together.
 
-In **Job watch**, choose **Start watch** to keep looking in the background with your current
-filters and resume match profile. Update the watch after replacing your resume.
-The watch stores discovered leads on disk and works while the
-Mocklith server runs and the machine is awake. It checks again when the server
-returns after a missed interval. The browser can be closed. Each browser has its own watch, and one that nobody opens for
-30 days ends. **New in last check**
-shows the matches added by the latest successful scan.
+### More job sources
 
-Open **Job details and resume fit** to see the available description and compare
-its recognized keywords with your resume. Choose **Save job description for
-practice** to load it later from the saved descriptions on the interview setup
-page. Use **Open application** to apply at the source. Jobs you bookmark appear
-in **Saved jobs** until you mark them as submitted or update their status, then
-they appear in **Applications** with any recruiter feedback. To remove a
-bookmark, use **Remove** beside it in **Saved jobs**. Mocklith keeps the
-resume file and tracker on your device.
+**Search more job sites** opens a web-wide job search with your words and place. To bring wider results into Mocklith itself, set any of these in the server environment, or in `apps/web/.env.local` in a source checkout, and restart the server. Each sends your search words and place to that service and uses your account's quota there.
+
+| Variable | Adds |
+| --- | --- |
+| `SERPAPI_API_KEY` | Web-wide job results through [SerpApi](https://serpapi.com/) |
+| `JSEARCH_API_KEY` | Jobs from many job portals through [JSearch](https://www.openwebninja.com/api/jsearch/docs) |
+| `JOOBLE_INDIA_API_KEY` | Jobs in India through [Jooble](https://in.jooble.org/api/about) |
 
 ## Host it for a class
 

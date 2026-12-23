@@ -1,5 +1,8 @@
 import { canWorkRemotelyFrom, countryName, isInMarket, remoteMarket, type RemoteEligibility } from "./job-eligibility";
-import { appliedAIRelevance, jobFit, resumeRoleQueries, type JobFitProfile } from "./job-fit";
+import { appliedAIRelevance, jobFit, jobInRole, resumeRoleQueries, type JobFitProfile } from "./job-fit";
+
+/** The source of every job that was read from an employer's own career page. */
+export const employerSource = "Employer career sites";
 
 export const jobWorkModes = ["Remote", "Hybrid", "On-site"] as const;
 export type JobWorkMode = (typeof jobWorkModes)[number];
@@ -33,6 +36,8 @@ export interface JobSearchFilters {
   employerOnly?: boolean;
   appliedAI?: boolean;
   linkedIn?: boolean;
+  /** Kinds of work, such as "software" or "data". */
+  roles?: string[];
 }
 
 export const defaultJobSearchFilters: JobSearchFilters = {
@@ -40,12 +45,8 @@ export const defaultJobSearchFilters: JobSearchFilters = {
   workFromCountry: "India",
 };
 
-export function withIndiaAIFocus(filters: JobSearchFilters): JobSearchFilters {
-  return {
-    ...filters, appliedAI: true, employerOnly: false, linkedIn: filters.linkedIn ?? true, keywords: "", locations: ["India", "Remote"],
-    workFromCountry: "India", workplace: undefined,
-  };
-}
+/** What a person sees before they choose filters of their own. */
+export const startingJobFilters: JobSearchFilters = { ...defaultJobSearchFilters, locations: ["India", "Remote"], linkedIn: true };
 
 export interface JobPosting {
   id: string;
@@ -54,6 +55,8 @@ export interface JobPosting {
   source?: string;
   platform?: string;
   description?: string;
+  /** The description in packed form, on the server only. */
+  packedDescription?: Uint8Array;
   locations: string[];
   workplaceType: string;
   minimumYears: number | null;
@@ -73,8 +76,13 @@ export interface JobSearchResult {
   jobs: JobPosting[];
   sources: string[];
   unavailable: string[];
-  linkedInConfigured?: boolean;
-  portalIndexConfigured?: boolean;
+  /** Career pages read so far, out of all of them, and whether more are on their way. */
+  employers?: { read: number; total: number; loading: boolean };
+}
+
+export interface JobSearchPage extends JobSearchResult {
+  /** How many jobs match in all. jobs holds the first of them. */
+  total: number;
 }
 
 export interface JobWatchStatus {
@@ -111,6 +119,15 @@ export function getMinimumYears(description: string): number | null {
   );
   const minimums = Array.from([...matches, ...ranges], (match) => Number(match[1] ?? match[2]));
   return minimums.length ? Math.max(...minimums) : null;
+}
+
+/** The fewest years that a job title such as "Senior Engineer" or "Intern" usually asks for. */
+function titleYears(title: string): number | null {
+  if (/\b(?:intern(?:ship)?|trainee|apprentice|fresher|graduate|entry[ -]level|junior|jr)\b/i.test(title)) return 0;
+  if (/\b(?:principal|distinguished|director|head of|vp|vice president|chief)\b/i.test(title)) return 10;
+  if (/\b(?:staff|lead|(?<!product |project |program |account |success |marketing |community )manager)\b/i.test(title)) return 6;
+  if (/\b(?:senior|sr)\b/i.test(title)) return 4;
+  return null;
 }
 
 function words(value: string): string[] {
@@ -180,7 +197,8 @@ function preferredLocation(job: JobPosting, locations: string[], workFromCountry
 
 export function matchesJobFilters(job: JobPosting, filters: JobSearchFilters, now = Date.now()): boolean {
   if (job.expiresAt !== undefined && job.expiresAt <= now) return false;
-  if (filters.employerOnly && job.source !== "Employer career sites") return false;
+  if (filters.employerOnly && job.source !== employerSource) return false;
+  if (filters.roles?.length && !filters.roles.some((role) => jobInRole(job.title, role))) return false;
   if (filters.postedWithinDays && (!job.publishedAt || job.publishedAt > now ||
     job.publishedAt < now - filters.postedWithinDays * 86_400_000)) return false;
   if (filters.workplace && jobWorkMode(job.workplaceType) !== filters.workplace) return false;
@@ -189,20 +207,25 @@ export function matchesJobFilters(job: JobPosting, filters: JobSearchFilters, no
   if (filters.appliedAI && job.workplaceType === "Remote" &&
     !canWorkRemotelyFrom(job.remoteEligibility, filters.workFromCountry ?? "India")) return false;
   if (filters.locations.length && preferredLocation(job, filters.locations, filters.workFromCountry) === -1) return false;
-  const title = titleWords(job.title);
-  if (titleWords(filters.keywords).some((word) => !title.includes(word))) return false;
+  const wanted = titleWords(filters.keywords);
+  if (wanted.length) {
+    const listed = titleWords([job.title, job.board, ...(job.skills ?? [])].join(" "));
+    if (wanted.some((word) => !listed.includes(word))) return false;
+  }
   if (filters.resumeFit && !jobFit(filters.resumeFit, job.title, job.skills).score) return false;
   if (filters.experience !== "") {
-    if (job.minimumYears === null && !filters.includeUnknownExperience) return false;
-    if (job.minimumYears !== null && job.minimumYears > Number(filters.experience)) return false;
+    const needed = job.minimumYears ?? titleYears(job.title);
+    if (needed === null && !filters.includeUnknownExperience) return false;
+    if (needed !== null && needed > Number(filters.experience)) return false;
   }
   return filters.salary === "" || job.annualSalaries.some(({ currency, minimum, maximum }) =>
     currency === filters.currency.toUpperCase() && (maximum ?? minimum ?? -1) >= Number(filters.salary),
   );
 }
 
-export function jobRoleQueries(filters: Pick<JobSearchFilters, "appliedAI" | "resumeFit">): string[] {
+export function jobRoleQueries(filters: Pick<JobSearchFilters, "appliedAI" | "resumeFit" | "roles">): string[] {
   if (filters.appliedAI) return ["AI engineer", "forward deployed engineer", "AI solutions architect"];
+  if (filters.roles?.length) return resumeRoleQueries({ roles: filters.roles, skills: [] });
   return filters.resumeFit ? resumeRoleQueries(filters.resumeFit) : [];
 }
 
@@ -218,19 +241,13 @@ export function compareJobListings(left: JobPosting, right: JobPosting): number 
     (right.publishedAt ?? 0) - (left.publishedAt ?? 0) || left.title.localeCompare(right.title);
 }
 
-export function groupJobsByLocation(jobs: JobPosting[], locations: string[], workFromCountry?: string): { label: string; jobs: JobPosting[] }[] {
-  const groups = new Map<string, JobPosting[]>(locations.map((location) => [location, []]));
+/** Show a job that an employer lists once per city as one job with all its places. */
+export function mergePlaces(jobs: JobPosting[]): JobPosting[] {
+  const merged = new Map<string, JobPosting>();
   for (const job of jobs) {
-    const label = locations.length ? locations[preferredLocation(job, locations, workFromCountry)] : job.locations[0] || "Location not listed";
-    if (!label) continue;
-    const matching = groups.get(label);
-    if (matching) matching.push(job);
-    else groups.set(label, [job]);
+    const key = `${job.board}\n${job.title}`.toLowerCase();
+    const first = merged.get(key);
+    merged.set(key, first ? { ...first, locations: [...new Set([...first.locations, ...job.locations])] } : job);
   }
-  const nonempty = [...groups].filter(([, matches]) => matches.length > 0);
-  if (!locations.length) nonempty.sort(([left], [right]) => left.localeCompare(right));
-  return nonempty.map(([label, matches]) => ({
-    label,
-    jobs: matches.sort(compareJobListings),
-  }));
+  return [...merged.values()];
 }

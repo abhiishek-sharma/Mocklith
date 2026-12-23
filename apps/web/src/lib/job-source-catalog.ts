@@ -25,18 +25,3 @@ const portalDomains: Record<IndiaJobPortal, string> = {
 export function jobPortalFromHost(hostname: string): IndiaJobPortal | undefined {
   return indiaJobPortals.find((portal) => hostname === portalDomains[portal] || hostname.endsWith(`.${portalDomains[portal]}`));
 }
-
-export function indiaPortalSearchUrl(portal: IndiaJobPortal, keywords: string): string {
-  switch (portal) {
-    case "Naukri": {
-      const role = keywords.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      return `https://www.naukri.com/${role ? `${role}-` : ""}jobs?jobAge=1`;
-    }
-    case "Indeed":
-      return `https://in.indeed.com/jobs?${new URLSearchParams({ q: keywords, l: "India", fromage: "1" })}`;
-    case "Instahyre":
-      return "https://www.instahyre.com/";
-    case "LinkedIn":
-      return `https://www.linkedin.com/jobs/search/?${new URLSearchParams({ keywords, location: "India", f_TPR: "r86400" })}`;
-  }
-}
