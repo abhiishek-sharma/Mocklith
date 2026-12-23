@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { exportLocalBackupWithoutSecrets } from "@/lib/db/dexie";
+import { fetchJobWatch } from "@/lib/job-watch-client";
 import { useAppStore } from "@/stores/app-store";
 import type { CodingLanguage, InterviewIntensity, InterviewType } from "@/types/mocklith";
 
@@ -33,11 +34,7 @@ export default function SettingsPage() {
     setNotice(null);
     setError(null);
     try {
-      const response = await fetch("/api/jobs/watch", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: "null",
-      });
+      const response = await fetchJobWatch({ method: "PUT", body: "null" });
       if (!response.ok) throw new Error("Could not clear the job watch.");
       await clearAllData();
       setConfirmClear(false);

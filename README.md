@@ -210,7 +210,8 @@ In **Job watch**, choose **Start watch** to keep looking in the background with 
 filters and resume match profile. Update the watch after replacing your resume.
 The watch stores discovered leads on disk and works while the
 Mocklith server runs and the machine is awake. It checks again when the server
-returns after a missed interval. The browser can be closed. **New in last check**
+returns after a missed interval. The browser can be closed. Each browser has its own watch, and one that nobody opens for
+30 days ends. **New in last check**
 shows the matches added by the latest successful scan.
 
 Open **Job details and résumé fit** to see the available description and compare

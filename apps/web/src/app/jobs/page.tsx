@@ -15,6 +15,7 @@ import { extractDocument } from "@/lib/document-upload";
 import { countryName } from "@/lib/job-eligibility";
 import { buildJobFitProfile, resumeRoleQueries, type JobFitProfile } from "@/lib/job-fit";
 import { indiaJobPortals, indiaPortalSearchUrl, portalRefreshMinutes } from "@/lib/job-source-catalog";
+import { fetchJobWatch } from "@/lib/job-watch-client";
 import {
   addJobLocation,
   compareJobListings,
@@ -216,7 +217,7 @@ export default function JobsPage() {
     const controller = new AbortController();
     async function refresh() {
       try {
-        const response = await fetch("/api/jobs/watch", { signal: controller.signal, cache: "no-store" });
+        const response = await fetchJobWatch({ signal: controller.signal });
         setWatch(await readApiResult<JobWatchStatus>(response, "Could not check the job watch."));
       } catch {
         // The manual job search remains usable if watch storage is unavailable.
@@ -335,9 +336,8 @@ export default function JobsPage() {
         ...filtersForWatch,
         resumeFit: useResume && resume ? await matchingProfile() : undefined,
       };
-      const response = await fetch("/api/jobs/watch", {
+      const response = await fetchJobWatch({
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(selected ? { filters: selected, hours: watchHours ?? watch?.settings?.hours ?? quickWatchHours } : null),
       });
       const status = await readApiResult<JobWatchStatus>(response, "Could not update the job watch.");

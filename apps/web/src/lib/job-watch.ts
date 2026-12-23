@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -43,22 +43,27 @@ const runtime = globalThis as typeof globalThis & {
   mocklithJobWatchStorage?: Promise<void>;
 };
 const retryInterval = 15 * 60_000;
+// People leave without stopping their watch. One that nobody has opened for this long ends.
+const unseenLimit = 30 * 24 * 60 * 60_000;
 
-function watchDir() {
-  return join(process.env.MOCKLITH_DATA_DIR || join(homedir(), ".mocklith"), "job-watch");
+/** Each browser has its own watch, so people who share a server do not see or replace each other's. */
+export const watchOwnerPattern = /^[\w-]{16,64}$/;
+
+function watchDir(owner: string) {
+  return join(process.env.MOCKLITH_DATA_DIR || join(homedir(), ".mocklith"), "job-watch", owner);
 }
 
-async function readState<T>(name: string): Promise<T | null> {
+async function readState<T>(owner: string, name: string): Promise<T | null> {
   try {
-    return JSON.parse(await readFile(join(watchDir(), name), "utf8")) as T;
+    return JSON.parse(await readFile(join(watchDir(owner), name), "utf8")) as T;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
 }
 
-async function writeState(name: string, value: unknown) {
-  const dir = watchDir();
+async function writeState(owner: string, name: string, value: unknown) {
+  const dir = watchDir(owner);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const tmp = join(dir, randomUUID() + ".tmp");
   try {
@@ -69,9 +74,9 @@ async function writeState(name: string, value: unknown) {
   }
 }
 
-async function readWatch() {
-  const settings = await readState<Settings>("settings.json");
-  const scan = settings ? await readState<ScanState>("results.json") : null;
+async function readWatch(owner: string) {
+  const settings = await readState<Settings>(owner, "settings.json");
+  const scan = settings ? await readState<ScanState>(owner, "results.json") : null;
   return { settings, scan: scan?.revision === settings?.revision ? scan : null };
 }
 
@@ -80,8 +85,21 @@ function nextAttempt(settings: Settings, scan: ScanState) {
   return scan.attemptedAt + (scan.error ? Math.min(retryInterval, interval) : interval);
 }
 
-export async function getWatchStatus(): Promise<JobWatchStatus> {
-  const { settings, scan } = await readWatch();
+/** Hand the one watch that earlier versions kept to the first browser that asks. */
+async function adoptEarlierWatch(owner: string) {
+  if (!owner || !(await readState<Settings>("", "settings.json")) || (await readState<Settings>(owner, "settings.json"))) return;
+  await mkdir(watchDir(owner), { recursive: true, mode: 0o700 });
+  for (const name of ["results.json", "settings.json"]) {
+    await rename(join(watchDir(""), name), join(watchDir(owner), name)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+  }
+}
+
+export async function getWatchStatus(owner = ""): Promise<JobWatchStatus> {
+  await updateStorage(() => adoptEarlierWatch(owner));
+  const { settings, scan } = await readWatch(owner);
+  if (settings) await utimes(join(watchDir(owner), "settings.json"), new Date(), new Date()).catch(() => {});
   const openJobs = scan?.latest && settings ? scan.latest.jobs.filter((job) => matchesJobFilters(job, settings.filters)) : [];
   const openIds = new Set(openJobs.map(({ id }) => id));
   return {
@@ -102,16 +120,17 @@ function updateStorage(action: () => Promise<void>): Promise<void> {
   return update;
 }
 
-export function saveWatch(value: z.infer<typeof watchSettingsSchema> | null) {
+export function saveWatch(value: z.infer<typeof watchSettingsSchema> | null, owner = "") {
   return updateStorage(async () => {
+    await adoptEarlierWatch(owner);
     if (value) {
-      const current = await readState<Settings>("settings.json");
+      const current = await readState<Settings>(owner, "settings.json");
       const sameFilters = current && JSON.stringify(current.filters) === JSON.stringify(value.filters);
       const revision = sameFilters ? current.revision : randomUUID();
-      await writeState("settings.json", { ...value, revision });
+      await writeState(owner, "settings.json", { ...value, revision });
     } else {
-      await rm(join(watchDir(), "settings.json"), { force: true });
-      await rm(join(watchDir(), "results.json"), { force: true });
+      await rm(join(watchDir(owner), "settings.json"), { force: true });
+      await rm(join(watchDir(owner), "results.json"), { force: true });
     }
   });
 }
@@ -120,47 +139,59 @@ export async function runJobWatch() {
   if (runtime.mocklithJobWatchRunning) return;
   runtime.mocklithJobWatchRunning = true;
   try {
-    const { settings, scan } = await readWatch();
-    const attemptedAt = Date.now();
-    if (!settings || (scan && nextAttempt(settings, scan) > attemptedAt)) return;
-    let latest = scan?.latest ?? null;
-    let error: string | null = null;
-    try {
-      const { keywords, locations, workFromCountry, resumeFit, employerOnly, appliedAI, linkedIn } = settings.filters;
-      const found: JobSearchResult = await discoverJobs(
-        keywords, locations, workFromCountry, jobRoleQueries(settings.filters), employerOnly, true, linkedIn,
-      );
-      if (!found.sources.length) throw new Error("No sources available");
-      const previous = latest?.jobs ?? [];
-      const previousIds = new Set(previous.map(({ id }) => id));
-      const current = new Map<string, JobPosting>();
-      const discoveredIds = new Set<string>();
-      for (const job of found.jobs) {
-        if (matchesJobFilters(job, settings.filters, attemptedAt)) {
-          current.set(job.id, rankJob(job, resumeFit, appliedAI));
-          if (!previousIds.has(job.id)) discoveredIds.add(job.id);
-        }
-      }
-      const jobs = [...current.values()].sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0) ||
-        (b.publishedAt ?? 0) - (a.publishedAt ?? 0)).slice(0, 500);
-      latest = {
-        ...found,
-        jobs,
-        newJobIds: jobs.flatMap(({ id }) => discoveredIds.has(id) ? [id] : []),
-        checkedAt: new Date().toISOString(),
-      };
-    } catch {
-      error = `Job sources were unavailable. The watch will retry in ${Math.min(15, Math.round(settings.hours * 60))} minutes.`;
+    const entries = await readdir(watchDir(""), { withFileTypes: true }).catch(() => []);
+    const owners = entries.filter((entry) => entry.isDirectory() && watchOwnerPattern.test(entry.name)).map(({ name }) => name);
+    for (const owner of ["", ...owners]) {
+      // One unreadable watch must not hold up the others.
+      await checkWatch(owner).catch(() => console.warn("Mocklith could not check one job watch."));
     }
-    await updateStorage(async () => {
-      const currentSettings = await readState<Settings>("settings.json");
-      if (currentSettings?.revision === settings.revision) {
-        await writeState("results.json", { revision: settings.revision, attemptedAt, latest, error });
-      }
-    });
   } finally {
     runtime.mocklithJobWatchRunning = false;
   }
+}
+
+async function checkWatch(owner: string) {
+  const { settings, scan } = await readWatch(owner);
+  const attemptedAt = Date.now();
+  if (!settings) return;
+  const { mtimeMs } = await stat(join(watchDir(owner), "settings.json"));
+  if (attemptedAt - mtimeMs > unseenLimit) return saveWatch(null, owner);
+  if (scan && nextAttempt(settings, scan) > attemptedAt) return;
+  let latest = scan?.latest ?? null;
+  let error: string | null = null;
+  try {
+    const { keywords, locations, workFromCountry, resumeFit, employerOnly, appliedAI, linkedIn } = settings.filters;
+    const found: JobSearchResult = await discoverJobs(
+      keywords, locations, workFromCountry, jobRoleQueries(settings.filters), employerOnly, true, linkedIn,
+    );
+    if (!found.sources.length) throw new Error("No sources available");
+    const previous = latest?.jobs ?? [];
+    const previousIds = new Set(previous.map(({ id }) => id));
+    const current = new Map<string, JobPosting>();
+    const discoveredIds = new Set<string>();
+    for (const job of found.jobs) {
+      if (matchesJobFilters(job, settings.filters, attemptedAt)) {
+        current.set(job.id, rankJob(job, resumeFit, appliedAI));
+        if (!previousIds.has(job.id)) discoveredIds.add(job.id);
+      }
+    }
+    const jobs = [...current.values()].sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0) ||
+      (b.publishedAt ?? 0) - (a.publishedAt ?? 0)).slice(0, 500);
+    latest = {
+      ...found,
+      jobs,
+      newJobIds: jobs.flatMap(({ id }) => discoveredIds.has(id) ? [id] : []),
+      checkedAt: new Date().toISOString(),
+    };
+  } catch {
+    error = `Job sources were unavailable. The watch will retry in ${Math.min(15, Math.round(settings.hours * 60))} minutes.`;
+  }
+  await updateStorage(async () => {
+    const currentSettings = await readState<Settings>(owner, "settings.json");
+    if (currentSettings?.revision === settings.revision) {
+      await writeState(owner, "results.json", { revision: settings.revision, attemptedAt, latest, error });
+    }
+  });
 }
 
 export function startJobWatch() {

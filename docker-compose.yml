@@ -102,11 +102,18 @@ services:
     environment:
       PORT: 3100
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8100}
+      MOCKLITH_DATA_DIR: /data
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
+      JOOBLE_INDIA_API_KEY: ${JOOBLE_INDIA_API_KEY:-}
+      JSEARCH_API_KEY: ${JSEARCH_API_KEY:-}
+    volumes:
+      - mocklith_webdata:/data
     ports:
       - "${WEB_PORT:-3100}:3100"
 
 volumes:
   mocklith_pgdata:
+  mocklith_webdata:
 
 networks:
   sandbox_internal:

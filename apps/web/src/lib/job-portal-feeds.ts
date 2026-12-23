@@ -122,9 +122,11 @@ function parseRssItems(xml: string): RssItem[] {
   const fields = new Set(["title", "link", "pubDate", "region", "country", "description"]);
   let entry: RssItem | undefined;
   let field: string | undefined;
+  let isFeed = false;
   const parser = new SaxesParser();
   parser.on("doctype", () => { throw new Error("Unexpected document type in job feed"); });
   parser.on("opentag", ({ name }) => {
+    if (name === "channel") isFeed = true;
     if (name === "item") entry = {};
     else if (entry && fields.has(name)) field = name;
   });
@@ -141,6 +143,7 @@ function parseRssItems(xml: string): RssItem[] {
     if (name === field) field = undefined;
   });
   parser.write(xml).close();
+  if (!isFeed) throw new Error("The job feed answered with another page");
   return items;
 }
 

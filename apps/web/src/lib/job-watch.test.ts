@@ -99,4 +99,28 @@ describe("background job watch", () => {
     await runJobWatch();
     expect((await getWatchStatus()).latest?.jobs.map(({ id }) => id)).toEqual(["new"]);
   });
+
+  it("keeps the watches of people who share a server apart", async () => {
+    search.mockResolvedValue({ jobs: [], sources: ["Sample feed"], unavailable: [] });
+    const [asha, ravi] = ["asha-browser-0001", "ravi-browser-0002"];
+    await saveWatch({ filters: { ...defaultJobSearchFilters, keywords: "Backend" }, hours: 1 }, asha);
+    await saveWatch({ filters: { ...defaultJobSearchFilters, keywords: "Design" }, hours: 1 }, ravi);
+    await runJobWatch();
+    expect(search.mock.calls.map(([keywords]) => keywords).sort()).toEqual(["Backend", "Design"]);
+    await saveWatch(null, ravi);
+    expect((await getWatchStatus(asha)).settings?.filters.keywords).toBe("Backend");
+    expect((await getWatchStatus(ravi)).settings).toBeNull();
+  });
+
+  it("gives a watch from an earlier version to the first browser, and ends one nobody opens", async () => {
+    search.mockResolvedValue({ jobs: [], sources: ["Sample feed"], unavailable: [] });
+    await saveWatch({ filters: { ...defaultJobSearchFilters, keywords: "Backend" }, hours: 24 });
+    const owner = "asha-browser-0001";
+    expect((await getWatchStatus(owner)).settings?.filters.keywords).toBe("Backend");
+    expect((await getWatchStatus()).settings).toBeNull();
+    vi.setSystemTime(new Date("2027-01-25T06:00:00Z"));
+    await runJobWatch();
+    expect(search).not.toHaveBeenCalled();
+    expect((await getWatchStatus(owner)).settings).toBeNull();
+  });
 });
