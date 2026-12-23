@@ -188,6 +188,15 @@ def _planned_competency(
     return by_name.get(generated.strip().lower(), target)
 
 
+def _repeats(question: str, asked: str) -> bool:
+    """Tell whether two questions use nearly the same words, in any order."""
+    new, old = (
+        {word for word in re.findall(r"\w+", text.lower()) if len(word) > 3}
+        for text in (question, asked)
+    )
+    return min(len(new), len(old)) > 3 and len(new & old) >= 0.75 * min(len(new), len(old))
+
+
 def _coding_task_for(generated: GeneratedQuestionOutput, competency: str) -> CodingTask:
     """Return the question's coding task, or an open-ended one when the model left it out."""
     task = generated.coding_task or CodingTask(
@@ -481,9 +490,11 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
         assessment.evidence_summary,
     )
     state.competency_coverage = updated_coverage
-    state.current_difficulty = adjust_difficulty(
-        state.current_difficulty, assessment.recommended_difficulty_delta
-    )
+    delta = assessment.recommended_difficulty_delta
+    if STRENGTH_RANK[assessment.evidence_strength] < STRENGTH_RANK["partial"]:
+        # Smaller models recommend harder questions even after an answer they found empty.
+        delta = min(delta, 0)
+    state.current_difficulty = adjust_difficulty(state.current_difficulty, delta)
 
     # 3. Decide explicit state transition
     action, next_stage_idx, next_streak, next_comp = decide_transition(
@@ -554,16 +565,31 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
         generated = GeneratedQuestionOutput(question=question, competency=topic)
         gen_meta = None
     else:
-        generated, gen_meta = await generate_structured_output(
-            req.provider_configs,
-            gen_messages,
-            GeneratedQuestionOutput,
-            task_type="interview_turn",
-            operation=f"interview_{action}",
-            preferred_config_id=req.preferred_config_id,
-            allow_fallback=req.allow_fallback,
-            coding_required=coding_needed,
-        )
+        # One more try when the model asks nearly the same thing again, then take what it gives.
+        for _ in range(2):
+            generated, gen_meta = await generate_structured_output(
+                req.provider_configs,
+                gen_messages,
+                GeneratedQuestionOutput,
+                task_type="interview_turn",
+                operation=f"interview_{action}",
+                preferred_config_id=req.preferred_config_id,
+                allow_fallback=req.allow_fallback,
+                coding_required=coding_needed,
+            )
+            if not any(_repeats(generated.question, asked) for asked in previous_questions):
+                break
+            gen_messages = [
+                *gen_messages,
+                ChatMessage(role="assistant", content=generated.question),
+                ChatMessage(
+                    role="user",
+                    content=(
+                        "That repeats an earlier question. Ask a clearly different question "
+                        f"about {next_comp}."
+                    ),
+                ),
+            ]
 
     state.status = "in_progress"
     state.current_question = generated.question

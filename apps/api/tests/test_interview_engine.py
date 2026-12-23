@@ -472,3 +472,30 @@ def test_stream_stays_alive_while_a_slow_model_thinks(monkeypatch: pytest.Monkey
     response = _post("turn/stream", state, candidate_answer="An answer")
     assert response.text.count(": waiting") >= 2
     assert "done waiting" in response.text
+
+
+def test_weak_answers_never_raise_the_difficulty(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = _sample_state()
+    _reply_in_turn(
+        monkeypatch,
+        {**STRONG, "evidence_strength": "weak", "recommended_difficulty_delta": 1},
+        {"question": "What does an index do?", "competency": "Databases"},
+    )
+    response = _post("turn", state, candidate_answer="Not sure how that works.")
+    assert response.json()["state"]["current_difficulty"] == state.current_difficulty
+
+
+def test_a_repeated_question_is_asked_for_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = "How would you design the HTTP methods and paths for a payments API?"
+    state = _sample_state()
+    state.turns[0].content = state.current_question = asked
+    operations = _reply_in_turn(
+        monkeypatch,
+        STRONG,
+        {"question": "How would you design HTTP methods and paths for the payments API?",
+         "competency": "Databases"},
+        {"question": "When does an index slow a table down?", "competency": "Databases"},
+    )  # fmt: skip
+    response = _post("turn", state, candidate_answer="With POST and an idempotency key.")
+    assert response.json()["state"]["current_question"] == "When does an index slow a table down?"
+    assert len(operations) == 3
