@@ -27,6 +27,7 @@
 
 - Expensive AI and code-execution endpoints enforce a sliding-window rate limiter per browser tab (`RATE_LIMIT_REQUESTS_PER_MINUTE`, default `60`) and per network address (`RATE_LIMIT_REQUESTS_PER_MINUTE_PER_ADDRESS`, default `3000`). Tabs are told apart by a random ID that is made anew on each page load and never stored.
 - Admin analytics endpoints (`/api/v1/admin/analytics`) require a signed timed Bearer token issued by `/api/v1/admin/login` against `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables. Sign-in is limited to 10 tries per minute and address.
+- A shared server refuses AI service addresses on private networks, so a visitor can’t use it to reach machines inside yours. It counts as shared once `API_CORS_ORIGINS` holds an address other than `localhost` or `127.0.0.1`. Allow single hosts with `ALLOWED_PRIVATE_AI_HOSTS`.
 - Refused requests are answered without repeating their content, which may hold an API key.
 - Code execution is isolated in `services/code-runner` and protected by `X-Code-Runner-Token` (`CODE_RUNNER_INTERNAL_TOKEN`).
 

@@ -9,30 +9,13 @@ from typing import Any
 
 import httpx
 
-from app.core.security import redact_secrets
 from app.providers.capabilities import classify_http_error, get_provider_capabilities
+from app.providers.errors import ProviderError
+from app.providers.network import provider_client
 from app.providers.schemas import ChatMessage, ErrorCategory, RuntimeProviderConfig
 
 GROQ_GPT_OSS_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
 GROQ_QWEN_MODEL = "qwen/qwen3.8-27b"
-
-
-class ProviderError(Exception):
-    """Structured error raised by provider adapters."""
-
-    def __init__(
-        self,
-        message: str,
-        category: ErrorCategory,
-        status_code: int | None = None,
-        retryable: bool = False,
-        retry_after_seconds: float | None = None,
-    ) -> None:
-        super().__init__(redact_secrets(message))
-        self.category = category
-        self.status_code = status_code
-        self.retryable = retryable
-        self.retry_after_seconds = retry_after_seconds
 
 
 class TruncatedOutputError(ProviderError):
@@ -93,6 +76,12 @@ class BaseProviderAdapter(ABC):
         timeout_seconds: float = 15.0,
     ) -> list[str]:
         """Discover available model IDs from the provider endpoint if supported."""
+
+
+def _client(
+    config: RuntimeProviderConfig, timeout: httpx.Timeout | float
+) -> httpx.AsyncClient:
+    return provider_client(config.base_url, timeout=timeout, verify=_SSL_CONTEXT)
 
 
 def _error_message(payload: object, fallback: str) -> str:
@@ -169,7 +158,7 @@ async def _post_json(
         timeout_seconds = LOCAL_REQUEST_TIMEOUT_SECONDS if local else REQUEST_TIMEOUT_SECONDS
     timeout = httpx.Timeout(timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_SSL_CONTEXT) as client:
+        async with _client(config, timeout) as client:
             resp = await client.post(url, headers=headers, json=body)
     except (httpx.ConnectTimeout, httpx.ConnectError) as exc:
         raise ProviderError(
@@ -339,7 +328,7 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         }
         try:
             async with (
-                httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client,
+                _client(config, timeout_seconds) as client,
                 client.stream(
                     "POST",
                     self._endpoint(config, "chat/completions"),
@@ -375,7 +364,7 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         timeout_seconds: float = 15.0,
     ) -> list[str]:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client:
+            async with _client(config, timeout_seconds) as client:
                 resp = await client.get(
                     self._endpoint(config, "models"),
                     headers=self._headers(config),
@@ -465,7 +454,7 @@ class AnthropicAdapter(BaseProviderAdapter):
         endpoint = f"{config.base_url.rstrip('/')}/messages"
         try:
             async with (
-                httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client,
+                _client(config, timeout_seconds) as client,
                 client.stream("POST", endpoint, headers=self._headers(config), json=body) as resp,
             ):
                 if resp.status_code >= 400:
@@ -494,7 +483,7 @@ class AnthropicAdapter(BaseProviderAdapter):
         timeout_seconds: float = 15.0,
     ) -> list[str]:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client:
+            async with _client(config, timeout_seconds) as client:
                 resp = await client.get(
                     f"{config.base_url.rstrip('/')}/models",
                     headers=self._headers(config),
@@ -596,7 +585,7 @@ class GeminiAdapter(BaseProviderAdapter):
         payload = self._build_payload(messages, temperature, max_tokens, False)
         try:
             async with (
-                httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client,
+                _client(config, timeout_seconds) as client,
                 client.stream(
                     "POST", endpoint, headers=self._headers(config), json=payload
                 ) as resp,
@@ -627,7 +616,7 @@ class GeminiAdapter(BaseProviderAdapter):
         timeout_seconds: float = 15.0,
     ) -> list[str]:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds, verify=_SSL_CONTEXT) as client:
+            async with _client(config, timeout_seconds) as client:
                 resp = await client.get(
                     f"{config.base_url.rstrip('/')}/models",
                     headers=self._headers(config),
