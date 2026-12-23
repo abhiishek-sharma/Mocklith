@@ -499,6 +499,8 @@ async def test_schema_is_part_of_one_leading_system_message(
     )
     assert result.title == "Engineer"
     assert [m["role"] for m in bodies[0]["messages"]] == ["system", "user"]
+    # Ollama holds any model to the schema, so a long reply cannot lose a bracket.
+    assert bodies[0]["response_format"]["json_schema"]["schema"]["title"] == "_SampleSchema"
 
 
 def test_suggested_models_match_the_shared_catalog() -> None:

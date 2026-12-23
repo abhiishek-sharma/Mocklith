@@ -202,8 +202,10 @@ def _repeats(question: str, asked: str) -> bool:
 
 CODING_TASK_RULES = (
     "Keep the task's prompt under 120 words and say what is read from stdin and what is printed. "
-    "Never give away the solution. Give 2-3 test_cases. Each stdin is plain lines of text or "
-    "numbers, not code, and each expected_stdout is exactly what a right program prints for it."
+    "One short program with the standard library alone solves it: no web server, database, "
+    "network or files. Never give away the solution. Give 2-3 test_cases. "
+    "Each stdin is plain lines of text or numbers, not code, and each expected_stdout is "
+    "exactly what a right program prints for it."
 )
 
 
