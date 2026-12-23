@@ -125,7 +125,12 @@ def _fit_choice(choices: tuple[Any, ...], value: Any) -> Any:
     word = value.strip().lower()
     word = _SYNONYMS.get(word, word)
     plain = re.sub(r"[^a-z0-9]+", "", word)
-    return next((c for c in choices if re.sub(r"[^a-z0-9]+", "", c.lower()) == plain), _MISSING)
+    known = {re.sub(r"[^a-z0-9]+", "", choice.lower()): choice for choice in choices}
+    if plain in known:
+        return known[plain]
+    # "Skills" for "Technical Skills", or "Work Experience" for "Experience".
+    close = [c for name, c in known.items() if len(plain) > 3 and (plain in name or name in plain)]
+    return close[0] if len(close) == 1 else known.get("other", _MISSING)
 
 
 def _fit_list(item_kind: Any, rules: list[Any], value: Any, fill_missing: bool) -> list[Any]:

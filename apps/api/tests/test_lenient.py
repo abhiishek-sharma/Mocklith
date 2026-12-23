@@ -5,6 +5,7 @@ from typing import Literal
 import pytest
 from pydantic import BaseModel, Field, ValidationError
 
+from app.analysis.resume_review import ResumeEdit
 from app.analysis.schemas import JDAnalysis
 from app.interview.schemas import AnswerAssessmentOutput, CodingTask, GeneratedQuestionOutput
 from app.providers.lenient import fit, read_json
@@ -105,3 +106,12 @@ def test_substance_is_never_made_up() -> None:
 
 def test_half_an_emoji_in_a_reply_is_dropped() -> None:
     assert read_json('{"a": "Great \\ud83d", "b": "\\ud83d\\ude80"}') == {"a": "Great ", "b": "🚀"}
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [("Skills", "Technical Skills"), ("Work Experience", "Experience"), ("Summary", "Other")],
+)
+def test_a_near_miss_finds_the_closest_choice(given: str, expected: str) -> None:
+    edit = {"section": given, "change": "Name the tools.", "reason": "It is vague."}
+    assert fit(ResumeEdit, edit).section == expected

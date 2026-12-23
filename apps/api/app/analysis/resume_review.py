@@ -1,6 +1,7 @@
 """Generate concise resume edits and render them in the sb2nov layout."""
 
 import json
+import re
 import unicodedata
 from typing import Annotated, Literal
 
@@ -29,6 +30,10 @@ class ResumeEdit(BaseModel):
     reason: Bullet
     repository: str = ""
     source_excerpt: str = ""
+
+
+class CheckedResumeEdit(ResumeEdit):
+    unsupported_figures: list[str] = Field(default_factory=list)
 
 
 class ResumeEntry(BaseModel):
@@ -96,12 +101,44 @@ async def review_resume(req: ResumeReviewRequest) -> dict:
     )
     repositories = {item.repository for item in req.evidence}
     source = " ".join(req.resume_text.split())
+    known = _figures(f"{source} {evidence}")
+    edits = []
     for edit in review.edits:
         if edit.repository not in repositories:
             edit.repository = ""
         excerpt = " ".join(edit.source_excerpt.split())
         edit.source_excerpt = excerpt if excerpt in source else ""
-    return {"edits": review.edits, "draft": review.draft, "latex": render_sb2nov(review.draft)}
+        edits.append(
+            CheckedResumeEdit(
+                **edit.model_dump(), unsupported_figures=_new_figures([edit.change], known)
+            )
+        )
+    draft_texts = [
+        text
+        for section in review.draft.sections
+        for entry in section.entries
+        for text in (entry.title, entry.subtitle, entry.dates, *entry.bullets)
+    ]
+    return {
+        "edits": edits,
+        "draft": review.draft,
+        "unsupported_figures": _new_figures(draft_texts, known),
+        "latex": render_sb2nov(review.draft),
+    }
+
+
+def _figures(text: str) -> list[str]:
+    """Find numbers with their percent sign, written without thousands separators."""
+    return [
+        match.group().replace(",", "").replace(" ", "")
+        for match in re.finditer(r"\d+(?:,\d{3})*(?:\.\d+)?(?:\s?%)?", text)
+    ]
+
+
+def _new_figures(texts: list[str], known: list[str]) -> list[str]:
+    """List figures the source does not hold. Models invent results even when told not to."""
+    found = (figure for text in texts for figure in _figures(text))
+    return list(dict.fromkeys(figure for figure in found if figure not in known))
 
 
 LATEX_ESCAPES = str.maketrans(

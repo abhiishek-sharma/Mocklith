@@ -221,6 +221,9 @@ def test_resume_review_returns_evidence_links_and_escaped_latex(
         "",
     ]
     assert body["draft"]["sections"][0]["entries"][0]["title"] == summary
+    # The resume says nothing of 10%.
+    assert body["unsupported_figures"] == ["10%"]
+    assert body["edits"][0]["unsupported_figures"] == []
     assert r"A \& B" in body["latex"]
     assert summary.replace("&", r"\&") + r"\par" in body["latex"]
     assert r"event\_relay" in body["latex"]

@@ -26,7 +26,7 @@ interface GitHubSnapshot {
 }
 
 interface ResumeReview {
-  edits: Array<{ section: string; change: string; reason: string; repository: string; source_excerpt?: string }>;
+  edits: Array<{ section: string; change: string; reason: string; repository: string; source_excerpt?: string; unsupported_figures?: string[] }>;
   draft?: {
     name: string;
     contact: string[];
@@ -35,6 +35,7 @@ interface ResumeReview {
       entries: Array<{ title: string; subtitle: string; dates: string; bullets: string[] }>;
     }>;
   };
+  unsupported_figures?: string[];
   latex: string;
 }
 
@@ -268,6 +269,11 @@ export default function ResumePage() {
                     )}
                     <p className="mt-1 text-sm">{edit.change}</p>
                     <p className="mt-1 text-sm text-slate-600">{edit.reason}</p>
+                    {!!edit.unsupported_figures?.length && (
+                      <p className="mt-1 text-sm font-medium text-amber-800">
+                        Not in your resume: {edit.unsupported_figures.join(", ")}. Use it only if it is true.
+                      </p>
+                    )}
                     {edit.repository && (
                       <a
                         className="mt-2 inline-block text-sm text-brand underline"
@@ -293,6 +299,12 @@ export default function ResumePage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
+              {!!review.unsupported_figures?.length && (
+                <Alert variant="warning">
+                  The AI wrote figures that are not in your resume: {review.unsupported_figures.join(", ")}. Correct or remove
+                  them before you send this draft to anyone.
+                </Alert>
+              )}
               <Button onClick={() => downloadFile("main.tex", review.latex, "application/x-tex;charset=utf-8")}>
                 <Download className="h-4 w-4" /> Download sb2nov LaTeX
               </Button>
