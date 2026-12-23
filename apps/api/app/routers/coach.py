@@ -3,7 +3,7 @@
 from typing import Annotated, Literal, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, create_model
 
 from app.analysis.resume_curriculum import (
     ResumeArea,
@@ -141,6 +141,7 @@ async def coach_output(
     max_tokens: int,
     *,
     evidence: str | None = None,
+    ask_for: type[BaseModel] | None = None,
 ) -> CoachOutput:
     configs = req.provider_configs
     if req.use_local_model:
@@ -172,6 +173,7 @@ async def coach_output(
                 ),
             ],
             schema,
+            ask_for=ask_for,
             task_type="interview_turn",
             operation=operation,
             allow_fallback=req.allow_fallback and not req.use_local_model,
@@ -191,6 +193,12 @@ async def coach_output(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return output
+
+
+def _batch_of(size: int) -> type[BaseModel]:
+    """Ask for exactly one topic per point, or small models stop after a few."""
+    points = (list[MappedPoint], Field(min_length=size, max_length=size))
+    return create_model("ResumeBatch", points=points)
 
 
 @router.post("/resume", response_model=ResumeMap)
@@ -218,6 +226,7 @@ async def map_resume(req: MapRequest) -> ResumeMap:
                     "coach_resume_map",
                     2300,
                     evidence=ResumePointsInput(points=batch).model_dump_json(),
+                    ask_for=_batch_of(len(batch)),
                 )
                 mapped_by_id = {item.source_id: item for item in mapped.points}
             except HTTPException as exc:
