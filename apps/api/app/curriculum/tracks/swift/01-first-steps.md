@@ -496,7 +496,8 @@ if let dash = code.firstIndex(of: "-") {
     let digits = code[code.index(after: dash)...]
     print(letters, digits)
 }
-print(code.prefix(2), code.suffix(4), code.first ?? "?")
+let first: Character = code.first ?? "?"
+print(code.prefix(2), code.suffix(4), first)
 ```
 
 Output:

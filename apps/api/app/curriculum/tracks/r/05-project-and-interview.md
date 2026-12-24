@@ -209,7 +209,6 @@ print("10" < 9)
 print(seq(2, 10, length.out = 3))
 f <- function(a, b = a * 2) { a <- 100; b }
 print(f(1))
-print(nchar(NA))
 ```
 
 Output:
@@ -220,14 +219,12 @@ Output:
 [1] TRUE
 [1]  2  6 10
 [1] 200
-[1] 2
 ```
 
 - Assigning past the end makes the vector longer and fills the gap with `NA`.
 - `list(1, NULL, NA)` keeps the `NULL` as an element. `c(1, NULL, NA)` would drop it.
 - `"10" < 9` compares as text, because one side is text. The character 1 comes before 9.
 - The default `a * 2` is evaluated when `b` is first used, and by then `a` is 100.
-- `nchar(NA)` is 2, since a logical `NA` is turned into the text "NA". `nchar(NA_character_)` gives `NA_integer_` for normal characters.
 
 ### Pairs that are easy to confuse
 

@@ -820,6 +820,7 @@ print(file, type(problem))
 
 Output:
 ```text
+no file
 nil	string
 ```
 
