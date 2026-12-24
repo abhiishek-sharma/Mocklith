@@ -1,6 +1,6 @@
 ---
 title: Ruby
 group: languages
-summary: Use objects, blocks and modules well, and know what happens behind Ruby's short syntax.
+summary: Learn objects, blocks, modules, errors, tests, metaprogramming, threads and speed, and build a tiny web framework.
 aliases: Ruby lang, CRuby, JRuby
 ---

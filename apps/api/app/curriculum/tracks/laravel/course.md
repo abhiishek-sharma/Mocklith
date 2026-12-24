@@ -1,6 +1,6 @@
 ---
 title: Laravel
 group: frameworks
-summary: Build PHP web apps with Eloquent, validation, queues and the service container.
+summary: Build and run web apps with Eloquent, validation, policies, APIs, queues, tests and the service container.
 aliases: Laravel PHP, Laravel framework
 ---

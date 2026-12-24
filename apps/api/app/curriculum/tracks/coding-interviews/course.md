@@ -1,6 +1,6 @@
 ---
 title: Coding interviews
 group: interview
-summary: Work through a coding problem aloud, from the first question to tested code and its cost.
+summary: Work through any coding round aloud: questions, approach, clean code, tests, cost, and a plan to practice.
 aliases: coding interview, technical interview, whiteboard interview, live coding
 ---

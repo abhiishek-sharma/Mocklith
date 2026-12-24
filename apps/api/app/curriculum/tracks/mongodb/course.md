@@ -1,6 +1,6 @@
 ---
 title: MongoDB
 group: data
-summary: Model documents, index queries and run replica sets and shards with care.
+summary: Learn MongoDB in depth, from queries and schema patterns to aggregation, indexes, replica sets, transactions and shards.
 aliases: Mongo, MongoDB Atlas
 ---

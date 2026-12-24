@@ -1,6 +1,6 @@
 ---
 title: Flutter
 group: frameworks
-summary: Build apps for many platforms in Dart with widgets, layout rules and smooth rendering.
+summary: Build, test and release apps in Dart, from widgets and layout to state, data, native code and speed.
 aliases: Flutter SDK, Flutter Dart
 ---

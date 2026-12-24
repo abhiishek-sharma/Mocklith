@@ -1,6 +1,6 @@
 ---
 title: Jenkins
 group: devops
-summary: Run and maintain pipelines on Jenkins, and keep the server behind them safe and stable.
+summary: Write pipelines as code, connect agents, share libraries, and keep the Jenkins server fast, safe and up to date.
 aliases: Jenkins Pipeline, Jenkinsfile, CloudBees
 ---

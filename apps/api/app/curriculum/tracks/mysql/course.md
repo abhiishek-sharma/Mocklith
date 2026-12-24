@@ -1,6 +1,6 @@
 ---
 title: MySQL
 group: data
-summary: Work with InnoDB tables, indexes, locks, logs and replication in MySQL.
+summary: Learn MySQL in depth, from types and SQL modes to InnoDB indexes, plans, locks, backups, replication and tuning.
 aliases: MySQL Server, InnoDB
 ---

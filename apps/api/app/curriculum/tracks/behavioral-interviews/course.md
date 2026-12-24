@@ -1,6 +1,6 @@
 ---
 title: Behavioral interviews
 group: interview
-summary: Answer questions about how you work with true, short and well ordered stories.
+summary: True, well ordered stories for every common question, plus HR calls, group rounds, remote interviews and offers.
 aliases: behavioural interviews, STAR method, HR interview, soft skills interview
 ---
