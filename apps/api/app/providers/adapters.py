@@ -1,5 +1,6 @@
 """Unified AI provider adapters for OpenAI-compatible, Anthropic, and Google Gemini APIs."""
 
+import contextlib
 import json
 import math
 import re
@@ -13,6 +14,29 @@ from app.providers.capabilities import classify_http_error, get_provider_capabil
 from app.providers.errors import ProviderError
 from app.providers.network import provider_client
 from app.providers.schemas import ChatMessage, ErrorCategory, RuntimeProviderConfig
+
+
+def _response_byte_cap() -> int:
+    """How much of a provider's reply to read before giving up, so one cannot exhaust memory."""
+    from app.core.config import get_settings
+
+    return get_settings().max_provider_response_mb * 1024 * 1024
+
+
+async def _read_capped(resp: httpx.Response, cap: int) -> bytes:
+    """Read a streamed response body up to `cap` bytes, then stop and report it as too large."""
+    chunks: list[bytes] = []
+    total = 0
+    async for part in resp.aiter_bytes():
+        total += len(part)
+        if total > cap:
+            raise ProviderError(
+                "The AI service sent far more data than a reply should contain.",
+                category="invalid_output",
+            )
+        chunks.append(part)
+    return b"".join(chunks)
+
 
 GROQ_GPT_OSS_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
 GROQ_QWEN_MODEL = "qwen/qwen3.8-27b"
@@ -78,9 +102,7 @@ class BaseProviderAdapter(ABC):
         """Discover available model IDs from the provider endpoint if supported."""
 
 
-def _client(
-    config: RuntimeProviderConfig, timeout: httpx.Timeout | float
-) -> httpx.AsyncClient:
+def _client(config: RuntimeProviderConfig, timeout: httpx.Timeout | float) -> httpx.AsyncClient:
     return provider_client(config.base_url, timeout=timeout, verify=_SSL_CONTEXT)
 
 
@@ -110,6 +132,14 @@ def _plain_reason(category: ErrorCategory, status_code: int, raw: str) -> str:
     if status_code >= 500 or category == "timeout":
         return "The AI service has a problem right now. Try again in a moment."
     return "The AI service refused the request."
+
+
+async def _raise_for_httpx_stream(resp: httpx.Response) -> None:
+    """Map a non-2xx streamed response to a ProviderError after reading its (capped) body."""
+    if resp.status_code >= 400:
+        with contextlib.suppress(httpx.HTTPError):
+            await _read_capped(resp, 64 * 1024)
+        _raise_for_httpx_response(resp)
 
 
 def _raise_for_httpx_response(resp: httpx.Response) -> None:
@@ -158,8 +188,12 @@ async def _post_json(
         timeout_seconds = LOCAL_REQUEST_TIMEOUT_SECONDS if local else REQUEST_TIMEOUT_SECONDS
     timeout = httpx.Timeout(timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
     try:
-        async with _client(config, timeout) as client:
-            resp = await client.post(url, headers=headers, json=body)
+        async with (
+            _client(config, timeout) as client,
+            client.stream("POST", url, headers=headers, json=body) as resp,
+        ):
+            await _raise_for_httpx_stream(resp)
+            raw = await _read_capped(resp, _response_byte_cap())
     except (httpx.ConnectTimeout, httpx.ConnectError) as exc:
         raise ProviderError(
             f"Could not reach {config.base_url}. Check the address and that the service is "
@@ -186,9 +220,8 @@ async def _post_json(
             retryable=isinstance(exc, httpx.HTTPError),
         ) from exc
 
-    _raise_for_httpx_response(resp)
     try:
-        data = resp.json()
+        data = json.loads(raw)
     except ValueError:
         data = None
     if not isinstance(data, dict):
@@ -301,7 +334,8 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
                 )
             detail = (
                 "ran out of output tokens before returning an answer"
-                if finish_reason == "length" else "returned an empty reply"
+                if finish_reason == "length"
+                else "returned an empty reply"
             )
             raise ProviderError(
                 f"{config.selected_model} {detail}.",
@@ -339,7 +373,15 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
                 if resp.status_code >= 400:
                     await resp.aread()
                     _raise_for_httpx_response(resp)
+                cap = _response_byte_cap()
+                streamed = 0
                 async for line in resp.aiter_lines():
+                    streamed += len(line) + 1
+                    if streamed > cap:
+                        raise ProviderError(
+                            "The AI service streamed far more data than a reply should contain.",
+                            category="invalid_output",
+                        )
                     if not line.startswith("data:"):
                         continue
                     data_str = line[5:].strip()
@@ -423,9 +465,7 @@ class AnthropicAdapter(BaseProviderAdapter):
             raise TruncatedOutputError
         blocks = data.get("content") or []
         text_parts = [
-            b.get("text", "")
-            for b in blocks
-            if isinstance(b, dict) and b.get("type") == "text"
+            b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"
         ]
         combined = "".join(text_parts).strip()
         if not combined:
@@ -460,7 +500,15 @@ class AnthropicAdapter(BaseProviderAdapter):
                 if resp.status_code >= 400:
                     await resp.aread()
                     _raise_for_httpx_response(resp)
+                cap = _response_byte_cap()
+                streamed = 0
                 async for line in resp.aiter_lines():
+                    streamed += len(line) + 1
+                    if streamed > cap:
+                        raise ProviderError(
+                            "The AI service streamed far more data than a reply should contain.",
+                            category="invalid_output",
+                        )
                     if not line.startswith("data:"):
                         continue
                     try:
@@ -549,9 +597,7 @@ class GeminiAdapter(BaseProviderAdapter):
         output_schema: dict | None = None,
         timeout_seconds: float | None = None,
     ) -> str:
-        endpoint = (
-            f"{config.base_url.rstrip('/')}/models/{config.selected_model}:generateContent"
-        )
+        endpoint = f"{config.base_url.rstrip('/')}/models/{config.selected_model}:generateContent"
         # Gemini counts its thinking toward `maxOutputTokens`.
         payload = self._build_payload(
             messages, temperature, max_tokens + REASONING_TOKEN_ALLOWANCE, json_mode
@@ -579,9 +625,8 @@ class GeminiAdapter(BaseProviderAdapter):
         max_tokens: int = 2000,
         timeout_seconds: float = 60.0,
     ) -> AsyncIterator[str]:
-        endpoint = (
-            f"{config.base_url.rstrip('/')}/models/{config.selected_model}:streamGenerateContent?alt=sse"
-        )
+        base = config.base_url.rstrip("/")
+        endpoint = f"{base}/models/{config.selected_model}:streamGenerateContent?alt=sse"
         payload = self._build_payload(messages, temperature, max_tokens, False)
         try:
             async with (
@@ -593,7 +638,15 @@ class GeminiAdapter(BaseProviderAdapter):
                 if resp.status_code >= 400:
                     await resp.aread()
                     _raise_for_httpx_response(resp)
+                cap = _response_byte_cap()
+                streamed = 0
                 async for line in resp.aiter_lines():
+                    streamed += len(line) + 1
+                    if streamed > cap:
+                        raise ProviderError(
+                            "The AI service streamed far more data than a reply should contain.",
+                            category="invalid_output",
+                        )
                     if not line.startswith("data:"):
                         continue
                     try:

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     mocklith_coach_local_model: str = ""
     allowed_private_ai_hosts: str = ""
     rate_limit_requests_per_minute_per_address: int = Field(default=3000, ge=5)
+    telemetry_retention_days: int = Field(default=90, ge=1, le=3650)
+    telemetry_max_rows: int = Field(default=200_000, ge=1000)
+    max_provider_response_mb: int = Field(default=16, ge=1, le=256)
 
     admin_username: str = "admin"
     admin_password: str = "change-me-admin-password"

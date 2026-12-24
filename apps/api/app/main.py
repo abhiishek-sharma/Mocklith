@@ -47,7 +47,9 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
-        allow_credentials=True,
+        # The app and admin authenticate with a Bearer header, never a cookie, so
+        # credentialed CORS is unnecessary. Keeping it off makes a wildcard origin safe.
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
