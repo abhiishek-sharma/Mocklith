@@ -17,6 +17,7 @@
     "apps/web/eslint.config.mjs",
     "apps/web/tsconfig.json",
     "apps/api/app/**/*.py",
+    "apps/api/app/curriculum/**/*.md",
     "apps/api/pyproject.toml",
     "packages/shared-config/providers.json",
     "packages/shared-types/index.ts"

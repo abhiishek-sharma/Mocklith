@@ -49,6 +49,17 @@ function matchingPatterns(patterns: Record<string, RegExp>, text: string): strin
   return Object.entries(patterns).flatMap(([name, pattern]) => pattern.test(text) ? [name] : []);
 }
 
+/** Kinds of work that a job title can belong to, in the order they are offered. */
+export const jobRoles = {
+  software: "Software", ai: "AI and machine learning", data: "Data", infrastructure: "DevOps and cloud", security: "Security",
+  design: "Design", product: "Product", marketing: "Marketing", sales: "Sales", support: "Customer support", finance: "Finance",
+  operations: "Operations", recruiting: "HR and recruiting", teaching: "Teaching", healthcare: "Healthcare", legal: "Legal",
+} as const;
+
+export function jobInRole(title: string, role: string): boolean {
+  return Object.hasOwn(roles, role) && roles[role as keyof typeof roles].test(title);
+}
+
 export interface JobFitProfile {
   roles: string[];
   skills: string[];

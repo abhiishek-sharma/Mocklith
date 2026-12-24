@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  Award,
-  BarChart3,
   ExternalLink,
   History,
   RotateCcw,
@@ -44,7 +42,7 @@ export default function HistoryPage() {
       actions={
         <Link
           href="/interview/new"
-          className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-medium text-white hover:bg-brand/90"
+          className="inline-flex min-h-11 items-center rounded-lg sm:min-h-9 bg-brand px-4 text-sm font-medium text-white hover:bg-brand/90"
         >
           New Interview
         </Link>
@@ -62,43 +60,19 @@ export default function HistoryPage() {
         )}
 
         {/* Progress Overview */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Total Sessions</CardDescription>
-              <CardTitle className="text-2xl">{sessions.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-slate-500">
-              {sessions.filter((s) => s.status === "completed").length} completed
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Average Overall Score</CardDescription>
-              <CardTitle className="flex items-center gap-2 text-2xl">
-                <BarChart3 className="h-5 w-5 text-brand" />
-                {avgScore !== null ? `${avgScore}/100` : "—"}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-slate-500">
-              Across {reports.length} {reports.length === 1 ? "report" : "reports"}
-            </CardContent>
-          </Card>
-
-          <Card className="col-span-2 sm:col-span-1">
-            <CardHeader className="pb-2">
-              <CardDescription>Latest Recommendation</CardDescription>
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Award className="h-5 w-5 text-emerald-600" />
-                {reports[0]?.hiringRecommendation ?? "No reports yet"}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-slate-500">
-              {reports[0] ? reports[0].roleTitle : "Complete an interview to generate a report"}
-            </CardContent>
-          </Card>
-        </div>
+        <dl className="grid grid-cols-3 divide-x divide-slate-200 rounded-2xl border border-slate-200 bg-white py-4 sm:py-5">
+          {[
+            ["Interviews", String(sessions.length), `${sessions.filter((s) => s.status === "completed").length} completed`],
+            ["Average score", avgScore !== null ? `${avgScore}/100` : "—", `${reports.length} ${reports.length === 1 ? "report" : "reports"}`],
+            ["Latest result", reports[0]?.hiringRecommendation ?? "—", reports[0]?.roleTitle ?? "No reports yet"],
+          ].map(([label, value, detail]) => (
+            <div key={label} className="flex min-w-0 flex-col px-3 sm:px-6">
+              <dt className="text-xs text-slate-600 sm:text-sm">{label}</dt>
+              <dd className="mt-1 text-lg leading-tight font-semibold break-words text-slate-950 tabular-nums sm:text-2xl">{value}</dd>
+              <dd className="mt-1 line-clamp-2 text-xs text-slate-600">{detail}</dd>
+            </div>
+          ))}
+        </dl>
 
         {/* Filters & Sessions */}
         <Card>
@@ -140,7 +114,7 @@ export default function HistoryPage() {
                   {sessions.length ? "No sessions match these filters." : "No interviews saved yet."}
                 </p>
                 {sessions.length === 0 && (
-                  <Link href="/interview/new" className="rounded-sm text-sm font-semibold text-brand hover:underline">
+                  <Link href="/interview/new" className="rounded-sm py-1 text-sm font-semibold text-brand hover:underline">
                     Start a practice interview
                   </Link>
                 )}

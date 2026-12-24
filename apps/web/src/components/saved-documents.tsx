@@ -10,11 +10,14 @@ import { db, saveDocument, type DocumentKind, type SavedDocument } from "@/lib/d
 export function SavedDocuments({
   kind,
   draft,
+  textIsEnough = !!draft,
   disabled,
   onLoad,
 }: {
   kind: DocumentKind;
   draft?: Pick<SavedDocument, "text" | "sourceType" | "file">;
+  /** Also offer documents that were saved without their original file. */
+  textIsEnough?: boolean;
   disabled?: boolean;
   onLoad: (document: SavedDocument) => void | Promise<void>;
 }) {
@@ -24,8 +27,8 @@ export function SavedDocuments({
   const [selectedId, setSelectedId] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const selected = documents.find(({ id, file }) => id === selectedId && (draft || file));
-  const options = draft ? documents : documents.filter(({ file }) => file);
+  const selected = documents.find(({ id, file }) => id === selectedId && (textIsEnough || file));
+  const options = textIsEnough ? documents : documents.filter(({ file }) => file);
   const titleCounts = new Map<string, number>();
   for (const item of options) titleCounts.set(item.title, (titleCounts.get(item.title) ?? 0) + 1);
 

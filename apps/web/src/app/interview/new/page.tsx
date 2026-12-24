@@ -384,9 +384,17 @@ export default function NewInterviewPage() {
     >
       <div className="space-y-6">
         {/* Stepper */}
+        <div className="space-y-2 sm:hidden" aria-hidden="true">
+          <p className="text-sm font-medium text-slate-700">Step {isResume && step > 1 ? step - 1 : step} of {isResume ? 3 : 4}</p>
+          <div className="flex gap-1.5">
+            {Array.from({ length: isResume ? 3 : 4 }, (_, index) => (
+              <span key={index} className={`h-1.5 flex-1 rounded-full ${index < (isResume && step > 1 ? step - 1 : step) ? "bg-brand" : "bg-slate-200"}`} />
+            ))}
+          </div>
+        </div>
         <ol
           aria-label="Interview setup progress"
-          className={`grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 ${isResume ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}
+          className={`sr-only gap-1.5 sm:not-sr-only sm:grid rounded-2xl border border-slate-200 bg-white sm:p-1.5 ${isResume ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}
         >
           {[
             [1, isResume ? "Resume" : "Job Description"],
@@ -481,6 +489,7 @@ export default function NewInterviewPage() {
                 <Textarea
                   id="jdInput"
                   rows={10}
+                  className="max-sm:h-48"
                   value={isResume ? resumeText : jdText}
                   disabled={loading}
                   onChange={(e) => {

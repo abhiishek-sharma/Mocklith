@@ -1,25 +1,15 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CheckCircle2, Code2, Loader2, Play, XCircle } from "lucide-react";
 import { Alert } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CodeEditor } from "@/components/code-editor";
 import { Select, Textarea } from "@/components/ui/input";
-import { postJson } from "@/lib/api-client";
-import { readBrandColor } from "@/lib/theme";
+import { runCode as execute, type ExecutionOutput } from "@/lib/run-code";
 import type { CodingLanguage, CodingTask, InterviewDraft } from "@/types/mocklith";
-
-const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-80 items-center justify-center rounded-lg border border-slate-200 bg-neutral-900 text-xs text-slate-300">
-      Loading Monaco Editor...
-    </div>
-  ),
-});
 
 const DEFAULT_TEMPLATES: Record<CodingLanguage, string> = {
   python: "import sys\n\ndef solve():\n    data = sys.stdin.read().strip()\n    print(data)\n\nif __name__ == '__main__':\n    solve()\n",
@@ -58,27 +48,6 @@ export function initialLanguage(task: CodingTask, defaultLanguage: CodingLanguag
   return defaultLanguage !== "python" ? defaultLanguage : task.recommendedLanguage || "python";
 }
 
-interface ExecutionOutput {
-  status: string;
-  stdout: string;
-  stderr: string;
-  exit_code: number;
-  execution_time_ms: number;
-  timed_out: boolean;
-  passed_tests: number;
-  total_tests: number;
-  test_results: Array<{
-    id: string;
-    name: string;
-    passed: boolean;
-    stdout: string;
-    stderr: string;
-    expected_stdout: string;
-    exit_code: number;
-    execution_time_ms: number;
-  }>;
-}
-
 function describeCase(tc: ExecutionOutput["test_results"][number], hidden: boolean): string {
   if (tc.passed) return "Passed";
   if (tc.exit_code !== 0) return tc.stderr.startsWith("Not run") ? "Not run" : "Stopped with an error";
@@ -91,16 +60,21 @@ export function CodingWorkspace({
   task,
   defaultLanguage = "python",
   draft,
-  attached,
+  attached = false,
+  editorHeight = 320,
   onDraftChange,
   onAttachSolution,
+  onTested,
 }: {
   task: CodingTask;
   defaultLanguage?: CodingLanguage;
   draft?: InterviewDraft;
-  attached: boolean;
+  attached?: boolean;
+  editorHeight?: number;
   onDraftChange: (draft: Pick<InterviewDraft, "language" | "code">) => void;
-  onAttachSolution: (submission: CodeSubmission) => void;
+  /** Given in an interview, where the code goes along with an answer. */
+  onAttachSolution?: (submission: CodeSubmission) => void;
+  onTested?: (result: ExecutionOutput) => void;
 }) {
   const [language, setLanguage] = useState<CodingLanguage>(
     draft?.language ?? initialLanguage(task, defaultLanguage),
@@ -108,30 +82,16 @@ export function CodingWorkspace({
   // Each language keeps its own code, so looking at another one loses nothing.
   const [codeByLanguage, setCodeByLanguage] = useState(draft?.code ?? {});
   const code = codeByLanguage[language] ?? starterCode(task, language);
-  const [customStdin, setCustomStdin] = useState("");
+  const [customStdin, setCustomStdin] = useState(onAttachSolution ? "" : task.testCases[0]?.stdin ?? "");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ExecutionOutput | null>(null);
   const [testedCode, setTestedCode] = useState<{ code: string; result: ExecutionOutput } | null>(null);
   const [execError, setExecError] = useState<string | null>(null);
-  const [editorFailed, setEditorFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    // The editor itself is downloaded on first use. Offline, a plain text box still works.
-    void import("@monaco-editor/react").then(({ loader }) =>
-      loader.init().catch(() => {
-        if (active) setEditorFailed(true);
-      }),
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
 
   function attach(nextLanguage: CodingLanguage, nextCode: string) {
     // Results only count for the exact code they came from.
     const tested = testedCode?.code === nextCode ? testedCode.result : null;
-    onAttachSolution({
+    onAttachSolution?.({
       language: nextLanguage,
       code: nextCode,
       stdout: tested?.stdout ?? "",
@@ -164,28 +124,15 @@ export function CodingWorkspace({
     setRunning(true);
     setExecError(null);
     try {
-      const data = await postJson<ExecutionOutput>(
-        "/api/v1/coding/execute",
-        {
-          language,
-          code,
-          stdin: withTests ? "" : customStdin,
-          test_cases: withTests
-            ? task.testCases.map((tc) => ({
-                id: tc.id,
-                name: tc.name,
-                stdin: tc.stdin,
-                expected_stdout: tc.expectedStdout,
-              }))
-            : [],
-        },
-        "Execution failed",
-      );
+      const data = await execute(language, code, customStdin, withTests ? task.testCases.map((tc) => ({
+        id: tc.id, name: tc.name, stdin: tc.stdin, expected_stdout: tc.expectedStdout,
+      })) : []);
       setResult(data);
       if (data.total_tests > 0) {
         setTestedCode({ code, result: data });
+        onTested?.(data);
         if (attached) {
-          onAttachSolution({
+          onAttachSolution?.({
             language,
             code,
             stdout: data.stdout,
@@ -236,98 +183,68 @@ export function CodingWorkspace({
       </CardHeader>
       <CardContent className="space-y-4 pt-4">
         <div className="overflow-hidden rounded-lg border border-slate-300">
-          {editorFailed ? (
-            <Textarea
-              aria-label="Code editor"
-              className="h-80 rounded-none border-0 bg-neutral-900 font-mono text-neutral-100 hover:border-0 focus-visible:bg-neutral-900 sm:text-[13px]"
-              spellCheck={false}
-              value={code}
-              onChange={(e) => handleCodeChange(e.target.value)}
-            />
-          ) : (
-          <MonacoEditor
-            key={language}
-            height="320px"
-            language={language}
-            theme="mocklith"
-            beforeMount={(monaco) => {
-              const brand = readBrandColor();
-              monaco.editor.defineTheme("mocklith", {
-                base: "vs-dark",
-                inherit: false,
-                rules: [
-                  { token: "comment", foreground: "a3a3a3" },
-                  { token: "keyword", foreground: "e5e5e5", fontStyle: "bold" },
-                  { token: "number", foreground: "d9bd87" },
-                  { token: "string", foreground: "a6bf9c" },
-                  { token: "type", foreground: "d4d4d4", fontStyle: "italic" },
-                ],
-                colors: {
-                  "editor.background": "#202020",
-                  "editor.foreground": "#f5f5f5",
-                  "editor.selectionBackground": brand,
-                  "editor.inactiveSelectionBackground": "#404040",
-                  "editorSuggestWidget.selectedBackground": brand,
-                  "editorSuggestWidget.highlightForeground": "#f5f5f5",
-                  focusBorder: "#f5f5f5",
-                },
-              });
-            }}
-            // The editor owns its text. Feeding each edit back as `value` drops letters typed meanwhile.
-            defaultValue={code}
-            onChange={(val) => handleCodeChange(val ?? "")}
-            options={{
-              minimap: { enabled: false },
-              fontSize: 13,
-              scrollBeyondLastLine: false,
-              automaticLayout: true,
-            }}
-          />
-          )}
+          <CodeEditor key={language} language={language} code={code} onChange={handleCodeChange} height={editorHeight} />
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="customStdin">
-            Standard input for Run Code
-          </label>
-          <Textarea
-            id="customStdin"
-            rows={2}
-            value={customStdin}
-            onChange={(e) => setCustomStdin(e.target.value)}
-            placeholder="Optional stdin passed to your program..."
-          />
-        </div>
+        {onAttachSolution ? (
+          <>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="customStdin">
+                Standard input for Run Code
+              </label>
+              <Textarea
+                id="customStdin"
+                rows={2}
+                value={customStdin}
+                onChange={(e) => setCustomStdin(e.target.value)}
+                placeholder="Optional stdin passed to your program..."
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={running}
-              onClick={() => void runCode(false)}
-            >
-              {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-              Run Code
-            </Button>
-            {task.testCases.length > 0 && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={running}
-                onClick={() => void runCode(true)}
-              >
-                Run Test Cases ({task.testCases.length})
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={running}
+                  onClick={() => void runCode(false)}
+                >
+                  {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                  Run Code
+                </Button>
+                {task.testCases.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={running}
+                    onClick={() => void runCode(true)}
+                  >
+                    Run Test Cases ({task.testCases.length})
+                  </Button>
+                )}
+              </div>
+
+              <Button type="button" variant="primary" size="sm" onClick={() => attach(language, code)}>
+                {attached ? "Solution Attached ✓" : "Attach Solution to Answer"}
               </Button>
-            )}
-          </div>
-
-          <Button type="button" variant="primary" size="sm" onClick={() => attach(language, code)}>
-            {attached ? "Solution Attached ✓" : "Attach Solution to Answer"}
-          </Button>
-        </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <Button type="button" size="lg" className="w-full sm:w-auto" disabled={running} onClick={() => void runCode(true)}>
+              {running ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Run the tests
+            </Button>
+            <details>
+              <summary className="cursor-pointer text-sm font-medium text-brand">Try your own input</summary>
+              <div className="mt-2 space-y-2">
+                <Textarea aria-label="Your own input" rows={3} className="font-mono" value={customStdin} onChange={(event) => setCustomStdin(event.target.value)} />
+                <Button type="button" variant="outline" disabled={running} onClick={() => void runCode(false)}><Play className="size-4" /> Run once</Button>
+              </div>
+            </details>
+          </>
+        )}
 
         {execError && <Alert variant="error">{execError}</Alert>}
 
@@ -339,7 +256,7 @@ export function CodingWorkspace({
                   {wrongAnswer ? "Wrong answer" : STATUS_LABELS[result.status] ?? result.status}
                 </Badge>
                 <span className="text-slate-600">
-                  Exit {result.exit_code} · {result.execution_time_ms} ms
+                  Exit {result.exit_code} · {result.execution_time_ms} ms{result.in_browser && " · ran in your browser"}
                 </span>
               </div>
               {result.total_tests > 0 && (
@@ -369,7 +286,7 @@ export function CodingWorkspace({
 
             {result.test_results.length > 0 && (
               <div className="space-y-1.5">
-                {wrongAnswer && (
+                {wrongAnswer && onAttachSolution && (
                   <p className="text-slate-600">
                     The AI wrote these tests, so a test can be wrong. You can still submit your code and explain why.
                   </p>

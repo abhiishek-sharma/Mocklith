@@ -4,28 +4,32 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { discoverJobs } from "@/lib/job-feeds";
+import { openDescription } from "@/lib/employer-jobs";
 import { countryName } from "@/lib/job-eligibility";
 import { jobRoleQueries, jobWatchHours, jobWorkModes, matchesJobFilters, rankJob, type JobPosting, type JobSearchResult, type JobWatchStatus } from "@/lib/job-search";
 
+export const jobFiltersSchema = z.object({
+  keywords: z.string().trim().max(100),
+  locations: z.array(z.string().trim().min(1).max(100)).max(12),
+  experience: z.string().regex(/^(?:\d{1,2})?$/),
+  includeUnknownExperience: z.boolean(),
+  salary: z.string().refine((value) => value === "" || (/^\d+(?:\.\d+)?$/.test(value) && Number(value) <= 1e12)),
+  currency: z.string().trim().max(3),
+  workplace: z.enum(jobWorkModes).optional(),
+  postedWithinDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
+  employerOnly: z.boolean().optional(),
+  appliedAI: z.boolean().optional(),
+  linkedIn: z.boolean().optional(),
+  roles: z.array(z.string().max(40)).max(20).optional(),
+  workFromCountry: z.string().trim().max(100).refine((country) => !!countryName(country)).optional(),
+  resumeFit: z.object({
+    roles: z.array(z.string().max(40)).max(20),
+    skills: z.array(z.string().max(40)).max(50),
+  }).refine(({ roles, skills }) => roles.length + skills.length > 0).optional(),
+}).refine(({ salary, currency }) => !salary || /^[A-Z]{3}$/i.test(currency), "Choose the currency of the salary.");
+
 export const watchSettingsSchema = z.object({
-  filters: z.object({
-    keywords: z.string().trim().max(100),
-    locations: z.array(z.string().trim().min(1).max(100)).max(12),
-    experience: z.string().regex(/^(?:\d{1,2})?$/),
-    includeUnknownExperience: z.boolean(),
-    salary: z.string().refine((value) => value === "" || (/^\d+(?:\.\d+)?$/.test(value) && Number(value) <= 1e12)),
-    currency: z.string().trim().max(3),
-    workplace: z.enum(jobWorkModes).optional(),
-    postedWithinDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
-    employerOnly: z.boolean().optional(),
-    appliedAI: z.boolean().optional(),
-    linkedIn: z.boolean().optional(),
-    workFromCountry: z.string().trim().max(100).refine((country) => !!countryName(country)).optional(),
-    resumeFit: z.object({
-      roles: z.array(z.string().max(40)).max(20),
-      skills: z.array(z.string().max(40)).max(50),
-    }).refine(({ roles, skills }) => roles.length + skills.length > 0).optional(),
-  }).refine(({ salary, currency }) => !salary || /^[A-Z]{3}$/i.test(currency)),
+  filters: jobFiltersSchema,
   hours: z.number().refine((hours) => jobWatchHours.some((option) => option === hours), "Choose a supported watch interval."),
 });
 
@@ -176,7 +180,7 @@ async function checkWatch(owner: string) {
       }
     }
     const jobs = [...current.values()].sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0) ||
-      (b.publishedAt ?? 0) - (a.publishedAt ?? 0)).slice(0, 500);
+      (b.publishedAt ?? 0) - (a.publishedAt ?? 0)).slice(0, 200).map(openDescription);
     latest = {
       ...found,
       jobs,

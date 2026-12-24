@@ -18,6 +18,8 @@ test("saved resumes and job descriptions are reusable after reload", async ({ pa
     route.fulfill({ json: { settings: null, latest: null, nextCheckAt: null, error: null } }),
   );
 
+  await page.route("**/api/jobs", (route) => route.fulfill({ json: { jobs: [], total: 0, sources: ["Employer career sites"], unavailable: [] } }));
+
   await page.goto("/resume");
   await page.getByLabel("Upload PDF, DOCX, or TXT").setInputFiles({
     name: "engineering-resume.txt", mimeType: "text/plain", buffer: Buffer.from(resume),
@@ -36,15 +38,18 @@ test("saved resumes and job descriptions are reusable after reload", async ({ pa
   await page.getByRole("button", { name: "Download original" }).click();
   expect((await original).suggestedFilename()).toBe("engineering-resume.txt");
 
-  await page.goto("/coach");
+  await page.route("**/api/v1/coach/curriculum", (route) => route.fulfill({ json: { topics: [], tracks: [{
+    id: "python", title: "Python", group: "languages", summary: "", aliases: ["Python"], lessons: [],
+  }] } }));
+  await page.goto("/learn");
   await page.getByLabel("Saved resumes").selectOption({ label: "engineering-resume" });
   await page.getByRole("button", { name: "Load saved resume" }).click();
-  await expect(page.getByLabel("Resume text")).toHaveValue(resume);
+  await expect(page.getByText("1 subject from your resume is in your plan now.")).toBeVisible();
   await page.goto("/jobs");
-  await page.getByText("Resume matching").click();
+  await page.getByRole("button", { name: "Match my resume" }).click();
   await page.getByLabel("Saved resumes").selectOption({ label: "engineering-resume" });
   await page.getByRole("button", { name: "Load saved resume" }).click();
-  await expect(page.getByRole("button", { name: "Download saved resume" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Matches my resume" })).toHaveAttribute("aria-pressed", "true");
 
   await page.goto("/settings/providers");
   await expect(page.getByText("Online", { exact: true }).filter({ visible: true })).toBeVisible();

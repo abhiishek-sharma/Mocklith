@@ -1,7 +1,16 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { findClosedJobs, openDescription, resetEmployerJobs } from "./employer-jobs";
 import { discoverJobs } from "./job-feeds";
 
+vi.mock("./job-boards", () => ({ jobBoards: [
+  { system: "greenhouse", slug: "groww", employer: "Groww" }, { system: "greenhouse", slug: "stripe", employer: "Stripe" },
+  { system: "ashby", slug: "linear", employer: "Linear" }, { system: "lever", slug: "palantir", employer: "Palantir" },
+  { system: "workable", slug: "cloudfactory", employer: "CloudFactory" }, { system: "smartrecruiters", slug: "Freshworks", employer: "Freshworks" },
+  { system: "smartrecruiters", slug: "BoschGroup", employer: "Bosch", indiaOnly: true },
+] }));
+
 afterEach(() => {
+  resetEmployerJobs();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -49,7 +58,7 @@ it("reads public employer listings and preserves official workplace modes and ap
         { ...ashbyJob, isListed: false, jobUrl: "https://jobs.ashbyhq.com/linear/unlisted" },
       ] }, { headers: { ETag: '"linear-v1"' } });
     }
-    if (url.hostname === "api.lever.co") return Response.json([leverJob]);
+    if (url.hostname === "api.lever.co") return Response.json(url.pathname.endsWith("/palantir") ? [leverJob] : []);
     if (url.hostname === "apply.workable.com" && url.pathname.endsWith("/cloudfactory")) return Response.json({ jobs: [workableJob] });
     if (url.hostname === "api.smartrecruiters.com") {
       const content = url.pathname.includes("/Freshworks/") ? [smartJob, { ...smartJob, id: "744000123457", visibility: "INTERNAL" }] : [];
@@ -67,7 +76,9 @@ it("reads public employer listings and preserves official workplace modes and ap
 
   expect(result.sources).toEqual(["Employer career sites"]);
   expect(result.unavailable).toEqual([]);
-  expect(result.jobs).toEqual([
+  expect(result.employers).toEqual({ read: 4, total: 7, loading: false });
+  const listed = result.jobs.map(openDescription);
+  expect(listed).toEqual(expect.arrayContaining([
     expect.objectContaining({
       title: ashbyJob.title, workplaceType: "Hybrid", applyUrl: ashbyJob.applyUrl,
       publishedAt: Date.parse(ashbyJob.publishedAt), locations: ["London, United Kingdom"],
@@ -86,26 +97,57 @@ it("reads public employer listings and preserves official workplace modes and ap
       title: smartJob.name, workplaceType: "Hybrid", platform: "SmartRecruiters", locations: ["Bengaluru, India"],
       applyUrl: `https://jobs.smartrecruiters.com/Freshworks/${smartJob.id}`,
     }),
-  ]);
+  ]));
   expect(fetchMock.mock.calls.every(([url]) => [
     "api.ashbyhq.com", "api.lever.co", "boards-api.greenhouse.io", "api.smartrecruiters.com", "apply.workable.com",
   ].includes(url.hostname))).toBe(true);
+  expect(listed).toHaveLength(4);
   const requests = fetchMock.mock.calls.length;
   await discoverJobs("", [], "India", [], true);
   expect(fetchMock).toHaveBeenCalledTimes(requests);
 
-  vi.setSystemTime(Date.now() + 20_000);
-  expect(await discoverJobs("", [], "India", [], true)).toEqual(result);
-  expect(fetchMock).toHaveBeenCalledTimes(requests * 2);
+  // An unchanged page is confirmed without being read again.
+  const halfHour = 31 * 60_000;
+  vi.setSystemTime(Date.now() + halfHour);
+  expect((await discoverJobs("", [], "India", [], true)).jobs).toEqual(result.jobs);
+  expect(fetchMock.mock.calls.length).toBeGreaterThan(requests);
   expect(fetchMock.mock.calls.some(([url, options]) =>
     url.pathname.endsWith("/linear") && new Headers(options?.headers).has("If-None-Match"),
   )).toBe(true);
 
+  // Jobs stay for a while when a page does not answer, and go once they can no longer be confirmed.
   linearUnavailable = true;
-  vi.setSystemTime(Date.now() + 20_000);
-  const partial = await discoverJobs("", [], "India", [], true);
-  expect(partial.unavailable).toEqual(["Employer career sites"]);
-  expect(partial.jobs).toEqual(result.jobs);
+  vi.setSystemTime(Date.now() + halfHour);
+  expect((await discoverJobs("", [], "India", [], true)).jobs).toEqual(result.jobs);
+  vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+  expect((await discoverJobs("", [], "India", [], true)).jobs.some(({ board }) => board === "Linear")).toBe(false);
+});
+
+it("drops a job that its employer took down, and says which saved jobs are closed", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const post = (id: number) => ({
+    id, title: `Engineer ${id}`, location: { name: "Bengaluru" }, absolute_url: `https://job-boards.greenhouse.io/groww/jobs/${id}`, content: "",
+  });
+  let open = [post(1), post(2)];
+  let gone = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: URL) => {
+    if (url.pathname.includes("/groww/")) return gone ? new Response(null, { status: 404 }) : Response.json({ jobs: open });
+    return new Response(null, { status: 503 });
+  }));
+  const search = async () => (await discoverJobs("", [], "India", [], true)).jobs.map(({ title }) => title);
+  const saved = [1, 2].map((id) => ({ id: `https://job-boards.greenhouse.io/groww/jobs/${id}`, board: "Groww" }));
+  const elsewhere = [{ id: "https://jobs.ashbyhq.com/linear/x", board: "Linear" }, { id: "https://example.com/1", board: "Unknown" }];
+  expect(await search()).toEqual(["Engineer 1", "Engineer 2"]);
+  expect(await findClosedJobs([...saved, ...elsewhere])).toEqual([]);
+
+  open = [post(2)];
+  vi.setSystemTime(Date.now() + 31 * 60_000);
+  expect(await search()).toEqual(["Engineer 2"]);
+  expect(await findClosedJobs([...saved, ...elsewhere])).toEqual([saved[0].id]);
+
+  gone = true;
+  vi.setSystemTime(Date.now() + 31 * 60_000);
+  expect(await findClosedJobs(saved)).toEqual(saved.map(({ id }) => id));
 });
 
 it("imports opted-in India searches through SerpApi and reuses LinkedIn results for an hour", async () => {
@@ -161,7 +203,7 @@ it("keeps jobs that an employer lists on its own site, with readable text", asyn
     return Response.json({ jobs: url.pathname.includes("/stripe/") ? jobs : [] });
   }));
   const result = await discoverJobs("", [], "India", [], true);
-  expect(result.jobs.map(({ id, title, description, applyUrl }) => ({ id, title, description, applyUrl }))).toEqual([1, 2].map((id) => ({
+  expect(result.jobs.map(openDescription).map(({ id, title, description, applyUrl }) => ({ id, title, description, applyUrl }))).toEqual([1, 2].map((id) => ({
     id: `https://job-boards.greenhouse.io/stripe/jobs/${id}`, title: "R&D Engineer",
     description: "We’re hiring & growing. Join us", applyUrl: `https://stripe.com/jobs/search?gh_jid=${id}`,
   })));

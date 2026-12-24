@@ -29,6 +29,19 @@
   summary {
     padding-block: 0.25rem;
   }
+  /* Small text is a step larger on a phone. */
+  @media (max-width: 40rem) {
+    :root {
+      --text-xs: 0.8125rem;
+      --text-sm: 0.9375rem;
+    }
+  }
+  /* Keep what has the focus clear of the bars at the top and bottom. */
+  @media (max-width: 64rem) {
+    html {
+      scroll-padding-block: 4rem 5rem;
+    }
+  }
   /* Text links and folded sections are easier to tap on a phone. */
   @media (max-width: 40rem), (pointer: coarse) {
     main a, summary {

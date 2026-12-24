@@ -215,7 +215,7 @@ export default function InterviewReportPage() {
 
   return (
     <AppShell
-      title={`Evaluation Report — ${session.title}`}
+      title={`Report: ${session.title}`}
       subtitle="Your scores, feedback on each answer, and what to practice next."
       actions={
         report && (
@@ -292,11 +292,11 @@ export default function InterviewReportPage() {
             </Alert>
 
             {/* Top Score Cards */}
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               <Card className="border-brand bg-brand text-white">
                 <CardHeader className="pb-2">
                   <CardDescription className="text-slate-300">Overall Score</CardDescription>
-                  <CardTitle className="text-3xl text-white tabular-nums">{report.overallScore}/100</CardTitle>
+                  <CardTitle className="text-2xl text-white tabular-nums sm:text-3xl">{report.overallScore}/100</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <Progress value={report.overallScore} className="bg-white/15" barClassName="bg-white" />
@@ -306,14 +306,14 @@ export default function InterviewReportPage() {
               <Card>
                 <CardHeader className="pb-2">
                   <CardDescription>Technical Score</CardDescription>
-                  <CardTitle className="text-3xl tabular-nums">{report.technicalScore}/100</CardTitle>
+                  <CardTitle className="text-2xl tabular-nums sm:text-3xl">{report.technicalScore}/100</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <Progress value={report.technicalScore} />
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="col-span-2 sm:col-span-1">
                 <CardHeader className="pb-2">
                   <CardDescription>Simulated Recommendation</CardDescription>
                   <div className="pt-1">

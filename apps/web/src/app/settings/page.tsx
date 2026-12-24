@@ -52,11 +52,11 @@ export default function SettingsPage() {
     setError(null);
     try {
       const response = await fetchJobWatch({ method: "PUT", body: "null" });
-      if (!response.ok) throw new Error("Could not clear the job watch.");
+      if (!response.ok) throw new Error("Could not turn off your job alert.");
       await clearAllData();
       sessionStorage.clear();
       setConfirmClear(false);
-      setNotice("Cleared local data and stopped the job watch.");
+      setNotice("Cleared local data and turned off your job alert.");
     } catch {
       setError("Could not finish deleting your data. Try again.");
     }
@@ -211,8 +211,8 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><HardDrive className="size-4 text-brand" /> Your Data</CardTitle>
             <CardDescription>
-              A backup holds your interviews, reports, saved text, job tracker and coach progress. It leaves out
-              API keys and original files. Deleting removes all of it from this browser and stops the job watch.
+              A backup holds your interviews, reports, saved text, job tracker and learning progress. It leaves out
+              API keys and original files. Deleting removes all of it from this browser and turns off your job alert.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3">

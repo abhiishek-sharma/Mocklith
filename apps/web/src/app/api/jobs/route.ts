@@ -1,41 +1,44 @@
-import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { findClosedJobs, openDescription } from "@/lib/employer-jobs";
 import { discoverJobs } from "@/lib/job-feeds";
-import { countryName } from "@/lib/job-eligibility";
-import { defaultJobSearchFilters, jobFreshnessOptions, jobWorkModes, matchesJobFilters } from "@/lib/job-search";
+import { compareJobListings, jobRoleQueries, matchesJobFilters, mergePlaces, rankJob, type JobSearchPage } from "@/lib/job-search";
+import { jobFiltersSchema } from "@/lib/job-watch";
 
-export async function GET(request: NextRequest) {
-  const keywords = request.nextUrl.searchParams.get("keywords")?.trim() ?? "";
-  const locations = [...new Set(request.nextUrl.searchParams.getAll("location").map((location) => location.trim()).filter(Boolean))];
-  if (keywords.length > 100 || locations.some((location) => location.length > 100) || locations.length > 12) {
-    return NextResponse.json({ detail: "Use up to 12 locations and up to 100 characters for each search field." }, { status: 400 });
+const searchSchema = z.object({
+  filters: jobFiltersSchema,
+  sort: z.enum(["best", "newest"]).default("best"),
+  limit: z.number().int().min(1).max(200).default(20),
+});
+const savedSchema = z.object({ saved: z.array(z.object({ id: z.string().max(2000), board: z.string().max(300) })).max(500) });
+
+const invalid = (error: z.ZodError) =>
+  NextResponse.json({ detail: error.issues.find(({ code }) => code === "custom")?.message ?? "Check the filters and search again." }, { status: 400 });
+
+// Career pages that answer within this time are in the first results. The rest follow as they are read.
+const firstWait = 2_500;
+
+export async function POST(request: NextRequest) {
+  const parsed = searchSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return invalid(parsed.error);
+  const { filters, sort, limit } = parsed.data;
+  const { jobs, ...found } = await discoverJobs(
+    filters.keywords, filters.locations, filters.workFromCountry, jobRoleQueries(filters), filters.employerOnly, true, filters.linkedIn, firstWait,
+  );
+  if (!found.sources.length) {
+    return NextResponse.json({ detail: "No career page or job board could be reached. Check your connection and try again." }, { status: 502 });
   }
-  const workFromCountry = countryName(request.nextUrl.searchParams.get("workFromCountry")?.trim() || "India");
-  if (!workFromCountry) {
-    return NextResponse.json({ detail: "Enter a valid country to work from." }, { status: 400 });
-  }
-  const resumeQueries = request.nextUrl.searchParams.getAll("resumeQuery")
-    .filter((term) => /^[\w .+#-]{1,50}$/.test(term)).slice(0, 3);
-  const params = request.nextUrl.searchParams;
-  const workplace = jobWorkModes.find((mode) => mode === params.get("workplace"));
-  const postedWithinDays = jobFreshnessOptions.find((days) => String(days) === params.get("postedWithinDays"));
-  const employerOnly = params.get("employerOnly") === "true";
-  const appliedAI = params.get("appliedAI") === "true";
-  const linkedIn = params.get("linkedIn") === "true";
-  const result = await discoverJobs(keywords, locations, workFromCountry, resumeQueries, employerOnly, true, linkedIn);
-  if (!result.sources.length) {
-    return NextResponse.json({ detail: "The job feeds are unavailable. Try searching again in a moment." }, { status: 502 });
-  }
-  const body = JSON.stringify({
-    ...result,
-    linkedInConfigured: !!process.env.SERPAPI_API_KEY?.trim(),
-    portalIndexConfigured: !!process.env.JSEARCH_API_KEY?.trim(),
-    jobs: result.jobs.filter((job) => matchesJobFilters(job, {
-      ...defaultJobSearchFilters, keywords, locations, workFromCountry, workplace, postedWithinDays, employerOnly, appliedAI,
-    })),
-  });
-  const etag = `"${createHash("sha256").update(body).digest("base64url")}"`;
-  const headers = { "Cache-Control": "private, no-cache", ETag: etag };
-  if (request.headers.get("if-none-match") === etag) return new NextResponse(null, { status: 304, headers });
-  return new NextResponse(body, { headers: { ...headers, "Content-Type": "application/json" } });
+  const now = Date.now();
+  const matches = mergePlaces(jobs.filter((job) => matchesJobFilters(job, filters, now))
+    .map((job) => rankJob(job, filters.resumeFit, filters.appliedAI))
+    .sort(sort === "newest" ? (left, right) => (right.publishedAt ?? 0) - (left.publishedAt ?? 0) : compareJobListings));
+  const page: JobSearchPage = { ...found, total: matches.length, jobs: matches.slice(0, limit).map(openDescription) };
+  return NextResponse.json(page, { headers: { "Cache-Control": "private, no-store" } });
+}
+
+/** Which saved jobs are no longer on their employer's career page. */
+export async function PUT(request: NextRequest) {
+  const parsed = savedSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return invalid(parsed.error);
+  return NextResponse.json({ closed: await findClosedJobs(parsed.data.saved) }, { headers: { "Cache-Control": "private, no-store" } });
 }
