@@ -17,9 +17,11 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  // The page talks only to its own API and to jsdelivr (Pyodide); any https keeps a cross-origin
-  // API deployment working, while http exfiltration stays blocked.
-  "connect-src 'self' https: wss:",
+  // The API base is deployment-chosen and may be a cross-origin http host (local and CI use
+  // http://localhost), so connect-src cannot pin a scheme or host without breaking the app; it
+  // stays open across transports. The real protections here are the tight directives above plus
+  // the server-side SSRF guard, not connect-src.
+  "connect-src 'self' http: https: ws: wss: data: blob:",
   "manifest-src 'self'",
 ].join("; ");
 
