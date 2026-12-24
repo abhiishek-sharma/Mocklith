@@ -1,6 +1,6 @@
 ---
 title: VS Code
 group: tools
-summary: Navigate, debug and share project settings in the Visual Studio Code editor.
+summary: Work fast in Visual Studio Code: editing, search, debugging, extensions, remote work and team setup.
 aliases: Visual Studio Code, VSCode
 ---

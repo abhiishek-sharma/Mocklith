@@ -1,6 +1,6 @@
 ---
 title: Python packaging
 group: tools
-summary: Keep environments separate, pin what you install and publish your own package.
+summary: Environments, pip and uv, pyproject.toml, lock files, wheels, private indexes and publishing your own package.
 aliases: pip, virtualenv, venv, pyproject.toml, PyPI, uv package manager
 ---

@@ -1,6 +1,6 @@
 ---
 title: ASP.NET Core
 group: frameworks
-summary: Build web APIs in C# with middleware, dependency injection, EF Core and async code.
+summary: Build, secure, test and run web APIs and pages in C# with EF Core, from the first endpoint to production.
 aliases: ASP.NET, .NET Core, .NET Web API, Entity Framework Core, EF Core
 ---

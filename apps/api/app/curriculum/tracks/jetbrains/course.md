@@ -1,6 +1,6 @@
 ---
 title: JetBrains IDEs
 group: tools
-summary: Use the index, refactoring and debugger in IntelliJ IDEA, PyCharm and WebStorm.
+summary: Navigate, refactor, debug and share settings in IntelliJ IDEA, PyCharm, WebStorm and their relatives.
 aliases: IntelliJ IDEA, IntelliJ, PyCharm, WebStorm, GoLand, CLion, PhpStorm
 ---

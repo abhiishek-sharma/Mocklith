@@ -1,6 +1,6 @@
 ---
 title: Vim
 group: tools
-summary: Edit text quickly by combining small commands, on any server or laptop.
+summary: Edit text quickly on any machine, from the first keys to macros, project-wide changes and language servers.
 aliases: Neovim, vi editor, gvim, nvim
 ---

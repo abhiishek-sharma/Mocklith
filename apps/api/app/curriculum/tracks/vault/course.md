@@ -1,6 +1,6 @@
 ---
 title: HashiCorp Vault and secrets
 group: devops
-summary: Store secrets in one place, give short-lived access and rotate without downtime.
+summary: Store secrets, issue short-lived access, encrypt data and run Vault safely, from first steps to production.
 aliases: HashiCorp Vault, OpenBao, secrets management
 ---

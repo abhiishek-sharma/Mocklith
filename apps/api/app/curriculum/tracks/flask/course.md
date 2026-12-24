@@ -1,6 +1,6 @@
 ---
 title: Flask
 group: frameworks
-summary: Build small and clear Python web apps, then structure and deploy them safely.
+summary: Build Python web apps and APIs with Flask: pages, forms, data, login, tests, security and production.
 aliases: Flask Python, Python Flask
 ---

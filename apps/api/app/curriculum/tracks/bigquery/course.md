@@ -1,6 +1,6 @@
 ---
 title: BigQuery
 group: data
-summary: Query very large tables while keeping the bytes scanned and the cost low.
+summary: Design tables that read little, write analytic SQL, build safe pipelines and keep BigQuery under control.
 aliases: Google BigQuery, GCP BigQuery
 ---

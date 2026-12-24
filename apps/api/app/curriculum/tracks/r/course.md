@@ -1,6 +1,6 @@
 ---
 title: R
 group: languages
-summary: Work with vectors and data frames, and understand the rules behind R's functions and objects.
+summary: Analyze data with vectors, data frames, statistics and plots, and learn how R works inside.
 aliases: R language, R programming, RStudio
 ---
