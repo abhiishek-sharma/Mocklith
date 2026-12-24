@@ -1,6 +1,6 @@
 ---
 title: pandas
 group: data
-summary: Load, clean, join and reshape tables in Python without silent mistakes.
+summary: Load, clean, group, join and reshape tables, work with dates and large data, and solve interview tasks.
 aliases: Python pandas, pandas DataFrame
 ---

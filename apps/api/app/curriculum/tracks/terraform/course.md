@@ -1,6 +1,6 @@
 ---
 title: Terraform
 group: devops
-summary: Describe infrastructure in code, review every change before it happens and avoid costly mistakes.
+summary: From zero to state, modules, tests, pipelines, policy, large teams and interviews, with OpenTofu notes.
 aliases: HashiCorp Terraform, HCL, OpenTofu, infrastructure as code, IaC
 ---

@@ -1,6 +1,6 @@
 ---
 title: AWS
 group: devops
-summary: Build on Amazon's cloud with sound choices for compute, storage, networks and access.
+summary: From your first account to networks, databases, serverless, security, cost, recovery and complete designs.
 aliases: Amazon Web Services, Amazon AWS, EC2, AWS Lambda, AWS S3, AWS IAM
 ---

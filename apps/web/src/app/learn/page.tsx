@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Code2, FileText, Search } from "lucide-react";
+import { ArrowRight, Code2, FileText } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { HubSearch } from "@/components/learn/hub-search";
 import { Loading, MarkIcon } from "@/components/learn/parts";
 import { Stage, Stairs } from "@/components/learn/stage";
 import { SavedDocuments } from "@/components/saved-documents";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert } from "@/components/ui/feedback";
-import { Input, Select } from "@/components/ui/input";
+import { Select } from "@/components/ui/input";
 import { extractDocument } from "@/lib/document-upload";
 import {
-  type Catalog, chosenSubjects, countDone, GOALS, groupNames, lessonKey, levelNames, LEVELS, nextLesson,
-  nextProblem, problemKey, type Subject, type SubjectGroup, subjectProgress, subjectsInResume, toReview, useCurriculum,
+  type Catalog, chosenSubjects, countDone, GOALS, groupNames, lessonKey, LEVELS, nextLesson,
+  nextProblem, problemKey, studyTime, type Subject, type SubjectGroup, subjectProgress, subjectsInResume, toReview, useCurriculum,
 } from "@/lib/learn";
 import { useProgress } from "@/lib/learn-progress";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,7 @@ function SubjectRow({ subject, marks }: { subject: Subject; marks?: Record<strin
       <Stairs levels={levels} />
       <span className="min-w-0 flex-1">
         <span className="block font-medium break-words">{subject.title}</span>
-        <span className="block text-xs text-slate-600">{done ? `${done} of ${total} lessons` : `${total} lessons`}</span>
+        <span className="block text-xs text-slate-600">{done ? `${done} of ${total} lessons` : `${total} lessons, ${studyTime(subject.minutes)}`}</span>
       </span>
       <ArrowRight className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
     </Link>
@@ -39,7 +40,6 @@ function SubjectRow({ subject, marks }: { subject: Subject; marks?: Record<strin
 function Learn({ catalog }: { catalog: Catalog }) {
   const hydrated = useAppStore((state) => state.hydrated);
   const { coach, marks, save } = useProgress();
-  const [query, setQuery] = useState("");
   const [group, setGroup] = useState<SubjectGroup>("languages");
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [reading, setReading] = useState(false);
@@ -77,11 +77,7 @@ function Learn({ catalog }: { catalog: Catalog }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
-  const words = query.trim().toLowerCase();
-  const matches = words ? catalog.tracks.filter((subject) =>
-    [subject.title, ...subject.aliases].some((name) => name.toLowerCase().includes(words))) : [];
-  const lessons = words.length > 2 ? catalog.tracks.flatMap((subject) => subject.lessons
-    .filter((item) => item.title.toLowerCase().includes(words)).map((item) => ({ subject, item }))).slice(0, 12) : [];
+  const lessonCount = catalog.tracks.reduce((sum, subject) => sum + subject.lessons.length, 0);
 
   return (
     <div className="space-y-8 sm:space-y-10">
@@ -122,7 +118,7 @@ function Learn({ catalog }: { catalog: Catalog }) {
               </div>
             ) : (
               <p className="max-w-md text-base leading-relaxed text-white/90">
-                You get a plan of short lessons from basic to advanced, each with code and a question interviewers ask.
+                You get a plan of full courses, from the first line of code to the questions interviewers ask.
               </p>
             )}
           </div>
@@ -167,49 +163,24 @@ function Learn({ catalog }: { catalog: Catalog }) {
       )}
 
       <section aria-labelledby="subjects">
-        <h2 id="subjects" className="text-lg font-semibold">All subjects</h2>
-        <div className="relative mt-3 max-w-md">
-          <Search className="pointer-events-none absolute top-3.5 left-3 size-4 text-slate-500" aria-hidden="true" />
-          <Input type="search" aria-label="Search subjects and lessons" placeholder="Search subjects and lessons" className="h-11 bg-white pl-9"
-            value={query} onChange={(event) => setQuery(event.target.value)} />
-        </div>
-        {words ? (
-          <div className="mt-4 space-y-4" aria-live="polite">
-            {matches.length > 0 && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {matches.map((subject) => <SubjectRow key={subject.id} subject={subject} marks={marks} />)}
-            </div>}
-            {lessons.length > 0 && (
-              <ul className="divide-y border-y" aria-label="Lessons">
-                {lessons.map(({ subject, item }) => (
-                  <li key={`${subject.id}/${item.id}`}>
-                    <Link href={`/learn/${subject.id}/${item.id}`} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 py-2 hover:text-brand">
-                      <span className="min-w-0 break-words">{item.title}</span>
-                      <span className="text-xs text-slate-600">{subject.title} · {levelNames[item.level]}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!matches.length && !lessons.length && <p className="text-sm text-slate-600">Nothing in the curriculum matches “{query.trim()}”.</p>}
+        <h2 id="subjects" className="text-lg font-semibold">All courses</h2>
+        <p className="mt-1 text-sm text-slate-600">{catalog.tracks.length} courses with {lessonCount.toLocaleString("en")} lessons</p>
+        <HubSearch subjects={catalog.tracks} row={(subject) => <SubjectRow key={subject.id} subject={subject} marks={marks} />}>
+          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Kind of course">
+            {groups.map((id) => (
+              <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(id)}
+                className={cn("min-h-11 shrink-0 cursor-pointer rounded-full border px-4 whitespace-nowrap sm:min-h-10 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+                  group === id ? "border-brand bg-brand text-white" : "bg-white text-slate-700 hover:border-brand")}>
+                {groupNames[id]}
+              </button>
+            ))}
           </div>
-        ) : (
-          <>
-            <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Kind of subject">
-              {groups.map((id) => (
-                <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(id)}
-                  className={cn("min-h-11 shrink-0 cursor-pointer rounded-full border px-4 whitespace-nowrap sm:min-h-10 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
-                    group === id ? "border-brand bg-brand text-white" : "bg-white text-slate-700 hover:border-brand")}>
-                  {groupNames[id]}
-                </button>
-              ))}
-            </div>
-            <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {catalog.tracks.filter((subject) => subject.group === group)
-                .sort((first, second) => first.title.localeCompare(second.title))
-                .map((subject) => <SubjectRow key={subject.id} subject={subject} marks={marks} />)}
-            </div>
-          </>
-        )}
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {catalog.tracks.filter((subject) => subject.group === group)
+              .sort((first, second) => first.title.localeCompare(second.title))
+              .map((subject) => <SubjectRow key={subject.id} subject={subject} marks={marks} />)}
+          </div>
+        </HubSearch>
       </section>
 
       <section aria-labelledby="from-resume" className="space-y-3 border-t pt-6">
@@ -247,7 +218,7 @@ function Learn({ catalog }: { catalog: Catalog }) {
 export default function LearnPage() {
   const { data, error, retry } = useCurriculum<Catalog>("curriculum");
   return (
-    <AppShell title="Learn" subtitle="Lessons, code and interview problems, from basic to advanced.">
+    <AppShell title="Learn" subtitle="Full courses, code you can run and interview problems.">
       <div className="mx-auto max-w-6xl">{data ? <Learn catalog={data} /> : <Loading error={error} retry={retry} />}</div>
     </AppShell>
   );

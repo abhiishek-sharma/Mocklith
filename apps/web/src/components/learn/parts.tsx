@@ -34,17 +34,23 @@ export function MarkIcon({ mark }: { mark?: LearningMark }) {
   return <span className="size-6 shrink-0 rounded-full border-2 border-slate-300"><span className="sr-only">Not started</span></span>;
 }
 
-/** Text between backquotes is code. The curriculum uses no other markup. */
+/** One line of a lesson: text between backquotes is code, and text between ** is bold. */
+export function Inline({ text }: { text: string }) {
+  return text.split(/(`[^`]+`|\*\*(?:`[^`]*`|[^`])+?\*\*)/).map((part, index) => {
+    if (part.length > 2 && part.startsWith("`")) {
+      return <code key={index} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] break-words">{part.slice(1, -1)}</code>;
+    }
+    if (part.length > 4 && part.startsWith("**")) {
+      return <strong key={index} className="font-semibold text-slate-950"><Inline text={part.slice(2, -2)} /></strong>;
+    }
+    return part;
+  });
+}
+
 export function Prose({ text, className }: { text: string; className?: string }) {
   return (
     <div className={className}>
-      {text.split("\n\n").map((paragraph, index) => (
-        <p key={index} className="mt-3 first:mt-0">
-          {paragraph.split(/(`[^`]+`)/).map((part, position) => part.startsWith("`") && part.length > 2
-            ? <code key={position} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] break-words">{part.slice(1, -1)}</code>
-            : part)}
-        </p>
-      ))}
+      {text.split("\n\n").map((paragraph, index) => <p key={index} className="mt-3 first:mt-0"><Inline text={paragraph} /></p>)}
     </div>
   );
 }

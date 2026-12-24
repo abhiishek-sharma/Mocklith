@@ -55,7 +55,7 @@ def _snippet(entry: _Entry, words: list[str]) -> str:
     if start:
         start = entry.text.find(" ", start) + 1
     piece = entry.text[start : start + SNIPPET]
-    return ("…" if start else "") + piece.rsplit(" ", 1)[0] + "…"
+    return ("…" if start else "") + piece.rsplit(" ", 1)[0].rstrip(".,;:") + "…"
 
 
 def search(query: str, limit: int = 20) -> list[Hit]:

@@ -1,6 +1,6 @@
 ---
 title: C#
 group: languages
-summary: Learn C# types, LINQ and cleanup, then async, memory use and safe shared state in .NET.
+summary: C# from zero to production: types, collections, LINQ, async, threads, the runtime, testing, EF Core and interviews.
 aliases: CSharp, C Sharp, C#.NET, .NET C#
 ---

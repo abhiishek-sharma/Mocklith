@@ -39,7 +39,7 @@ test("saved resumes and job descriptions are reusable after reload", async ({ pa
   expect((await original).suggestedFilename()).toBe("engineering-resume.txt");
 
   await page.route("**/api/v1/coach/curriculum", (route) => route.fulfill({ json: { topics: [], tracks: [{
-    id: "python", title: "Python", group: "languages", summary: "", aliases: ["Python"], lessons: [],
+    id: "python", title: "Python", group: "languages", summary: "", aliases: ["Python"], minutes: 0, lessons: [],
   }] } }));
   await page.goto("/learn");
   await page.getByLabel("Saved resumes").selectOption({ label: "engineering-resume" });

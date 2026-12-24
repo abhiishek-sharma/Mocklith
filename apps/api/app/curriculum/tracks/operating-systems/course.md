@@ -1,6 +1,6 @@
 ---
 title: Operating systems
 group: foundations
-summary: Understand processes, memory, files and scheduling well enough to explain how programs really run.
+summary: Processes, scheduling, locks, paging, file systems, containers and real diagnosis, with worked numbers and small programs.
 aliases: OS concepts, OS fundamentals, Linux internals
 ---

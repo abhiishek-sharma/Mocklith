@@ -1,6 +1,6 @@
 ---
 title: Machine learning basics
 group: data
-summary: Train, test and judge models, and avoid leaks and misleading scores.
+summary: Learn it from the math to production, with data, models, metrics, neural networks, system design and interviews.
 aliases: ML, supervised learning, statistical learning
 ---

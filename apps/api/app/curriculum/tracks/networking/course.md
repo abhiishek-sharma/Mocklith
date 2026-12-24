@@ -1,6 +1,6 @@
 ---
 title: Computer networks
 group: foundations
-summary: Follow a request from name to answer, and find out which part is slow or broken.
+summary: From frames, subnets and TCP to DNS, HTTP, TLS, sockets, cloud networks and real troubleshooting, with worked examples.
 aliases: TCP/IP, computer networking, DNS, HTTP, TLS
 ---
