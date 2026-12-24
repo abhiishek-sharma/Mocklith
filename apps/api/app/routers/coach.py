@@ -2,13 +2,24 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.config import get_settings
 from app.core.security import enforce_rate_limit
-from app.curriculum import Track, TrackSummary, find_lesson, tracks
+from app.curriculum import (
+    Block,
+    Lesson,
+    LessonSummary,
+    Question,
+    Track,
+    TrackOutline,
+    TrackSummary,
+    find_lesson,
+    tracks,
+)
 from app.curriculum.problems import Problem, ProblemSummary, problems, topics
+from app.curriculum.search import Hit, search
 from app.providers.adapters import ProviderError, get_adapter
 from app.providers.network import LOCAL_OLLAMA_URL
 from app.providers.resilience import generate_structured_output
@@ -32,12 +43,37 @@ class Catalog(BaseModel):
     topics: list[TopicSummary]
 
 
+class LessonPage(Lesson):
+    track_title: str
+    position: int
+    total: int
+    previous: LessonSummary | None
+    next: LessonSummary | None
+
+
+class RevisionLesson(LessonSummary):
+    points: list[str]
+    questions: list[Question]
+
+
+class RevisionChapter(BaseModel):
+    title: str
+    lessons: list[RevisionLesson]
+
+
+class RevisionSheet(BaseModel):
+    id: str
+    title: str
+    chapters: list[RevisionChapter]
+
+
 class CheckRequest(BaseModel):
     provider_configs: list[RuntimeProviderConfig] = Field(default_factory=list)
     allow_fallback: bool = False
     use_local_model: bool = False
     track: str = Field(max_length=80)
     lesson: str = Field(max_length=120)
+    question: int = Field(default=0, ge=0, le=20)
     answer: str = Field(min_length=1, max_length=6500)
 
 
@@ -67,23 +103,64 @@ class LessonAnswer(BaseModel):
     subject: str
     title: str
     lesson: str
-    code: str
     question: str
     expected: str
     answer: str
 
 
-@router.get("/curriculum", response_model=Catalog)
-def get_catalog() -> dict:
-    return {"tracks": tracks().values(), "topics": topics()}
-
-
-@router.get("/curriculum/{track_id}", response_model=Track)
-def get_track(track_id: str) -> Track:
+def known_track(track_id: str) -> Track:
     track = tracks().get(track_id)
     if not track:
         raise HTTPException(status_code=404, detail="This subject is not in the curriculum.")
     return track
+
+
+@router.get("/curriculum", response_model=Catalog)
+def get_catalog() -> dict:
+    return {"tracks": [track.summary for track in tracks().values()], "topics": topics()}
+
+
+@router.get("/search", response_model=list[Hit])
+def search_lessons(q: Annotated[str, Query(max_length=100)]) -> list[Hit]:
+    return search(q)
+
+
+@router.get("/curriculum/{track_id}", response_model=TrackOutline)
+def get_track(track_id: str) -> TrackOutline:
+    return known_track(track_id).outline
+
+
+@router.get("/curriculum/{track_id}/{lesson_id}", response_model=LessonPage)
+def get_lesson(track_id: str, lesson_id: str) -> dict:
+    track = known_track(track_id)
+    lessons = list(track.lessons.values())
+    place = next((index for index, item in enumerate(lessons) if item.id == lesson_id), None)
+    if place is None:
+        raise HTTPException(status_code=404, detail="This lesson is not in the curriculum.")
+    return {
+        **lessons[place].model_dump(),
+        "track_title": track.summary.title,
+        "position": place + 1,
+        "total": len(lessons),
+        "previous": lessons[place - 1] if place else None,
+        "next": lessons[place + 1] if place + 1 < len(lessons) else None,
+    }
+
+
+@router.get("/revision/{track_id}", response_model=RevisionSheet)
+def get_revision(track_id: str) -> dict:
+    track = known_track(track_id)
+    return {
+        "id": track_id,
+        "title": track.summary.title,
+        "chapters": [
+            {
+                "title": chapter.title,
+                "lessons": [track.lessons[lesson.id] for lesson in chapter.lessons],
+            }
+            for chapter in track.outline.chapters
+        ],
+    }
 
 
 @router.get("/problems/{problem_id}", response_model=Problem)
@@ -107,6 +184,19 @@ GRADING = (
     "one next step that can be done with this lesson. Write to the candidate as 'you', in plain "
     "English."
 )
+
+
+LESSON_LIMIT = 9000
+
+
+def lesson_text(blocks: list[Block]) -> str:
+    """The lesson as plain text. A small local model has little room, so a long one is cut."""
+    parts = []
+    for block in blocks:
+        parts += [block.text, *block.items, *(" | ".join(row) for row in block.rows)]
+        if block.output:
+            parts.append(f"Output: {block.output}")
+    return "\n".join(part for part in parts if part)[:LESSON_LIMIT]
 
 
 def local_config() -> RuntimeProviderConfig | None:
@@ -144,6 +234,9 @@ async def check_answer(req: CheckRequest) -> PracticeFeedback:
     if not found:
         raise HTTPException(status_code=404, detail="This lesson is not in the curriculum.")
     track, lesson = found
+    if req.question >= len(lesson.questions):
+        raise HTTPException(status_code=404, detail="This question is not in the lesson.")
+    asked = lesson.questions[req.question]
     configs = req.provider_configs
     if req.use_local_model:
         configured_model = local_config()
@@ -153,12 +246,11 @@ async def check_answer(req: CheckRequest) -> PracticeFeedback:
     if not configs:
         raise HTTPException(status_code=400, detail="Choose a model to grade your answer first.")
     evidence = LessonAnswer(
-        subject=track.title,
+        subject=track.summary.title,
         title=lesson.title,
-        lesson=lesson.teach,
-        code=lesson.code,
-        question=lesson.question,
-        expected=lesson.answer,
+        lesson=lesson_text(lesson.blocks),
+        question=asked.question,
+        expected=asked.answer,
         answer=req.answer,
     )
     try:

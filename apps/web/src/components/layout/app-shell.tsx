@@ -176,7 +176,7 @@ export function AppShell({
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden print:hidden">
         <BrandLink className="[&_img]:size-8" />
         {inInterview && (
           <Button variant="ghost" className="-mr-2 size-11 p-0" aria-label="Open menu" aria-controls="mobile-navigation" aria-expanded={mobileOpen} onClick={openMenu}>
@@ -185,7 +185,7 @@ export function AppShell({
         )}
       </header>
       {!inInterview && (
-        <nav aria-label="Main pages" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <nav aria-label="Main pages" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden">
           <ul className="mx-auto grid max-w-lg grid-cols-5">
             {PHONE_TABS.map(({ href, label, icon: Icon }) => {
               const active = isActive(pathname, href);
@@ -222,8 +222,8 @@ export function AppShell({
       </dialog>
 
       <title>{title ? `${title} | Mocklith` : "Mocklith"}</title>
-      <div className="mx-auto grid max-w-[96rem] lg:grid-cols-[14.5rem_minmax(0,1fr)]">
-        <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-slate-200 bg-[#f1f0ed] lg:block">
+      <div className="mx-auto grid max-w-[96rem] lg:grid-cols-[14.5rem_minmax(0,1fr)] print:block">
+        <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-slate-200 bg-[#f1f0ed] lg:block print:hidden">
           {sidebar()}
         </aside>
 

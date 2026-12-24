@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { chosenSubjects, nextLesson, nextProblem, type Catalog, type Subject, subjectProgress, subjectsInResume, toReview } from "./learn";
+import { chosenSubjects, nextLesson, nextProblem, studyTime, type Catalog, type Subject, subjectProgress, subjectsInResume, toReview } from "./learn";
 
 const subject = (id: string, title: string, ...aliases: string[]): Subject => ({
-  id, title, group: "languages", summary: "", aliases: [title, ...aliases],
+  id, title, group: "languages", summary: "", minutes: 40, aliases: [title, ...aliases],
   lessons: (["basic", "basic", "intermediate", "advanced"] as const).map((level, index) => ({ id: `l${index}`, title: `${title} ${index}`, level })),
 });
 const catalog: Catalog = {
@@ -55,4 +55,8 @@ describe("subjects in a resume", () => {
   it("does not take everyday words and initials for languages", () => {
     expect(subjectsInResume("R. Sharma\nReady to go further. Led a go to market plan, grade C in physics.", catalog.tracks)).toEqual([]);
   });
+});
+
+it("says how long a course takes", () => {
+  expect([studyTime(45), studyTime(503)]).toEqual(["45 minutes", "about 8 hours"]);
 });

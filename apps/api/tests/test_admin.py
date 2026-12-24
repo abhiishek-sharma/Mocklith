@@ -110,3 +110,124 @@ def test_the_published_password_opens_nothing(monkeypatch: pytest.MonkeyPatch) -
         )
     assert response.status_code == 403
     assert "ADMIN_PASSWORD" in response.json()["detail"]
+
+
+def test_old_and_excess_telemetry_rows_are_trimmed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The open telemetry table stays bounded by age and by row count."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import func, select
+
+    from app.admin.models import OperationalEvent
+    from app.admin.service import (
+        TelemetryEventInput,
+        compute_admin_analytics,
+        record_operational_event,
+    )
+    from app.core.database import SessionLocal, init_db
+
+    monkeypatch.setattr(get_settings(), "telemetry_retention_days", 30)
+    monkeypatch.setattr(get_settings(), "telemetry_max_rows", 400)
+    init_db()
+    db = SessionLocal()
+    try:
+        db.query(OperationalEvent).delete()
+        db.commit()
+        # One ancient row and one fresh row that should survive the age cut.
+        old = OperationalEvent(event_type="interview_started", status="ok")
+        old.created_at = datetime.now(UTC) - timedelta(days=120)
+        db.add(old)
+        db.add(OperationalEvent(event_type="interview_started", status="ok"))
+        db.commit()
+        # Enough consented events to cross the 500-row trim trigger and the 400-row cap.
+        for _ in range(520):
+            record_operational_event(
+                db, TelemetryEventInput(consent=True, event_type="provider_call", status="ok")
+            )
+        remaining = db.execute(select(func.count()).select_from(OperationalEvent)).scalar_one()
+        # Bounded within one trim interval of the cap, and the 120-day-old row is gone.
+        assert remaining <= get_settings().telemetry_max_rows + 500
+        assert remaining < 522
+        oldest = db.execute(select(func.min(OperationalEvent.created_at))).scalar_one()
+        if oldest.tzinfo is None:  # SQLite returns naive UTC timestamps
+            oldest = oldest.replace(tzinfo=UTC)
+        assert oldest > datetime.now(UTC) - timedelta(days=30)
+        # Analytics aggregates only the recent window and returns the right shape.
+        report = compute_admin_analytics(db, "ok")
+        assert report.provider_usage == {}  # provider_call rows carry no provider_id
+        assert report.interview_counts["total_events"] == remaining
+    finally:
+        db.query(OperationalEvent).delete()
+        db.commit()
+        db.close()
+
+
+def test_analytics_group_by_matches_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.admin.models import OperationalEvent
+    from app.admin.service import compute_admin_analytics
+    from app.core.database import SessionLocal, init_db
+
+    init_db()
+    db = SessionLocal()
+    try:
+        db.query(OperationalEvent).delete()
+        db.commit()
+        db.add_all(
+            [
+                OperationalEvent(event_type="interview_started"),
+                OperationalEvent(event_type="interview_started"),
+                OperationalEvent(event_type="interview_completed", duration_seconds=300),
+                OperationalEvent(
+                    event_type="provider_call",
+                    provider_id="openai",
+                    model="gpt-4o",
+                    status="error",
+                    error_category="quota",
+                    latency_ms=100,
+                ),
+                OperationalEvent(
+                    event_type="provider_call",
+                    provider_id="openai",
+                    model="gpt-4o",
+                    status="ok",
+                    latency_ms=200,
+                ),
+            ]
+        )
+        db.commit()
+        report = compute_admin_analytics(db, "ok")
+        assert report.interview_counts["started"] == 2
+        assert report.completion_rate == 50.0
+        assert report.average_interview_duration_seconds == 300
+        assert report.provider_usage == {"openai": 2}
+        assert report.api_failures == 1
+        assert report.quota_failures == 1
+        perf = report.model_performance[0]
+        assert (perf.calls, perf.avg_latency_ms, perf.error_count) == (2, 150, 1)
+    finally:
+        db.query(OperationalEvent).delete()
+        db.commit()
+        db.close()
+
+
+def test_oversized_provider_reply_is_rejected() -> None:
+    import asyncio
+
+    import httpx
+
+    from app.providers.adapters import _read_capped
+    from app.providers.errors import ProviderError
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"x" * (3 * 1024 * 1024))
+
+    async def run() -> None:
+        transport = httpx.MockTransport(handler)
+        async with (
+            httpx.AsyncClient(transport=transport) as client,
+            client.stream("GET", "https://example.com/v1") as resp,
+        ):
+            with pytest.raises(ProviderError, match="more data than a reply"):
+                await _read_capped(resp, 1024 * 1024)
+
+    asyncio.run(run())

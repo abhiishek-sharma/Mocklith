@@ -1,13 +1,35 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const lesson = (id: string, title: string, level: string, extra = {}) => ({
-  id, title, level, teach: `${title}. Use \`print\` to show a value.`, language: "javascript",
-  code: "console.log(1 + 2);", output: "3", question: `Why does ${title.toLowerCase()} matter?`, answer: "It explains what the program does.", ...extra,
+const block = (kind: string, extra = {}) => ({ kind, text: "", items: [], rows: [], language: "", output: "", ...extra });
+const lesson = (id: string, title: string, level: string) => ({ id, title, level, minutes: 6 });
+const chapters = [
+  { title: "First steps", level: "basic", lessons: [lesson("names", "Names", "basic"), lesson("loops", "Loops", "basic")] },
+  { title: "Lazy values", level: "intermediate", lessons: [lesson("generators", "Generators", "intermediate")] },
+  { title: "Concurrency", level: "advanced", lessons: [lesson("threads", "Threads", "advanced")] },
+];
+const lines = chapters.flatMap((chapter) => chapter.lessons.map((item) => ({ ...item, chapter: chapter.title })));
+const summary = ({ id, title, level }: { id: string; title: string; level: string }) => ({ id, title, level });
+const lessonPage = (index: number) => ({
+  ...lines[index], track_title: "Python", position: index + 1, total: lines.length,
+  previous: lines[index - 1] ? summary(lines[index - 1]) : null, next: lines[index + 1] ? summary(lines[index + 1]) : null,
+  blocks: [
+    block("text", { text: `${lines[index].title}. Use \`print\` to show a **value**.` }),
+    block("heading", { text: "How it works" }),
+    block("table", { rows: [["Part", "Meaning"], ["`x`", "a name"]] }),
+    block("code", { language: "javascript", text: "console.log(1 + 2);", output: "3" }),
+  ],
+  exercises: [{ task: [block("text", { text: "Print the number 7." })], solution: [block("code", { language: "javascript", text: "console.log(7);", output: "7" })] }],
+  points: ["A name points at an object."],
+  questions: [
+    { question: `Why does ${lines[index].title.toLowerCase()} matter?`, answer: "It explains what the program does." },
+    { question: "What happens without it?", answer: "The program stops with an error." },
+  ],
 });
 const python = {
-  id: "python", title: "Python", group: "languages", summary: "Write clear Python.", aliases: ["Python"],
-  lessons: [lesson("names", "Names", "basic"), lesson("loops", "Loops", "basic"), lesson("generators", "Generators", "intermediate"), lesson("threads", "Threads", "advanced")],
+  id: "python", title: "Python", group: "languages", summary: "Write clear Python.", aliases: ["Python"], minutes: 24,
+  lessons: lines.map(summary),
 };
+const outline = { id: "python", title: "Python", group: "languages", summary: "Write clear Python.", minutes: 24, chapters };
 const docker = { ...python, id: "docker", title: "Docker", group: "devops", summary: "Pack an app.", aliases: ["Docker"] };
 const problem = {
   id: "double-it", title: "Double it", level: "basic", topic: "arrays", function: "double_it(number: int) -> int",
@@ -25,10 +47,21 @@ async function serve(page: Page) {
   await page.route("**/health", (route) => route.fulfill({ json: { status: "ok", dependencies: { database: "ok", code_runner: "ok" } } }));
   await page.route("**/api/v1/coach/local-model", (route) => route.fulfill({ json: { model: "", installed: false } }));
   await page.route("**/api/v1/coach/curriculum", (route) => route.fulfill({ json: {
-    tracks: [python, docker].map((track) => ({ ...track, lessons: track.lessons.map(({ id, title, level }) => ({ id, title, level })) })),
+    tracks: [python, docker],
     topics: [{ id: "arrays", title: "Arrays", summary: "Lists of values.", problems: [{ id: problem.id, title: problem.title, level: problem.level }] }],
   } }));
-  await page.route("**/api/v1/coach/curriculum/python", (route) => route.fulfill({ json: python }));
+  await page.route("**/api/v1/coach/curriculum/python", (route) => route.fulfill({ json: outline }));
+  for (const [index, { id }] of lines.entries()) {
+    await page.route(`**/api/v1/coach/curriculum/python/${id}`, (route) => route.fulfill({ json: lessonPage(index) }));
+  }
+  await page.route("**/api/v1/coach/revision/python", (route) => route.fulfill({ json: {
+    id: "python", title: "Python", chapters: chapters.map(({ title, lessons }) => ({
+      title, lessons: lessons.map((item) => ({ ...summary(item), points: lessonPage(0).points, questions: lessonPage(0).questions })),
+    })),
+  } }));
+  await page.route("**/api/v1/coach/search?*", (route) => route.fulfill({ json: route.request().url().endsWith("q=wait") ? [
+    { track: "python", track_title: "Python", lesson: "threads", title: "Threads", level: "advanced", snippet: "…threads wait for each other…" },
+  ] : [] }));
   await page.route("**/api/v1/coach/problems/double-it", (route) => route.fulfill({ json: problem }));
   // Without a code runner, the browser runs JavaScript itself. The editor falls back to a text box.
   await page.route("**/api/v1/coding/execute", (route) => route.fulfill({ status: 503, json: { detail: "The code runner is not answering." } }));
@@ -39,8 +72,8 @@ test("a student follows a plan, runs a lesson's code and gets the answer graded"
   await serve(page);
   await page.route("**/api/v1/coach/check", (route) => {
     const request = route.request().postDataJSON();
-    expect(request).toMatchObject({ track: "python", lesson: "loops", answer: "A loop repeats work for each value." });
-    expect(request).not.toHaveProperty("teach");
+    expect(request).toMatchObject({ track: "python", lesson: "loops", question: 0, answer: "A loop repeats work for each value." });
+    expect(request).not.toHaveProperty("blocks");
     return route.fulfill({ json: {
       rating: "ready", grade: 88, scores: { understanding: 4, reasoning: 3, clarity: 3 }, gaps: [],
       worked: "You said what repeats.", improve: "Name the end of the loop.", example: "A loop repeats.", next_step: "Try a while loop.",
@@ -57,7 +90,14 @@ test("a student follows a plan, runs a lesson's code and gets the answer graded"
   await expect(page.getByLabel("Output")).toHaveText(/3/);
   await expect(page.getByRole("button", { name: "Grade my answer" })).toBeHidden();
   await page.getByRole("button", { name: "Show the answer" }).click();
-  await page.getByRole("button", { name: /I knew this/ }).click();
+  await expect(page.getByText("It explains what the program does.")).toBeVisible();
+  await page.getByRole("button", { name: "What happens without it?" }).click();
+  await expect(page.getByLabel("Your answer")).toHaveCount(1);
+  await page.getByRole("button", { name: "Write it in JavaScript" }).click();
+  await page.getByLabel("Code editor").fill("console.log(7);");
+  await page.getByRole("region", { name: "Try it yourself" }).getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Try it yourself" }).getByLabel("Output")).toHaveText(/7/);
+  await page.getByRole("button", { name: /I've learned this/ }).click();
   await expect(page.getByRole("heading", { name: "Loops", level: 1 })).toBeVisible();
 
   await page.goto("/settings/providers");
@@ -76,6 +116,39 @@ test("a student follows a plan, runs a lesson's code and gets the answer graded"
   await page.goto("/learn/python");
   await expect(page.getByRole("button", { name: "Basic 2 of 2 done, Go to" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/learn/python/generators");
+  await expect(page.getByRole("link", { name: /Generators/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Threads/ })).toBeHidden();
+});
+
+test("a student finds a lesson by what it says and revises a course", async ({ page }) => {
+  await serve(page);
+  await page.goto("/learn");
+  await expect(page.getByText("2 courses with 8 lessons")).toBeVisible();
+  const search = page.getByLabel("Search courses and lessons");
+  await search.fill("doc");
+  await expect(page.getByRole("link", { name: /Docker/ })).toBeVisible();
+  await search.fill("zzz");
+  await expect(page.getByText("Nothing matches “zzz”.")).toBeVisible();
+  await search.fill("wait");
+  await page.getByRole("link", { name: /threads wait for each other/ }).click();
+  await expect(page.getByRole("heading", { name: "Threads", level: 1 })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Contents" }).click();
+  const contents = page.getByRole("dialog", { name: "Contents" });
+  await contents.getByText("First steps").click();
+  await contents.getByRole("link", { name: /Loops/ }).click();
+  await expect(page.getByRole("heading", { name: "Loops", level: 1 })).toBeVisible();
+  await expect(contents).toBeHidden();
+
+  await page.goto("/learn/python");
+  await page.getByRole("link", { name: "Revision sheet" }).click();
+  await expect(page.getByRole("heading", { name: "Python revision sheet" })).toBeVisible();
+  await expect(page.getByText("8 questions.")).toBeVisible();
+  const answer = page.getByText("The program stops with an error.").first();
+  await expect(answer).toBeHidden();
+  await page.getByText("What happens without it?").first().click();
+  await expect(answer).toBeVisible();
 });
 
 test("a student solves a problem, and a wrong or endless answer is caught", async ({ page }) => {

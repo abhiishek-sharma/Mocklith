@@ -127,7 +127,9 @@ Use **Save resume** or **Save job description** to reuse the source later on the
 
 ## Learn
 
-Open **Learn** and choose the job you want. You get a plan of short lessons from basic to advanced, and Quill climbs a step as you finish each level. The curriculum covers programming languages, coding tools, frameworks, databases, DevOps, computer science and interview skills. Every lesson explains one idea, shows code where it helps, and ends with a question that interviewers ask. Write your answer, then compare it with the model answer or have your AI provider grade it. Lessons that you mark come back under **See again**.
+Open **Learn** and choose the job you want. You get a plan of full courses, and Quill climbs a step as you finish each level. The courses cover programming languages, coding tools, frameworks, databases, DevOps, computer science and interview skills.
+
+A course is written like a book. Its chapters go from basic to advanced, and each lesson explains one topic with worked examples, a small exercise with its solution, key points and interview questions. Complete examples in Python, JavaScript, TypeScript, Java, C++ and Go run on the page, and you can edit them. Write your answer to a question, then compare it with the model answer or have your AI provider grade it. Lessons that you mark come back under **See again**. Each course also has a **Revision sheet** with all its key points and questions, which you can print. The search box looks through the text of every lesson.
 
 **DSA problems** has practice problems on the common interview patterns. Fill in one function in Python, JavaScript, TypeScript, Java, C++ or Go and run the tests. Hints and a worked solution are there when you need them. Code runs in the code runner described below. Without it, Python and JavaScript run in your browser. Python is downloaded the first time.
 
@@ -137,7 +139,9 @@ Under a lesson you can choose which model grades answers. If you already have a 
 
 ### Add to the curriculum
 
-Lessons and problems are Markdown files in `apps/api/app/curriculum/tracks` and `apps/api/app/curriculum/problems`. To add a subject, copy a file and keep its headings. The API tests check the format and run the solution of every problem.
+A course is a folder in `apps/api/app/curriculum/tracks`. `course.md` holds its title, group, summary and aliases, which are other names that a resume may use. Every other file is a chapter, in the order of its number, with a `title` and a `level` (`basic`, `intermediate` or `advanced`). `apps/api/app/curriculum/SAMPLE.md` shows everything a chapter can hold. Copy it and keep its headings.
+
+Problems are in `apps/api/app/curriculum/problems`, with one file per topic. The API tests check the format of every course and run the solution of every problem.
 
 ## Review a resume with GitHub
 

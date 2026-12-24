@@ -21,7 +21,7 @@ from app.admin.service import (
 )
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import rate_limiter
+from app.core.security import enforce_rate_limit, rate_limiter
 
 router = APIRouter(tags=["admin"])
 
@@ -40,7 +40,11 @@ class AdminLoginResponse(BaseModel):
     expires_in_minutes: int
 
 
-@router.post("/api/v1/telemetry/event", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/api/v1/telemetry/event",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(enforce_rate_limit)],
+)
 def ingest_telemetry_event(
     payload: TelemetryEventInput,
     db: Annotated[Session, Depends(get_db)],

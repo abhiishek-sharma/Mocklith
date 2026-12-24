@@ -18,21 +18,61 @@ export const groupNames = {
 export type SubjectGroup = keyof typeof groupNames;
 
 export interface LessonSummary { id: string; title: string; level: LessonLevel }
-export interface Lesson extends LessonSummary {
-  teach: string;
+export interface LessonLine extends LessonSummary { minutes: number }
+/** One piece of a lesson. Text holds `code` and **bold**, and nothing else. */
+export interface Block {
+  kind: "text" | "heading" | "list" | "steps" | "table" | "note" | "code";
+  text: string;
+  items: string[];
+  rows: string[][];
   language: string;
-  code: string;
   output: string;
-  question: string;
-  answer: string;
 }
-export interface Subject<L = LessonSummary> {
+export interface Exercise { task: Block[]; solution: Block[] }
+export interface Question { question: string; answer: string }
+export interface Lesson extends LessonLine {
+  chapter: string;
+  blocks: Block[];
+  exercises: Exercise[];
+  points: string[];
+  questions: Question[];
+  track_title: string;
+  position: number;
+  total: number;
+  previous: LessonSummary | null;
+  next: LessonSummary | null;
+}
+export interface Chapter { title: string; level: LessonLevel; lessons: LessonLine[] }
+/** A course's table of contents. */
+export interface Outline {
+  id: string;
+  title: string;
+  group: SubjectGroup;
+  summary: string;
+  minutes: number;
+  chapters: Chapter[];
+}
+export interface RevisionSheet {
+  id: string;
+  title: string;
+  chapters: Array<{ title: string; lessons: Array<LessonSummary & { points: string[]; questions: Question[] }> }>;
+}
+export interface SearchHit {
+  track: string;
+  track_title: string;
+  lesson: string;
+  title: string;
+  level: LessonLevel;
+  snippet: string;
+}
+export interface Subject {
   id: string;
   title: string;
   group: SubjectGroup;
   summary: string;
   aliases: string[];
-  lessons: L[];
+  minutes: number;
+  lessons: LessonSummary[];
 }
 export interface Topic { id: string; title: string; summary: string; problems: LessonSummary[] }
 export interface Catalog { tracks: Subject[]; topics: Topic[] }
@@ -95,7 +135,12 @@ export function countDone(marks: CoachWorkspace["marks"], keys: string[]): numbe
   return keys.filter((key) => isDone(marks, key)).length;
 }
 
-export function subjectProgress(subject: Subject, marks: CoachWorkspace["marks"]) {
+/** Study time in words: "45 minutes", "about 8 hours". */
+export function studyTime(minutes: number): string {
+  return minutes < 90 ? `${minutes} minutes` : `about ${Math.round(minutes / 60)} hours`;
+}
+
+export function subjectProgress(subject: Pick<Subject, "id" | "lessons">, marks: CoachWorkspace["marks"]) {
   const levels = LEVELS.map((level) => {
     const keys = subject.lessons.filter((lesson) => lesson.level === level)
       .map((lesson) => lessonKey(subject.id, lesson.id));
