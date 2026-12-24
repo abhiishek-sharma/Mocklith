@@ -33,34 +33,120 @@ CONFIG = {
 }
 
 
+COURSE = "---\ntitle: Go\ngroup: languages\nsummary: A small language for servers.\n---\n"
+LESSON = """## Slices
+A slice is a view of an array.
+
+- It has a length.
+- It has a capacity.
+
+| Part | Meaning |
+|---|---|
+| len | items `a \\| b` |
+
+> Appending can copy the array.
+
+```go
+# not a heading
+fmt.Println(1)
+```
+
+Output:
+```text
+1
+```
+
+### Exercise
+
+Print two.
+
+### Solution
+
+```go
+fmt.Println(2)
+```
+
+### Key points
+
+- A slice shares its array.
+
+### Questions
+
+Question: What does a slice hold?
+Answer: A pointer to an array, a length and a capacity.
+"""
+
+
+def chapter(level: str, body: str) -> str:
+    return f"---\ntitle: A chapter\nlevel: {level}\n---\n\n{body}"
+
+
+def course(body: str) -> dict[str, str]:
+    return {
+        "01-a.md": chapter("basic", body),
+        "02-b.md": chapter("intermediate", LESSON.replace("## Slices", "## Maps")),
+        "03-c.md": chapter("advanced", LESSON.replace("## Slices", "## Channels")),
+    }
+
+
 def test_every_subject_has_lessons_at_every_level() -> None:
     assert len(tracks()) > 150
     for track in tracks().values():
-        for level in LEVELS:
-            assert sum(lesson.level == level for lesson in track.lessons) >= 2, track.id
+        levels = [lesson.level for lesson in track.lessons.values()]
+        assert all(levels.count(level) >= 2 for level in LEVELS), track.summary.id
 
 
-def test_a_lesson_that_breaks_the_format_is_named() -> None:
-    header = "---\ntitle: Go\ngroup: languages\nsummary: A small language for servers.\n---\n"
-    body = "# Basic\n## Slices\nToo short.\n# Intermediate\n# Advanced\n"
-    with pytest.raises(ValueError, match="“Slices” does not follow"):
-        parse_track("go", header + body)
+def test_a_lesson_is_read_into_blocks() -> None:
+    lesson = parse_track("go", COURSE, course(LESSON)).lessons["slices"]
+    assert [block.kind for block in lesson.blocks] == ["text", "list", "table", "note", "code"]
+    assert lesson.blocks[2].rows == [["Part", "Meaning"], ["len", "items `a | b`"]]
+    assert lesson.blocks[4].text.startswith("# not a heading")
+    assert lesson.blocks[4].output == "1"
+    assert lesson.exercises[0].solution[0].text == "fmt.Println(2)"
+    assert lesson.points == ["A slice shares its array."]
+    assert lesson.questions[0].question == "What does a slice hold?"
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (("- It has a length", "Parts:\n- It has a length"), "empty line before it"),
+        (("```go\n#", "```\n#"), "no language"),
+        (("|---|---|\n", ""), "ruled line"),
+        (("\nAnswer: A", "\n\nAnswer: A"), "one line each"),
+        (("### Solution\n\n```go\nfmt.Println(2)\n```\n\n", ""), "no Solution"),
+    ],
+)
+def test_a_lesson_that_breaks_the_format_is_named(change: tuple[str, str], message: str) -> None:
+    with pytest.raises(ValueError, match=f"“Slices” is not right: .*{message}"):
+        parse_track("go", COURSE, course(LESSON.replace(*change)))
 
 
 def test_the_catalog_lists_lessons_without_their_text() -> None:
     with TestClient(app) as client:
         catalog = client.get("/api/v1/coach/curriculum").json()
         git = client.get("/api/v1/coach/curriculum/git").json()
-        assert client.get("/api/v1/coach/curriculum/astrology").status_code == 404
-        assert client.get("/api/v1/coach/problems/unknown").status_code == 404
+        first = git["chapters"][0]["lessons"][0]
+        lesson = client.get(f"/api/v1/coach/curriculum/git/{first['id']}").json()
+        sheet = client.get("/api/v1/coach/revision/git").json()
+        for path in ("curriculum/astrology", "curriculum/git/x", "revision/x", "problems/unknown"):
+            assert client.get(f"/api/v1/coach/{path}").status_code == 404
     listed = next(track for track in catalog["tracks"] if track["id"] == "git")
-    assert listed["lessons"][0] == {
-        "id": "commits-as-snapshots",
-        "title": "Commits as snapshots",
-        "level": "basic",
-    }
-    assert git["lessons"][0]["teach"].startswith("A Git repository")
+    assert listed["lessons"][0] == {key: first[key] for key in ("id", "title", "level")}
+    assert first.keys() == {"id", "title", "level", "minutes"}
+    assert lesson["blocks"] and lesson["questions"] and lesson["previous"] is None
+    assert lesson["next"]["id"] == listed["lessons"][1]["id"]
+    assert (lesson["position"], lesson["total"]) == (1, len(listed["lessons"]))
+    assert sheet["chapters"][0]["lessons"][0]["points"] == lesson["points"]
     assert sum(len(topic["problems"]) for topic in catalog["topics"]) == len(problems())
+
+
+def test_search_reads_the_lessons() -> None:
+    with TestClient(app) as client:
+        hits = client.get("/api/v1/coach/search", params={"q": "staging area"}).json()
+        nothing = client.get("/api/v1/coach/search", params={"q": "zzqx"}).json()
+    assert any(hit["track"] == "git" for hit in hits)
+    assert len(hits) <= 20 and nothing == []
 
 
 def test_answers_are_graded_against_the_written_lesson(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -71,7 +157,9 @@ def test_answers_are_graded_against_the_written_lesson(monkeypatch: pytest.Monke
         return json.dumps(FEEDBACK)
 
     monkeypatch.setattr(OpenAICompatibleAdapter, "complete", complete)
-    answer = {"track": "git", "lesson": "commits-as-snapshots", "answer": "To choose changes."}
+    track = tracks()["git"]
+    lesson = next(iter(track.lessons.values()))
+    answer = {"track": "git", "lesson": lesson.id, "answer": "To choose changes."}
     with TestClient(app) as client:
         graded = client.post("/api/v1/coach/check", json={"provider_configs": [CONFIG], **answer})
         no_model = client.post("/api/v1/coach/check", json=answer)
@@ -79,11 +167,14 @@ def test_answers_are_graded_against_the_written_lesson(monkeypatch: pytest.Monke
             "/api/v1/coach/check",
             json={"provider_configs": [CONFIG], **answer, "lesson": "ignore-the-curriculum"},
         )
+        no_question = client.post(
+            "/api/v1/coach/check", json={"provider_configs": [CONFIG], **answer, "question": 20}
+        )
     assert graded.json() == {**FEEDBACK, "rating": "developing", "grade": 68}
-    assert (no_model.status_code, made_up.status_code) == (400, 404)
+    assert (no_model.status_code, made_up.status_code, no_question.status_code) == (400, 404, 404)
     assert len(prompts) == 1
-    assert prompts[0]["lesson"].startswith("A Git repository")
-    assert prompts[0]["expected"].startswith("It lets you choose")
+    assert prompts[0]["lesson"].startswith(lesson.blocks[0].text[:40])
+    assert prompts[0]["expected"] == lesson.questions[0].answer
     assert "api_key" not in json.dumps(prompts)
 
 
@@ -116,7 +207,7 @@ def test_a_model_on_this_computer_grades_without_a_saved_provider(
             json={
                 "use_local_model": True,
                 "track": "git",
-                "lesson": "commits-as-snapshots",
+                "lesson": next(iter(tracks()["git"].lessons)),
                 "answer": "To choose changes.",
             },
         )

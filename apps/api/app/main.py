@@ -5,17 +5,20 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.database import init_db
+from app.curriculum import tracks
 from app.routers import admin, analysis, coach, coding, evaluation, health, interview, providers
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize operational database tables on startup."""
+    """Create the database tables and read the lessons, so that no student waits for them."""
     init_db()
+    tracks()
     yield
 
 
@@ -40,6 +43,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(GZipMiddleware, minimum_size=2000)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
