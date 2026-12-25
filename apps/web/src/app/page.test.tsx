@@ -1,43 +1,33 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+// In the Vite test env, static image imports resolve to a URL string rather than
+// Next's image-data object, so render a plain <img> in place of next/image.
+vi.mock("next/image", () => ({
+  default: ({ src, alt }: { src: string | { src: string }; alt: string }) => {
+    const url = typeof src === "string" ? src : src?.src ?? "";
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt={alt} />;
+  },
+}));
+
 import HomePage from "./page";
 
 describe("HomePage", () => {
-  it("links directly to practice and the dashboard", () => {
+  it("shows the heading and starts a mock interview", () => {
     render(<HomePage />);
-    expect(screen.getByRole("heading", { name: "Practice for the role you want." })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Start an interview" })).toHaveAttribute("href", "/interview/new");
-    expect(screen.getByRole("link", { name: "Open Dashboard" })).toHaveAttribute("href", "/dashboard");
+    expect(
+      screen.getByRole("heading", { name: /practice interviews that push back/i }),
+    ).toBeInTheDocument();
+
+    const starts = screen.getAllByRole("link", { name: "Start a mock interview" });
+    expect(starts.length).toBeGreaterThan(0);
+    starts.forEach((link) => expect(link).toHaveAttribute("href", "/interview/new"));
   });
 
-  it("lets keyboard and pointer users explore the sample outputs", () => {
+  it("links to resume review and history", () => {
     render(<HomePage />);
-    const preview = within(screen.getByRole("region", { name: "Product preview" }));
-    const tab = (name: string) => preview.getByRole("tab", { name });
-    expect(tab("Feedback")).toHaveAttribute("aria-selected", "true");
-    expect(preview.getByRole("heading", { name: "Interview feedback" })).toBeInTheDocument();
-    const reasoning = screen.getByRole("button", { name: /Technical reasoning/ });
-    fireEvent.click(reasoning);
-    expect(reasoning).toHaveAttribute("aria-pressed", "true");
-    expect(preview.getByText(/Compare two retry strategies/)).toBeInTheDocument();
-
-    tab("Feedback").focus();
-    fireEvent.keyDown(tab("Feedback"), { key: "ArrowRight" });
-    expect(tab("Plan")).toHaveFocus();
-    expect(preview.getByRole("heading", { name: "Interview plan" })).toBeInTheDocument();
-    const stage = screen.getByRole("button", { name: /System design/ });
-    fireEvent.click(stage);
-    expect(stage).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(tab("Resume edit"));
-    expect(preview.getByRole("heading", { name: "Suggested resume edit" })).toBeInTheDocument();
-    const edit = screen.getByRole("button", { name: /Suggested wording/ });
-    fireEvent.click(edit);
-    expect(edit).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.keyDown(tab("Resume edit"), { key: "ArrowRight" });
-    expect(preview.getByRole("heading", { name: "Interview feedback" })).toBeInTheDocument();
-    fireEvent.keyDown(tab("Feedback"), { key: "ArrowLeft" });
-    expect(preview.getByRole("heading", { name: "Suggested resume edit" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Resume review" })[0]).toHaveAttribute("href", "/resume");
+    expect(screen.getAllByRole("link", { name: "History" })[0]).toHaveAttribute("href", "/history");
   });
 });

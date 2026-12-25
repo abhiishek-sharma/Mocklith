@@ -5,13 +5,8 @@ test("workspace navigation fits a phone and returns focus on Escape", async ({ p
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
-  const preview = page.getByRole("region", { name: "Product preview" });
-  await expect(preview.getByRole("heading", { name: "Interview feedback" })).toBeVisible();
-  await preview.getByRole("tab", { name: "Resume edit" }).click();
-  await expect(preview.getByRole("heading", { name: "Suggested resume edit" })).toBeVisible();
-  await expect(preview.getByText("Example GitHub evidence")).toBeVisible();
 
-  await page.getByRole("link", { name: "Open Dashboard" }).click();
+  await page.getByRole("link", { name: "Dashboard" }).click();
   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
   const toggle = page.getByRole("button", { name: "More" });
   await toggle.click();
