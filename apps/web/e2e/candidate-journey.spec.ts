@@ -322,7 +322,7 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
 
   // 1. Open application
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Practice for the role you want." })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /practice interviews that push back/i })).toBeVisible();
 
   // 2. Configure an AI provider
   await page.goto("/settings/providers");
