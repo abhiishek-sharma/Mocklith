@@ -86,7 +86,8 @@ Python and/or TypeScript, SQL.`);
   expect(jd.technicalCompetencies.slice(0, 3)).toEqual([
     "Retrieval-augmented generation", "Embeddings and semantic search", "LLMs and prompting",
   ]);
-  expect(jd.requiredSkills).toEqual([]);
+  // Either language would do, so neither is demanded. SQL is.
+  expect(jd.requiredSkills.map(s => s.text)).toEqual(["SQL"]);
   expect(jd.responsibilities).toHaveLength(2);
 });
 
@@ -191,4 +192,58 @@ Send a cover letter.`);
     "Conduct interviews with shortlisted candidates",
     "assess candidate qualifications against role requirements",
   ]);
+});
+
+it("reads needs, wishes and exclusions from headings people really use", () => {
+  const jd = analyzeLocalJD(`Senior Data Engineer (m/f/d)
+About Ferngate
+Our product is a Ruby on Rails application.
+What you bring
+- 4+ years with Python and dbt
+- Hands-on knowledge of Apache Iceberg
+- Snowflake or BigQuery
+Brownie points
+- Terraform
+- Some exposure to Dagster
+What we don't need
+- Tableau. The reporting team looks after it.`);
+  expect(jd.jobTitle).toBe("Senior Data Engineer");
+  const required = jd.requiredSkills.map(s => s.text);
+  expect(required).toEqual(expect.arrayContaining(["Python", "dbt", "Apache Iceberg"]));
+  // Either warehouse would do.
+  expect(required).not.toContain("Snowflake");
+  expect(jd.preferredSkills.map(s => s.text)).toEqual(expect.arrayContaining(["Terraform", "Dagster"]));
+  expect([...jd.toolsAndTechnologies, ...jd.technicalCompetencies]).not.toEqual(expect.arrayContaining(["Tableau"]));
+  expect(jd.toolsAndTechnologies).not.toContain("Ruby on Rails");
+});
+
+it("reads requirements from sentences in a message without headings", () => {
+  const jd = analyzeLocalJD(`Hi there,
+
+My client is looking for a Data Analyst to join the supply team in Pune. You'd be building weekly stock reports and presenting them to buyers.
+
+You must have worked on Power BI, and advanced Excel is a given. If you know some Python that's a plus. The forecasting team uses PyTorch and you won't be part of that.`);
+  expect(jd.jobTitle).toBe("Data Analyst");
+  expect(jd.requiredSkills.map(s => s.text).sort()).toEqual(["Excel", "Power BI"]);
+  expect(jd.preferredSkills.map(s => s.text)).toEqual(["Python"]);
+  expect(jd.technicalCompetencies).not.toContain("PyTorch");
+  expect(jd.responsibilities.join(" ")).toContain("building weekly stock reports");
+});
+
+it("keeps skills outside software as the post names them", () => {
+  const jd = analyzeLocalJD(`REGISTERED NURSE
+QUALIFICATIONS
+- Valid BLS and ACLS certification
+- Confident in mechanical ventilation and ECG interpretation
+ASSETS
+- CRRT experience
+COMPENSATION
+$41 per hour plus pension`);
+  expect(jd.requiredSkills.map(s => s.text)).toEqual(["BLS", "ACLS", "mechanical ventilation", "ECG interpretation"]);
+  expect(jd.preferredSkills.map(s => s.text)).toEqual(["CRRT"]);
+});
+
+it("does not read staff nurse as a level above senior", () => {
+  expect(analyzeLocalJD("Staff Nurse\nResponsibilities\nCare for patients on the ward.").seniority).toBe("unspecified");
+  expect(analyzeLocalJD("Staff Engineer\nResponsibilities\nBuild the platform tools.").seniority).toBe("Staff");
 });

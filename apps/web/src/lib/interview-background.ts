@@ -1,5 +1,6 @@
 import { buildJobFitProfile } from "./job-fit";
 import { mapProfileFromApi } from "./mappers";
+import { readResume } from "./resume-reader";
 import type { CandidateProfile, JDAnalysis } from "@/types/mocklith";
 
 type Answer = { question: string; answer: string };
@@ -18,23 +19,16 @@ export function localProfile({ resume, manualSkills = [], notes = "", linkedin =
   if (!parts.length && !manualSkills.length) {
     return mapProfileFromApi({ skipped: true, headline: "Background skipped", linkedin_url: linkedin.trim() });
   }
-  const lines = resume.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  const explicit = lines.flatMap(line => {
-    const match = /^(?:(?:technical|core|key) )?(?:skills|tools|technologies|tech stack)\s*:\s*(.+)$/i.exec(line);
-    if (!match || /\b(?:no|not|without|learning|unfamiliar|limited)\b/i.test(match[1])) return [];
-    return buildJobFitProfile(match[1]).skills;
-  });
-  const skills = [...new Map([...manualSkills, ...explicit].map(s => [s.toLowerCase(), s])).values()].slice(0, 50);
-  const projects = lines.flatMap(line => {
-    const match = /^project\s*:\s*([^:–—]{1,90})(?:\s*[:–—]\s*(.+))?$/i.exec(line);
-    return match ? [{ name: match[1].trim(), description: match[2] ?? "", technologies: [], source: "confirmed" }] : [];
-  }).slice(0, 8);
+  const read = readResume(resume);
+  const skills = [...new Map([...manualSkills, ...read.skills].map(s => [s.toLowerCase(), s])).values()].slice(0, 50);
   const excerpt = parts.map(part => part.replace(/\s+/g, " ").slice(0, 350)).join("\n");
   return mapProfileFromApi({
     headline: "Resume Interview",
     linkedin_url: linkedin.trim(),
     summary: excerpt || skills.join(", "),
-    skills, projects, discovery_notes: discoveryNotes,
+    skills, discovery_notes: discoveryNotes, education: read.education,
+    experiences: read.roles.map(item => ({ ...item, source: "confirmed" })),
+    projects: read.projects.map(item => ({ ...item, technologies: [], source: "confirmed" })),
   });
 }
 

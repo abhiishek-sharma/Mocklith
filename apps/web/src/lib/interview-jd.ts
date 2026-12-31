@@ -1,28 +1,36 @@
 import { buildJobFitProfile, jobInRole } from "./job-fit";
-import { requiredSkills } from "./job-competencies";
+import { readRequirements } from "./job-requirements";
 import { responsibilities } from "./skill-extractor";
 import type { JDAnalysis } from "@/types/mocklith";
 
-const label = /^(?:job title|position|title|role|designation)\s*[:–—-]\s*/i;
-const recruiting = /\b(?:hiring(?: for)?|looking for|seeking|recruiting|join (?:us|our team) as|needs?)\s+(?:(?:an?|the)\s+)?/i;
+const label = /^(?:job title|position title|position|title|role|designation|vacancy|job opening|opening|post)\s*[:–—-]\s*/i;
+const recruiting = /\b(?:hiring(?: for)?|looking for|seeking|recruiting|adding|requirement (?:for|of)|opening for|join (?:us|our team) as|needs?|(?:match|fit) for)\s+(?:(?:an?|the)\s+)?/i;
 const heading = /^(?:about (?:the (?:company|role|job)|us)|job description|job overview|overview|about you|qualifications|requirements|responsibilities|location|benefits|company|experience|skills|salary|employment type|apply now|remote|hybrid|full.time|part.time)\b/i;
-const jobNoun = /\b(?:engineer|developer|scientist|specialist|manager|designer|researcher|analyst|consultant|coordinator|director|architect|administrator|teacher|associate|lead|intern|executive|nurse|recruiter|accountant|officer|writer|representative|technician|pharmacist|assistant|supervisor|tester|trainer|SDE|SDET|SRE)\b/i;
+export const jobNoun = /\b(?:engineer|developer|scientist|specialist|manager|designer|researcher|analyst|consultant|coordinator|director|architect|administrator|teacher|associate|lead|intern|executive|nurse|recruiter|accountant|officer|writer|representative|technician|pharmacist|assistant|supervisor|tester|trainer|generalist|programmer|planner|buyer|driver|chef|machinist|operator|electrician|plumber|welder|editor|copywriter|strategist|producer|therapist|physiotherapist|paralegal|counsel|adviser|advisor|tutor|lecturer|instructor|counsellor|surveyor|auditor|controller|bookkeeper|merchandiser|underwriter|actuary|inspector|technologist|scrum master|product owner|marketer|SDE|SDET|SRE)\b/i;
+
+// "(m/f/d)", "(Remote)" and "(Summer 2027)" describe the opening, not the job.
+const titleNote = /\s*\((?:[^()]*\b(?:remote|hybrid|full.time|part.time|on.site|contract|permanent|summer|winter|spring|autumn|fall|20\d\d)\b[^()]*|(?:all genders|[mwfdxhi](?:\s*[/|,]\s*(?:[mwfdxhi]|div|nb))+))\)\s*$/i;
+const leadTitle = /^(?:lead|design|test|support|research|process|sales|data|project|field|account|staff|control|manage\w+)\s/i;
 
 function roleTitle(lines: string[]) {
   const first = lines.slice(0, 24);
-  const explicit = first.find(line => label.test(line));
+  const explicit = first.find(line => label.test(line) && !/^(?:you|we|as|in|this|the)\b/i.test(line.replace(label, "")));
   const prose = first.find(line => recruiting.test(line) && jobNoun.test(line));
+  // A heading of its own beats a sentence that mentions some other job.
+  const headline = first.slice(0, 12).find(line => line.length <= 90 && /^\p{Lu}/u.test(line) && jobNoun.test(line)
+    && !heading.test(line) && !/^(?:dear|hi|hello|hey|greetings)\b/i.test(line) && !/\b(?:consultants|services|pvt|ltd|limited|inc|llc|gmbh)\.?$/i.test(line) && !/[.!?]$/.test(line) && !recruiting.test(line) && !(/^\p{Lu}\p{Ll}/u.test(line) && action.test(line) && !leadTitle.test(line))
+    && !/\b(?:you|we|you['’]ll|we['’]re|our|your|is|are|will|has|have|partner,)\b/i.test(line) && !/:/.test(line));
   const standalone = first.find(line => !heading.test(line) && (!action.test(line) || /^(?:lead|design|test|support|research|process|sales) (?:[a-z-]+ ){0,2}(?:engineer|analyst|specialist|manager|lead|scientist|developer)\b/i.test(line)) && jobNoun.test(line) && line.length <= 110);
-  const declared = explicit?.replace(label, "").trim();
-  if (declared && declared.length <= 100 && !/\b(?:you will|we are)\b/i.test(declared)) return declared;
-  const line = explicit || prose || standalone || "";
+  const declared = explicit?.replace(label, "").split(/\s{3,}|\t/)[0].replace(titleNote, "").replace(/\s*\([^()]{1,24}\)$/, "").trim();
+  if (declared && declared.length <= 100 && !/\b[A-Z][a-z]+:\s/.test(declared) && !/\b(?:you will|we are)\b/i.test(declared)) return declared;
+  const line = (explicit || headline || prose || standalone || "").replace(/\s*\([^()]*\)/g, "");
   const name = line.replace(label, "").split(recruiting).at(-1)!
     .replace(/^(Sr|Jr)\. /i, "$1 ")
-    .split(/\s+(?:at|with|to|for|who|in|based|is|will|responsible|and you|[-|–—])\s+|[,:;]|[.!?](?:\s|$)/i)[0]
-    .replace(/\s*\((?:remote|hybrid|full.time|on.site)\)$/i, "").trim();
+    .split(/\s+(?:at|with|to|for|who|in|based|is|will|responsible|and you|\|+|[-–—]|opening|position)(?:\s+|$)|,(?!\s*(?:[\p{L}&/-]+ ){0,2}(?:care|systems?|platforms?|data|growth|design|infrastructure|payments|operations|marketing|ai|ml|cloud|security|mobile|backend|frontend|engineering|analytics|sales|finance|research|products?|partnerships|tools|tooling|experience|success|surgery|pediatrics|paediatrics|oncology|emergency|testing|automation|reliability|compliance|tax|audit|payroll)\s*$)|[:;]|[.!?](?:\s|$)/iu)[0]
+    .replace(/\s+wanted$/i, "").replace(/\s*\([^()]{1,24}\)$/, "").replace(titleNote, "").trim();
   if (name && name.length <= 100 && (explicit || jobNoun.test(name))) return name;
   const firstLine = first[0] ?? "";
-  if (/^[A-Z][^.!?:]{2,70}$/.test(firstLine) && !heading.test(firstLine) && !action.test(firstLine)
+  if (/^[A-Z][^.!?:]{2,70}$/.test(firstLine) && !/^(?:dear|hi|hello|hey|greetings)\b/i.test(firstLine) && !heading.test(firstLine) && !action.test(firstLine)
       && !/^about |^(?:we |you |what |our |why )/i.test(firstLine) && !responsibilities(firstLine).length) return firstLine;
   return "Target role";
 }
@@ -46,8 +54,8 @@ const appliedTopics: [RegExp, string][] = [
 ];
 
 // Keep uncommon responsibilities even when they contain no known technology.
-const dutiesHeading = /^(?:(?:your|main|job|core|key|primary|essential) )?(?:responsibilities(?: and duties)?|duties(?: and responsibilities)?|accountabilities|areas of responsibility|day.to.day|what you(?:['’]ll| will) (?:do|own|be doing|work on)|how you(?:['’]ll| will) contribute|the role)$/i;
-const action = /^(?:as (?:an? |our )?[^,]{2,65}, you(?: will|[’']ll)|your (?:work|role) (?:will )?(?:include|involve)|in this role,? you|you(?:['’]ll| will| would) |responsible for |(?:outline|debug|designate|formulate|configure|troubleshoot|resolve|document|prepare|coordinate|schedule|reconcile|negotiate|forecast|conduct|assist|resolve|inspect|review|audit|produce|provide|evaluate|present|process|supervise|report|run|perform|organize|teach|assess|plan|research|handle|oversee|execute|write|work|translate|partner|facilitate|investigate|ensure|advise|build|implement|design|lead|manage|develop|optimize|maintain|create|analy[sz]e|own|train|define|deliver|identify|establish|test|monitor|collaborate|track|drive|validate|prospect|qualify|sell|grow|close|record|document|support|map|use|operate|troubleshoot|mentor|improve|deploy|diagnose|automate|gather|contribute|participate|architect|developing|managing|planning|coordinating|designing|supporting|maintaining|creating|monitoring|ensuring)\b)/i;
+const dutiesHeading = /^(?:(?:roles? (?:and|&) |your |main |job |core |key |primary |essential |daily |day.to.day |typical ))?(?:responsibilities(?: and duties)?|duties(?: and responsibilities)?|accountabilities|areas of responsibility|day.to.day|what you(?:['’]ll| will) (?:do|own|be doing|work on)|how you(?:['’]ll| will) contribute|the role|what you(?:['’]ll|['’]d| will| would) be (?:doing|working on)|you(?:['’]ll| will) spend your days|scope of work|(?:the )?work|main duties of the job|(?:job|position|role) profile|you(?:['’]ll| will)|what will you do|(?:on|in) this (?:role|internship|job|position),? you(?:['’]ll| will)|(?:your|the|a typical) (?:shift|day|week|work)|what (?:the|your) .{3,30} looks like|a day in .{3,30}|your (?:tasks|mission|impact)|tasks)$/i;
+const action = /^(?:as (?:an? |our )?[^,]{2,65}, you(?: will|[’']ll)|your (?:work|role) (?:will )?(?:include|involve)|in this role,? you|you(?:['’]ll| will| would|['’]d) |your (?:main |primary |core |first )?(?:job|task|focus|work|role) (?:is|will be) (?:to |\w+ing\b)|most of your (?:week|time|day|work) |(?:[\w’' -]{3,40},? )?you(?:['’]ll| will| would|['’]d) (?!(?:be |need|have|get|find|receive|love|also need|fit|report|hear))|(?:the )?(?:candidate|engineer|successful applicant|person|job holder|post holder|incumbent) (?:will|shall) |every \w+ (?:on|in) the \w+ also |responsible for |(?:outline|debug|designate|formulate|configure|troubleshoot|resolve|document|prepare|coordinate|schedule|reconcile|negotiate|forecast|conduct|assist|resolve|inspect|review|audit|produce|provide|evaluate|present|process|supervise|report|run|perform|organize|teach|assess|plan|research|handle|oversee|execute|write|work|translate|partner|facilitate|investigate|ensure|advise|build|implement|design|lead|manage|develop|optimize|maintain|create|analy[sz]e|own|train|define|deliver|identify|establish|test|monitor|collaborate|track|drive|validate|prospect|qualify|sell|grow|close|record|document|support|map|use|operate|troubleshoot|mentor|improve|deploy|diagnose|automate|gather|contribute|participate|architect|set up|set|check|change|keep|clean|watch|shadow|publish|fix|make|help|triage|take part|update|carry out|turn|present|decide|agree|look after|bring|redesign|deliver|titrate|lead|raise|run|share|spot|post|reply|building|tuning|running|writing|preparing|leading|owning|testing|delivering|improving|handling|processing|reviewing|developing|managing|planning|coordinating|designing|supporting|maintaining|creating|monitoring|ensuring)\b)/i;
 const dutyEnd = /^(?:about |skills|experience|education|qualification|preferred|bonus|nice to have|what we|what you bring|who you are|your background|why |benefits|what success|what you(?:['’]ll| will) need|how to apply)/i;
 const peer = /\b(?:front[- ]?end|back[- ]?end|sales|qa|security|design|devops|analytics|data science|machine learning|ai|product|marketing|engineering|customer success) (?:engineers?|developers?|specialists?|teams?|designers?|staff|colleagues|partners?|managers?)\b/gi;
 
@@ -62,19 +70,22 @@ function skillEvidence(line: string) {
 // and section boundaries separate, especially if the list has no bullets.
 function joinWrappedLines(raw: string[]) {
   const result: string[] = [];
+  let gap = false;
   for (const source of raw) {
-    const next = source.trim().replace(/^[#*•▪●–-]+\s*|\*+$/g, "").trim();
+    const afterGap = gap;
+    gap = !source.trim();
+    const next = source.trim().replace(/^(?:[#*•▪●◦‣·→➤➔►✓✔✅>+–—-]|\p{Extended_Pictographic}\uFE0F?(?<!\d))+\s*|\*+$/gu, "").trim();
     if (!next) continue;
     const prev = result.at(-1) ?? "";
     const header = next.split(":", 1)[0].trim();
-    const isItem = /^[#*•▪●–-]|^\d+[.)]\s/.test(source.trim());
-    const canContinue = prev.length >= 24 && !/[.!?:;]$/.test(prev) &&
+    const isItem = /^[#*•▪●◦‣·→➤➔►✓✔✅>+–—-]|^(?:\d+|[a-z])[.)]\s/.test(source.trim());
+    const canContinue = !afterGap && prev.length >= 24 && !/[.!?:;]$/.test(prev) &&
       !label.test(prev) && !logistics.test(prev) && !dutiesHeading.test(prev) &&
       !mandatory.test(prev) && !excluded.test(prev) && !sections.test(prev);
     if (!isItem && canContinue && !mandatory.test(header) && !excluded.test(header) &&
         !dutiesHeading.test(header) && !sections.test(header) && !dutyEnd.test(header) &&
         !logistics.test(next) && !optional.test(header) && !label.test(next) &&
-        (/^(?:and|to|or|with|of|for|in|from|through|including)\b/.test(next) ||
+        (/^(?:and|to|or|with|of|for|in|from|through|including)\b/.test(next) || (prev.length >= 55 && /\S[.!?] +[A-Z]/.test(prev)) ||
           (!action.test(next) && (/^[a-z]/.test(next) || /(?:,|\b(?:the|an?|and|or|to|of|with|around|for|on|into|by|across|from))$/i.test(prev))))) {
       result[result.length - 1] += " " + next;
     } else result.push(next);
@@ -96,7 +107,7 @@ function interviewDuties(lines: string[]) {
     const afterLabel = rest.join(":").trim();
     const content = starts || (title.length < 50 && action.test(afterLabel)) ? afterLabel : line;
     for (const part of content.split(/(?<=[.!?])\s+|\s*[•▪●]\s*/)) {
-      const duty = part.replace(/^(?:\d+[.)]\s+|[^\p{L}\p{N}]+)/u, "").trim();
+      const duty = part.replace(/^(?:(?:\d+|[a-z])[.)]\s+|[^\p{L}\p{N}]+)/u, "").trim();
       if (logistics.test(duty) || /^(?:job title|position|title|role|company|skills|preferred|bonus|nice to have)\b/i.test(duty)) continue;
       if (duty.length < 75 && !/[.!?]$/.test(duty) && !/^(?:build|test|implement|create|develop|maintain|design|deploy|write|review)\s/i.test(duty) &&
           duty.split(/\s+/).every(word => /^(?:[A-Z]|&|and$|of$|the$|for$|in$)/.test(word))) continue;
@@ -123,13 +134,16 @@ function restoreBoundaries(text: string) {
 /** No inference. Separate stated requirements, preferences and general evidence. */
 export function analyzeLocalJD(text: string): JDAnalysis {
   const lines = joinWrappedLines(restoreBoundaries(text.trim()).replace(/â€[“”‘’]/g, "-").replace(/â€™/g, "’")
-    .replace(/[•▪●]/g, "\n• ").split(/\r?\n/));
+    .replace(/[•▪●]/g, "\n• ").split(/\r?\n|\s{4,}(?=\p{Lu}[\p{L} ]{2,24}:\s)/u));
   const jobTitle = roleTitle(lines);
   const work: string[] = [];
   const focus: string[] = [];
   const scope: string[] = [];
-  const must = new Set<string>();
-  const nice = new Set<string>();
+  const quoted = new RegExp(jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  const read = readRequirements(lines.filter(line => !logistics.test(line) && !label.test(line)).map(line => line.replace(quoted, "")), skills);
+  const must = new Set(read.required);
+  const nice = new Set(read.preferred);
+  const unwanted = new Set(read.unwanted);
   let section: "required" | "preferred" | "work" | "ignore" = "work";
   for (const line of lines) {
     const [head, ...rest] = line.split(":");
@@ -155,29 +169,20 @@ export function analyzeLocalJD(text: string): JDAnalysis {
     }
     if (/\b(?:not required|not needed|no experience (?:with|in)|not necessary)\b/i.test(body)) continue;
     work.push(skillEvidence(line));
-    if (section === "preferred") {
-      for (const skill of skills(body)) nice.add(skill);
-      continue;
+    if (section === "preferred") continue;
+    // In a post written as one paragraph, a single "nice to have" must not hide the work around it.
+    const said = line.length > 200 ? line.split(/(?<=[.!?])\s+/) : [line];
+    for (const part of said.filter(part => !optional.test(part))) {
+      if (section === "work") scope.push(part);
+      focus.push(skillEvidence(part));
     }
-    if (!optional.test(body)) {
-      if (section === "work") scope.push(line);
-      focus.push(skillEvidence(line));
-    }
-    for (const skill of requiredSkills(body, skills) ?? []) must.add(skill);
-    if (body.length > 350 || /\b(?:either|or|no|not|without)\b|\//i.test(body)) continue;
-    const preferred = optional.test(body);
-    if (preferred && /\b(?:required|mandatory|must)\b/i.test(body)) continue;
-    if (section === "work" && !preferred) continue;
-    const target = preferred ? nice : must;
-    for (const skill of skills(body)) target.add(skill);
   }
   const material = work.join("\n");
   const evidence = focus.filter(line => !/^(?:job title|title|company|position|role)\s*:/i.test(line)).join("\n");
   const duties = interviewDuties(scope.filter(line => line.toLowerCase() !== jobTitle.toLowerCase()));
-  const tools = skills(material);
-  for (const tool of skills(evidence)) nice.delete(tool);
-  const required = [...must].slice(0, 12);
+  const required = [...must].slice(0, 16);
   const preferred = [...nice].filter(skill => !must.has(skill)).slice(0, 12);
+  const tools = [...new Set([...required, ...skills(material)])].filter(skill => !unwanted.has(skill));
   const active = duties.map(skillEvidence).join("\n");
   const applied = appliedTopics.filter(([pattern]) => pattern.test(active || evidence)).map(([, name]) => name);
   const topics = [...new Set([...applied, ...required, ...tools.filter(t => !nice.has(t)), ...preferred])].slice(0, 10);
@@ -185,7 +190,8 @@ export function analyzeLocalJD(text: string): JDAnalysis {
   return {
     source: "jd", jobTitle, roleType: jobTitle,
     companyContext: lines.find(line => /^company\s*:/i.test(line))?.split(":").slice(1).join(":").trim() ?? "",
-    seniority: jobTitle.match(/\b(?:junior|senior|lead|principal|staff|intern|entry.level|mid.level|sr|jr)\b/i)?.[0] ?? "unspecified",
+    // "Staff Nurse" is a grade of nurse, not a level above senior.
+    seniority: /\bstaff (?:nurse|accountant|writer|attorney|pharmacist|officer|selection)\b/i.test(jobTitle) ? "unspecified" : jobTitle.match(/\b(?:junior|senior|lead|principal|staff|intern|entry.level|mid.level|sr|jr)\b/i)?.[0] ?? "unspecified",
     responsibilities: duties,
     requiredSkills: required.map(text => ({ text, source: "explicit", importance: "must_have" })),
     preferredSkills: preferred.map(text => ({ text, source: "explicit", importance: "preferred" })),
