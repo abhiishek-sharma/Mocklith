@@ -378,8 +378,8 @@ export default function InterviewReportPage() {
                       </span>
                       <div className="flex items-center gap-2">
                         <Badge variant="outline">{qe.competencyAssessed}</Badge>
-                        <Badge variant={qe.score >= 70 ? "success" : "warning"}>
-                          {qe.score}/100
+                        <Badge variant={qe.scored === false ? "outline" : qe.score >= 70 ? "success" : "warning"}>
+                          {qe.scored === false ? "Not scored" : `${qe.score}/100`}
                         </Badge>
                       </div>
                     </div>

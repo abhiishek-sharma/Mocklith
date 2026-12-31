@@ -163,7 +163,7 @@ def vague(answer: str) -> bool:
     generic = len(_GENERIC.findall(answer))
     if len(words) < 12:
         # A one-line answer can be exact. It is empty only when nothing else is in it.
-        return not _stems(answer) or (concrete == 0 and generic >= 2)
+        return not _stems(_GENERIC.sub(" ", answer))
     return concrete == 0 and (generic >= max(2, len(words) / 14) or (generic and len(words) < 40))
 
 

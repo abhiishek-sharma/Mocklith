@@ -53,6 +53,7 @@ export async function generateInterviewReport(
       candidateResponse: q.candidate_response,
       competencyAssessed: q.competency_assessed,
       score: q.score,
+      scored: q.scored !== false,
       evaluation: q.evaluation,
       correctElements: q.correct_elements ?? [],
       missingConcepts: q.missing_concepts ?? [],

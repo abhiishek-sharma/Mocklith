@@ -245,3 +245,54 @@ def test_hosted_report_uses_percentage_anchors(monkeypatch: pytest.MonkeyPatch) 
     assert response.status_code == 200
     assert response.json()["report"]["overall_score"] == 76
     assert len(response.json()["report"]["competency_scores"]) == 1
+
+
+def _report(monkeypatch: pytest.MonkeyPatch, evaluation: dict, payload: dict = PAYLOAD) -> dict:
+    async def fake_complete(self, config, messages, **kwargs):  # noqa: ANN001
+        return json.dumps(evaluation)
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", fake_complete)
+    with TestClient(app) as client:
+        return client.post("/api/v1/evaluation/report", json=payload).json()["report"]
+
+
+def test_totals_stay_near_the_answers_they_sum_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    evaluation = json.loads(EVALUATION)
+    evaluation["question_evaluations"][0]["score"] = 25
+    report = _report(monkeypatch, evaluation)
+    assert report["overall_score"] == 35
+    assert report["competency_scores"][0]["score"] == 35
+    assert report["hiring_recommendation"] == "Not Recommended"
+
+
+def test_an_answer_the_model_left_out_is_unscored_and_not_a_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = copy.deepcopy(PAYLOAD)
+    question, answer = payload["state"]["turns"]
+    payload["state"]["turns"] += [
+        {**question, "id": "q2", "turn_index": 3, "content": "How do you paginate?"},
+        {**answer, "id": "a2", "turn_index": 4, "content": "With cursors."},
+    ]
+    report = _report(monkeypatch, json.loads(EVALUATION), payload)
+    assert [item["scored"] for item in report["question_evaluations"]] == [True, False]
+    assert report["overall_score"] == 84
+    assert "could not be scored" in " ".join(report["recommendations"])
+
+
+def test_credit_for_something_the_answer_never_said_is_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = copy.deepcopy(PAYLOAD)
+    payload["state"]["turns"][1]["content"] = (
+        "I store the key and the result in one transaction, and a second call reads it."
+    )
+    evaluation = json.loads(EVALUATION)
+    evaluation["question_evaluations"][0]["correct_elements"] = [
+        "Stores key and result in one transaction",
+        "Rate limiting with a token bucket",
+    ]
+    report = _report(monkeypatch, evaluation, payload)
+    assert report["question_evaluations"][0]["correct_elements"] == [
+        "Stores key and result in one transaction"
+    ]

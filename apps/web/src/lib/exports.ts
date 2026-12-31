@@ -26,6 +26,7 @@ export const reportExportSchema = z.object({
       candidateResponse: z.string(),
       competencyAssessed: z.string(),
       score: z.number().min(0).max(100),
+      scored: z.boolean().optional(),
       evaluation: z.string(),
       correctElements: z.array(z.string()),
       missingConcepts: z.array(z.string()),
@@ -172,7 +173,7 @@ export function buildReportPdf(report: InterviewReport): jsPDF {
 
   addWrapped("Question-Level Analysis", 12, true, 16);
   for (const [idx, qe] of report.questionEvaluations.entries()) {
-    addWrapped(`Q${idx + 1} [${qe.competencyAssessed} · ${qe.score}/100]: ${qe.question}`, 10, true, 14);
+    addWrapped(`Q${idx + 1} [${qe.competencyAssessed} · ${qe.scored === false ? "not scored" : `${qe.score}/100`}]: ${qe.question}`, 10, true, 14);
     addWrapped(`Response: ${qe.candidateResponse}`, 9, false, 13);
     addWrapped(`Evaluation: ${qe.evaluation}`, 9, false, 13);
     if (qe.correctElements.length > 0) {

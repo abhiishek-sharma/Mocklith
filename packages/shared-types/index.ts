@@ -247,6 +247,8 @@ export interface QuestionEvaluation {
   candidateResponse: string;
   competencyAssessed: string;
   score: number;
+  /** False when nothing came back for this answer. Its score then means nothing. */
+  scored?: boolean;
   evaluation: string;
   correctElements: string[];
   missingConcepts: string[];

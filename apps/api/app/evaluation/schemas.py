@@ -30,6 +30,8 @@ class QuestionEvaluation(BaseModel):
     incorrect_claims: list[str] = Field(default_factory=list)
     ideal_answer: str
     improvement_guidance: str
+    # False when the model returned nothing for this answer. The score then means nothing.
+    scored: bool = True
 
 
 class GeneratedQuestionEvaluation(BaseModel):

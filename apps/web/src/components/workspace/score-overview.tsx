@@ -36,7 +36,7 @@ export function WorkspaceLayout({ children, current }: { children: React.ReactNo
 
 export function StrongerAnswer({ report }: { report: InterviewReport }) {
   const example = [...report.questionEvaluations]
-    .filter(({ idealAnswer }) => idealAnswer?.trim())
+    .filter(({ idealAnswer, scored }) => idealAnswer?.trim() && scored !== false)
     .sort((a, b) => a.score - b.score)[0];
   if (!example) return null;
 
