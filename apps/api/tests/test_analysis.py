@@ -215,8 +215,11 @@ def test_resume_review_returns_evidence_links_and_escaped_latex(
         )
 
     assert response.status_code == 200
-    assert len(calls) == 1
+    # The draft adds Python and 10%, so the model is asked once more, with the reasons.
+    assert len(calls) == 2
+    assert "10% is not in your resume." in calls[1][-1].content
     body = response.json()
+    assert "“Python” is not in your resume." in [item["message"] for item in body["warnings"]]
     assert [edit["repository"] for edit in body["edits"]] == ["candidate/event-relay", ""]
     assert [edit["source_excerpt"] for edit in body["edits"]] == [
         "Built Event Relay, a service for delivering events.",
