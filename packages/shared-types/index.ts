@@ -109,6 +109,7 @@ export interface CandidateProfile {
 }
 
 export interface InterviewStage {
+  primaryQuestions?: string[];
   id: string;
   title: string;
   category: InterviewType;
@@ -122,6 +123,7 @@ export interface InterviewStage {
 }
 
 export interface InterviewPlan {
+  openingQuestion?: string;
   id: string;
   roleTitle: string;
   interviewType: InterviewType;

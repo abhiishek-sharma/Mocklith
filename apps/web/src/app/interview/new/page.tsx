@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -11,16 +12,19 @@ import {
   Play,
   Sparkles,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
+import { GraniteOption, handOffGranite, useGranite } from "@/components/interview/granite-option";
 import { SavedDocuments } from "@/components/saved-documents";
 import { Alert } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
-import { postJson } from "@/lib/api-client";
+import { discoveryQuestion, localProfile, resumeFocus } from "@/lib/interview-background";
+import { ApiConnectionError, postJson } from "@/lib/api-client";
+import { analyzeLocalJD } from "@/lib/interview-jd";
 import { extractDocument } from "@/lib/document-upload";
-import { saveCandidateProfile, saveDocument, type SavedDocument } from "@/lib/db/dexie";
+import { db, saveCandidateProfile, saveDocument, type SavedDocument } from "@/lib/db/dexie";
 import {
   mapJDAnalysisFromApi,
   mapJDAnalysisToApi,
@@ -50,15 +54,19 @@ type ApiResult = any;
 
 export default function NewInterviewPage() {
   const router = useRouter();
-  const { providerConfigs, preferences, upsertSession } = useAppStore();
+  const { providerConfigs, preferences, upsertSession, apiHealth } = useAppStore();
 
   const [source, setSource] = useState<"jd" | "resume">("jd");
   const isResume = source === "resume";
   const [step, setStep] = useState<WizardStep>(1);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [step]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Step 1: JD Input
+  const [jdNotice, setJdNotice] = useState("");
   const [jdText, setJdText] = useState("");
   const [jdSourceType, setJdSourceType] = useState<"text" | "pdf" | "docx" | "txt">("text");
   const [jdFile, setJdFile] = useState<File>();
@@ -89,26 +97,28 @@ export default function NewInterviewPage() {
   const [interviewPlan, setInterviewPlan] = useState<InterviewPlan | null>(null);
   const [plannedSetup, setPlannedSetup] = useState("");
 
-  // "Mixed" is the unset default. Then the type that the job description points to is a better start.
-  const suggestedType =
-    preferences.defaultInterviewType === "mixed" ? jdAnalysis?.likelyInterviewCategories[0] : undefined;
-  const interviewType = chosenType ?? suggestedType ?? preferences.defaultInterviewType;
-  const setup = JSON.stringify([interviewType, intensity, companyEnvironment.trim()]);
+  const [duration, setDuration] = useState(60);
+  const interviewType = chosenType ?? preferences.defaultInterviewType;
+  const granite = useGranite();
+  const configured = providerConfigs.filter((c) => c.enabled);
+  const enabledConfigs = granite.checked ? [] : configured;
+  const hosted = enabledConfigs.length === 0;
+  const setup = JSON.stringify([interviewType, intensity, companyEnvironment.trim(),
+    hosted ? duration : selectedConfigId]);
   const planIsOutdated = interviewPlan !== null && plannedSetup !== setup;
-
-  const enabledConfigs = providerConfigs.filter((c) => c.enabled);
+  const primaryCount = interviewPlan?.stages.reduce((total, stage) => total + (stage.primaryQuestions?.length ?? 0), 0) ?? 0;
 
   // Keep the setup in this tab, so leaving the page or a refresh does not lose what was typed or analyzed.
   const [restored, setRestored] = useState(false);
   const setupDraft = JSON.stringify({
     source, step, jdText, jdSourceType, resumeText, linkedinUrl, manualSkills, manualNotes, discoveryQa, pendingDiscoveryQ,
     pendingDiscoveryA, discoveryDone, skipExperience, jdAnalysis, candidateProfile, chosenType, chosenIntensity,
-    companyEnvironment, selectedConfigId, interviewPlan, plannedSetup,
+    companyEnvironment, selectedConfigId, interviewPlan, plannedSetup, duration,
   });
   useEffect(() => {
     try {
       const kept = JSON.parse(sessionStorage.getItem(setupKey) ?? "null");
-      if (kept) {
+      if (kept && !new URL(window.location.href).searchParams.has("jd")) {
         setSource(kept.source);
         setStep(kept.step);
         setJdText(kept.jdText);
@@ -126,6 +136,7 @@ export default function NewInterviewPage() {
         setCandidateProfile(kept.candidateProfile);
         setChosenType(kept.chosenType);
         setChosenIntensity(kept.chosenIntensity);
+        if ([15, 30, 60, 90].includes(kept.duration)) setDuration(kept.duration);
         setCompanyEnvironment(kept.companyEnvironment);
         setSelectedConfigId(kept.selectedConfigId);
         setInterviewPlan(kept.interviewPlan);
@@ -134,7 +145,58 @@ export default function NewInterviewPage() {
     } catch {
       sessionStorage.removeItem(setupKey);
     }
-    setRestored(true);
+    const url = new URL(window.location.href);
+    const requested = url.searchParams.get("jd");
+    let active = true;
+
+    if (!requested && url.searchParams.get("role") === "product") {
+      setStep(1);
+      setSource("jd");
+      setJdText("Product Manager — identify customer problems, prioritize a roadmap, define success metrics, and work with engineering and design to launch and improve products.");
+      setJdSourceType("text");
+      setJdFile(undefined);
+      setJdAnalysis(null);
+      setInterviewPlan(null);
+      setPlannedSetup("");
+      queueMicrotask(() => {
+        url.searchParams.delete("role");
+        window.history.replaceState(window.history.state, "", url);
+      });
+    }
+    if (!requested) {
+      setRestored(true);
+      return;
+    }
+
+    const resumeId = url.searchParams.get("resume");
+    void Promise.all([db.documents.get(requested), resumeId ? db.documents.get(resumeId) : undefined]).then(([document, resume]) => {
+      if (!active) return;
+      if (document?.kind !== "jd") {
+        setError("That saved job description is unavailable in this browser.");
+        return;
+      }
+      setSource("jd");
+      setStep(1);
+      if (resumeId && resume?.kind !== "resume") {
+        setError("That resume is no longer saved. Add it in the background step.");
+      }
+      if (resume?.kind === "resume") loadResume(resume);
+      setJdText(document.text);
+      setJdSourceType(document.sourceType);
+      setJdFile(document.file);
+      setJdAnalysis(null);
+      setInterviewPlan(null);
+      setPlannedSetup("");
+    }).catch(() => {
+      if (active) setError("Could not open that job description in this browser.");
+    }).finally(() => {
+      if (!active) return;
+      url.searchParams.delete("jd");
+      url.searchParams.delete("resume");
+      window.history.replaceState(null, "", url);
+      setRestored(true);
+    });
+    return () => { active = false; };
   }, []);
   useEffect(() => {
     if (!restored) return;
@@ -174,42 +236,70 @@ export default function NewInterviewPage() {
     }
   }
 
+  async function setupRequest(path: string, payload: object, timeout = 3000) {
+    const signal = AbortSignal.timeout(timeout);
+    const send = () => postJson<ApiResult>(`/api/v1/${path}`, payload, "Interview setup failed", undefined, signal);
+    try {
+      return await send();
+    } catch (error) {
+      // Only the deterministic plan is safe to replay. Share one total deadline.
+      if (path !== "interview/plan" || enabledConfigs.length || !(error instanceof ApiConnectionError)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      return send();
+    }
+  }
+
+  async function providerAnalysis(endpoint: string, input: object) {
+    if (!enabledConfigs.length) return;
+    try {
+      return await setupRequest(`analysis/${endpoint}`, {
+        ...input, provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
+        preferred_config_id: selectedConfigId || undefined,
+        allow_fallback: preferences.allowProviderFallback,
+      });
+    } catch {
+      setJdNotice("Your provider was unavailable. Using details extracted on this device.");
+    }
+  }
+
+  function reviewProfile(profile: CandidateProfile) {
+    setCandidateProfile(profile);
+    setInterviewPlan(null);
+    setSkipExperience(profile.skipped);
+    setStep(3);
+    if (preferences.saveHistory && !profile.skipped) {
+      void saveCandidateProfile(profile).catch(() => setError("Your profile could not be saved to history."));
+    }
+  }
+
   async function handleAnalyzeSource() {
     const text = isResume ? resumeText : jdText;
     if (text.trim().length < 20 || text.trim().length > 50000) {
       setError(`Enter 20 to 50,000 characters of ${isResume ? "resume" : "job description"} text.`);
       return;
     }
-    if (enabledConfigs.length === 0) {
-      setError("Please add and enable an AI provider in AI Providers settings first.");
-      return;
-    }
     setError(null);
     setLoading(true);
     try {
-      const data = await postJson<ApiResult>(`/api/v1/analysis/${source}`, {
-        ...(isResume ? { raw_text: text.trim() } : { jd_text: text.trim() }),
-        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-        preferred_config_id: selectedConfigId || undefined,
-        allow_fallback: preferences.allowProviderFallback,
-      }, "Analysis failed");
-      const mapped = mapJDAnalysisFromApi(data.analysis);
+      setJdNotice("");
       setInterviewPlan(null);
-      setJdAnalysis(mapped);
       setChosenType(null);
       if (isResume) {
-        const profile = mapProfileFromApi(data.profile);
-        if (preferences.saveHistory) await saveCandidateProfile(profile);
-        setCandidateProfile(profile);
-        setSkipExperience(false);
-        setStep(3);
-      } else {
-        if (preferences.saveHistory) {
-          await saveDocument({
-            kind: "jd", text, sourceType: jdSourceType, file: jdFile, title: mapped.jobTitle,
-          }).catch(() => setError("The job description was analyzed, but its local copy could not be saved."));
-        }
-        setStep(2);
+        const data = await providerAnalysis("resume", { raw_text: text.trim() });
+        const profile = data?.profile ? mapProfileFromApi(data.profile) : localProfile({ resume: text });
+        setJdAnalysis(data?.analysis ? mapJDAnalysisFromApi(data.analysis) : resumeFocus(profile, text));
+        reviewProfile(profile);
+        return;
+      }
+      const data = await providerAnalysis("jd", { jd_text: text.trim() });
+      const mapped = data?.analysis ? mapJDAnalysisFromApi(data.analysis) : analyzeLocalJD(text);
+      setJdAnalysis(mapped);
+      setStep(2);
+      if (preferences.saveHistory) {
+        void saveDocument({
+          kind: "jd", text, sourceType: jdSourceType, file: jdFile,
+          title: mapped.jobTitle === "Target role" ? undefined : mapped.jobTitle,
+        }).catch(() => setError("The job description was analyzed, but its local copy could not be saved."));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analysis failed");
@@ -226,24 +316,20 @@ export default function NewInterviewPage() {
 
   async function handleAskDiscoveryQuestion() {
     if (!jdAnalysis) return;
-    if (enabledConfigs.length === 0) {
-      setError("Please add and enable an AI provider in AI Providers settings first.");
-      return;
-    }
     if (pendingDiscoveryA.trim()) handleSaveDiscoveryAnswer();
     setError(null);
     setLoading(true);
     try {
-      const data = await postJson<ApiResult>("/api/v1/analysis/profile/discovery-question", {
+      const previous = answeredQuestions();
+      const data = await providerAnalysis("profile/discovery-question", {
         jd_analysis: mapJDAnalysisToApi(jdAnalysis),
         current_profile_notes: [resumeText, manualNotes].filter(Boolean).join("\n"),
-        previous_qa: answeredQuestions(),
-        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-        preferred_config_id: selectedConfigId || undefined,
-        allow_fallback: preferences.allowProviderFallback,
-      }, "Could not generate discovery question");
-      setDiscoveryDone(Boolean(data.output.done));
-      setPendingDiscoveryQ(data.output.done ? null : data.output.question);
+        previous_qa: previous,
+      });
+      const question = data?.output ? (data.output.done ? null : data.output.question)
+        : discoveryQuestion(jdAnalysis, previous);
+      setDiscoveryDone(!question);
+      setPendingDiscoveryQ(question || null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Discovery question error");
     } finally {
@@ -270,28 +356,19 @@ export default function NewInterviewPage() {
     setError(null);
     setLoading(true);
     try {
-      const skillsList = manualSkills
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const data = await postJson<ApiResult>("/api/v1/analysis/profile", {
-        raw_text: resumeText,
-        linkedin_url: linkedinUrl,
-        manual_skills: skillsList,
-        manual_experience_notes: manualNotes,
-        discovery_qa: answeredQuestions(),
-        skipped: skip,
-        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-        preferred_config_id: selectedConfigId || undefined,
-        allow_fallback: preferences.allowProviderFallback,
-      }, "Profile processing failed");
-      const mapped = mapProfileFromApi(data.profile);
-      if (preferences.saveHistory) await saveCandidateProfile(mapped);
-      setInterviewPlan(null);
-      setCandidateProfile(mapped);
-      setSkipExperience(skip);
-      setStep(3);
+      if (skip) {
+        reviewProfile(localProfile({ resume: "" }));
+        return;
+      }
+      const skillsList = manualSkills.split(",").map(s => s.trim()).filter(Boolean);
+      const answers = answeredQuestions();
+      const data = await providerAnalysis("profile", {
+        raw_text: resumeText, linkedin_url: linkedinUrl, manual_skills: skillsList,
+        manual_experience_notes: manualNotes, discovery_qa: answers, skipped: false,
+      });
+      reviewProfile(data?.profile ? mapProfileFromApi(data.profile) : localProfile({
+        resume: resumeText, manualSkills: skillsList, linkedin: linkedinUrl, notes: manualNotes, answers,
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Profile processing failed");
     } finally {
@@ -301,14 +378,12 @@ export default function NewInterviewPage() {
 
   async function handleGeneratePlan() {
     if (!jdAnalysis || !candidateProfile) return;
-    if (enabledConfigs.length === 0) {
-      setError("Please configure an enabled AI provider first.");
-      return;
-    }
     setError(null);
     setLoading(true);
     try {
-      const data = await postJson<ApiResult>("/api/v1/interview/plan", {
+      const data = await setupRequest("interview/plan", {
+        instant_opening: hosted,
+        ...(hosted ? { duration_minutes: duration } : {}),
         jd_analysis: mapJDAnalysisToApi(jdAnalysis),
         candidate_profile: mapProfileToApi(candidateProfile),
         interview_type: interviewType,
@@ -317,7 +392,7 @@ export default function NewInterviewPage() {
         provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
         preferred_config_id: selectedConfigId || undefined,
         allow_fallback: preferences.allowProviderFallback,
-      }, "Interview planning failed");
+      }, enabledConfigs.length ? 8000 : 4000);
       setInterviewPlan(mapPlanFromApi(data.plan));
       setPlannedSetup(setup);
     } catch (err) {
@@ -352,13 +427,13 @@ export default function NewInterviewPage() {
       followUpStreak: 0,
       competencyCoverage: competencies.map((comp) => ({
         competency: comp,
-        targetDepth: 2,
+        targetDepth: primaryCount ? 1 : 2,
         assessedCount: 0,
         evidenceStrength: "none",
         notes: [],
       })),
       // Empty keeps the automatic model selection that the candidate left on.
-      activeProviderConfigId: selectedConfigId || undefined,
+      activeProviderConfigId: granite.checked ? undefined : selectedConfigId || undefined,
       modelHistory: [],
       updatedAt: new Date().toISOString(),
     };
@@ -367,6 +442,7 @@ export default function NewInterviewPage() {
       await upsertSession(session);
       setRestored(false);
       sessionStorage.removeItem(setupKey);
+      if (granite.checked) handOffGranite(sessionId);
       router.push(`/interview/${sessionId}`);
     } catch {
       setError("The interview could not be saved in this browser. Check that site storage is allowed.");
@@ -375,14 +451,26 @@ export default function NewInterviewPage() {
   }
 
   return (
-    <AppShell
+    <WorkspacePage
       title="New Interview Setup"
       subtitle="Practice from a job description or your resume."
-      actions={(step > 1 || Boolean(jdText || resumeText)) && (
+      guidance={loading ? "I’m preparing the next part of your interview." : "Start with the role or your resume, and I’ll build questions around it."}
+      actions={<>
+        <span className="editorial-pill gap-2"><span>Backend API</span><span>{apiHealth?.status === "ok" ? "Online" : apiHealth ? "Offline" : "Checking…"}</span></span>
+        {(step > 1 || Boolean(jdText || resumeText)) && (
         <Button variant="ghost" size="sm" disabled={loading} onClick={handleStartOver}>Start over</Button>
-      )}
+      )}</>}
     >
       <div className="space-y-6">
+        <GraniteOption option={granite} busy={loading} custom={configured.length > 0} />
+        {!enabledConfigs.length && (
+          <p className="text-sm font-semibold text-brand">Mocklith extracts details on this device and sends the interview setup to the server when you generate a plan.</p>
+        )}
+        {enabledConfigs.length > 0 && (
+          <Link href="/settings/providers" className="inline-flex rounded-full border border-edge bg-sage px-3 py-1.5 text-sm font-semibold text-brand">
+            AI provider { (enabledConfigs.find((config) => config.isDefault) ?? enabledConfigs[0]).name }
+          </Link>
+        )}
         {/* Stepper */}
         <div className="space-y-2 sm:hidden" aria-hidden="true">
           <p className="text-sm font-medium text-slate-700">Step {isResume && step > 1 ? step - 1 : step} of {isResume ? 3 : 4}</p>
@@ -431,6 +519,7 @@ export default function NewInterviewPage() {
         </ol>
 
         {error && <Alert variant="error">{error}</Alert>}
+        {jdNotice && step > 1 && <p role="status" className="text-sm text-body">{jdNotice}</p>}
 
         {/* Step 1: JD Input */}
         {step === 1 && (
@@ -549,6 +638,22 @@ export default function NewInterviewPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
+              {jdAnalysis && (
+                <div>
+                  <label htmlFor="targetRole" className="mb-1 block text-sm font-semibold">Target job title</label>
+                  <Input id="targetRole" maxLength={100} placeholder="Enter the role you want to practice"
+                    disabled={loading} value={jdAnalysis.jobTitle === "Target role" ? "" : jdAnalysis.jobTitle}
+                    onChange={(event) => {
+                      const jobTitle = event.target.value;
+                      setJdAnalysis({ ...jdAnalysis, jobTitle, roleType: jobTitle });
+                      setInterviewPlan(null);
+                    }}
+                    onBlur={() => {
+                      const jobTitle = jdAnalysis.jobTitle.trim() || "Target role";
+                      if (jobTitle !== jdAnalysis.jobTitle) setJdAnalysis({ ...jdAnalysis, jobTitle, roleType: jobTitle });
+                    }} />
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
                   <FileUp className="h-4 w-4" />
@@ -723,6 +828,7 @@ export default function NewInterviewPage() {
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Required Skills (Explicit vs Inferred)
                   </h3>
+                  {!jdAnalysis.requiredSkills.length && <p className="mt-2 text-sm text-body">No mandatory skills identified.</p>}
                   <ul className="mt-2 space-y-2">
                     {jdAnalysis.requiredSkills.map((item, idx) => (
                       <li key={idx} className="flex items-center justify-between gap-2 text-sm">
@@ -733,6 +839,9 @@ export default function NewInterviewPage() {
                       </li>
                     ))}
                   </ul>
+                  {!!jdAnalysis.preferredSkills.length && <p className="mt-3 text-sm text-body">
+                    <strong>Preferred</strong> · {jdAnalysis.preferredSkills.map(item => item.text).join(", ")}
+                  </p>}
                 </div>}
 
                 <div className="space-y-4">
@@ -830,7 +939,7 @@ export default function NewInterviewPage() {
               <CardHeader>
                 <CardTitle>Interview Configuration</CardTitle>
                 <CardDescription>
-                  Adjust focus or intensity; Mocklith generates the stages automatically.
+                  {hosted ? "Choose a target duration. Follow-ups adapt to your answers and the time left." : "Your selected provider sets the length and stages."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -882,7 +991,19 @@ export default function NewInterviewPage() {
                   />
                 </div>
 
-                <div>
+                {hosted && <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="duration">
+                    Interview duration
+                  </label>
+                  <Select id="duration" value={String(duration)} onChange={(e) => setDuration(Number(e.target.value))}>
+                    <option value="15">Quick · 15 min</option>
+                    <option value="30">Standard · 30 min</option>
+                    <option value="60">Realistic · 60 min</option>
+                    <option value="90">Intensive · 90 min</option>
+                  </Select>
+                </div>}
+
+                {enabledConfigs.length > 0 && <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="pCfg">
                     AI Model Preference
                   </label>
@@ -898,7 +1019,7 @@ export default function NewInterviewPage() {
                       </option>
                     ))}
                   </Select>
-                </div>
+                </div>}
               </CardContent>
               <CardContent className="pt-0">
                 <Button
@@ -930,7 +1051,9 @@ export default function NewInterviewPage() {
                     Interview Plan: {interviewPlan.roleTitle} (~{interviewPlan.estimatedTotalMinutes} min)
                   </CardTitle>
                   <CardDescription>
-                    {interviewPlan.stages.length} adaptive stages tailored to {isResume ? "your resume" : "the JD and your background"}.
+                    {primaryCount > 0
+                      ? `${primaryCount} primary questions across ${interviewPlan.stages.length} stages, plus adaptive follow-ups.`
+                      : `${interviewPlan.stages.length} adaptive stages.`}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -948,7 +1071,10 @@ export default function NewInterviewPage() {
                           <Badge variant="outline">{stage.expectedDifficulty}</Badge>
                           {stage.requiresCoding && <Badge variant="warning">Includes Coding</Badge>}
                         </div>
-                        <span className="text-xs text-slate-500">~{stage.estimatedMinutes} min</span>
+                        <span className="text-xs text-slate-500">
+                          {!!stage.primaryQuestions?.length && `${stage.primaryQuestions.length} ${stage.primaryQuestions.length === 1 ? "question" : "questions"} · `}
+                          ~{stage.estimatedMinutes} min
+                        </span>
                       </div>
                       <p className="mt-2 text-xs text-slate-600">
                         Competencies: {stage.competencies.join(", ")}
@@ -981,6 +1107,6 @@ export default function NewInterviewPage() {
           </div>
         )}
       </div>
-    </AppShell>
+    </WorkspacePage>
   );
 }

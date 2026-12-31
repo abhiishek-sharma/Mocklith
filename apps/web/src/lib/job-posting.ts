@@ -1,11 +1,12 @@
+import { requiredSkills } from "./job-competencies";
 import { remoteEligibility } from "./job-eligibility";
-import { buildJobFitProfile } from "./job-fit";
+import { buildJobFitProfile, hasAIDuties } from "./job-fit";
 import { getMinimumYears, jobWorkMode, type JobPosting } from "./job-search";
 import { jobPortalFromHost } from "./job-source-catalog";
 
 const platforms: Record<string, string> = {
   "job-boards.greenhouse.io": "Greenhouse", "boards.greenhouse.io": "Greenhouse",
-  "jobs.ashbyhq.com": "Ashby", "jobs.lever.co": "Lever",
+  "jobs.ashbyhq.com": "Ashby", "jobs.lever.co": "Lever", "jobs.eu.lever.co": "Lever",
   "apply.workable.com": "Workable", "jobs.smartrecruiters.com": "SmartRecruiters",
 };
 
@@ -82,6 +83,8 @@ export function normalizePosting(
     remoteEligibility: workplaceType === "Remote" ? remoteEligibility(descriptionText, remoteCountries, job.locations) : undefined,
     marketLocations: remoteCountries ? [] : job.locations,
     skills: buildJobFitProfile(descriptionText).skills,
+    requiredSkills: requiredSkills(descriptionText, line => buildJobFitProfile(line).skills),
+    aiDuties: hasAIDuties(descriptionText) || undefined,
   }];
 }
 

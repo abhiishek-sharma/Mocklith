@@ -41,7 +41,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  ...(process.env.MOCKLITH_STANDALONE === "1" ? { output: "standalone" as const, outputFileTracingRoot: process.cwd() } : {}),
   devIndicators: false,
+  serverExternalPackages: ["playwright-core"],
   reactStrictMode: true,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

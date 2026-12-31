@@ -12,13 +12,18 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@monaco-editor/react": "^4.7.0",
+    "@rive-app/canvas-lite": "^2.61.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dexie": "^4.0.11",
+    "framer-motion": "^12.38.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.487.0",
     "next": "^15.3.0",
+    "playwright-core": "^1.66.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "saxes": "^6.0.0",

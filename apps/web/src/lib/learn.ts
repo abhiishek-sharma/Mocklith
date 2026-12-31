@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiFetch, readApiResult } from "@/lib/api-client";
+import { API_BASE_URL, apiFetch, readApiResult } from "@/lib/api-client";
 import type { CodingLanguage, CoachWorkspace, LearningMark, LessonLevel } from "@/types/mocklith";
 
 export const LEVELS: LessonLevel[] = ["basic", "intermediate", "advanced"];
@@ -207,11 +207,34 @@ export function subjectsInResume(text: string, subjects: Subject[]): string[] {
 
 const loaded = new Map<string, Promise<unknown>>();
 
+// Only fixed course material is eligible. Never cache answers, searches or profile data.
+async function readCourse<T>(path: string): Promise<T> {
+  const route = `/api/v1/coach/${path}`;
+  const key = API_BASE_URL + route;
+  const cacheable = /^(?:curriculum(?:\/[a-z0-9_-]+){0,2}|(?:revision|problems)\/[a-z0-9_-]+)$/i.test(path);
+  const cache = cacheable && typeof caches !== "undefined"
+    ? await caches.open("mocklith-lessons-v1").catch(() => undefined)
+    : undefined;
+  let response: Response | undefined;
+  try {
+    response = await apiFetch(route, { signal: AbortSignal.timeout(8000) });
+    const data = await readApiResult<T>(response, "Could not load the lessons");
+    // Store only validated JSON bodies, without Vary, cookies or API headers.
+    if (cache) await cache.put(key, Response.json(data)).catch(() => undefined);
+    return data;
+  } catch (error) {
+    if (response && response.status < 500) throw error;
+    const saved = await cache?.match(key).catch(() => undefined);
+    if (saved) return saved.json() as Promise<T>;
+    throw error;
+  }
+}
+
 /** The curriculum does not change while the app is open, so each part is asked for once. */
 export function loadCurriculum<T>(path: string): Promise<T> {
   let request = loaded.get(path);
   if (!request) {
-    request = apiFetch(`/api/v1/coach/${path}`).then((response) => readApiResult<T>(response, "Could not load the lessons"));
+    request = readCourse<T>(path);
     loaded.set(path, request);
     request.catch(() => loaded.delete(path));
   }

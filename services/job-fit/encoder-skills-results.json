@@ -1,0 +1,150 @@
+{
+  "test_hash": "f16139ecc5b774477da6cf3d7aef41b0001d7d58266faf73e29d219ca6636171",
+  "distinct_strings": 2208,
+  "ambiguous_rows": 2463,
+  "oracle_ceiling": 4090,
+  "v4": {
+    "n": 5000,
+    "coverage": 5000,
+    "correct": 3043,
+    "top3": 4189,
+    "by_role": {
+      "Frontend": [
+        240,
+        287
+      ],
+      "Backend": [
+        361,
+        654
+      ],
+      "Machine learning": [
+        533,
+        654
+      ],
+      "Data analysis": [
+        319,
+        388
+      ],
+      "DevOps": [
+        449,
+        653
+      ],
+      "Product design": [
+        275,
+        446
+      ],
+      "Sales": [
+        550,
+        653
+      ],
+      "Security": [
+        227,
+        653
+      ],
+      "QA": [
+        87,
+        379
+      ],
+      "Recruiting": [
+        2,
+        233
+      ]
+    }
+  },
+  "bge": {
+    "n": 5000,
+    "coverage": 5000,
+    "correct": 1648,
+    "top3": 3054,
+    "by_role": {
+      "Frontend": [
+        246,
+        287
+      ],
+      "Backend": [
+        499,
+        654
+      ],
+      "Machine learning": [
+        361,
+        654
+      ],
+      "Data analysis": [
+        219,
+        388
+      ],
+      "DevOps": [
+        70,
+        653
+      ],
+      "Product design": [
+        14,
+        446
+      ],
+      "Sales": [
+        219,
+        653
+      ],
+      "Security": [
+        0,
+        653
+      ],
+      "QA": [
+        20,
+        379
+      ],
+      "Recruiting": [
+        0,
+        233
+      ]
+    }
+  },
+  "e5": {
+    "n": 5000,
+    "coverage": 5000,
+    "correct": 1403,
+    "top3": 2868,
+    "by_role": {
+      "Frontend": [
+        249,
+        287
+      ],
+      "Backend": [
+        371,
+        654
+      ],
+      "Machine learning": [
+        183,
+        654
+      ],
+      "Data analysis": [
+        115,
+        388
+      ],
+      "DevOps": [
+        184,
+        653
+      ],
+      "Product design": [
+        3,
+        446
+      ],
+      "Sales": [
+        261,
+        653
+      ],
+      "Security": [
+        0,
+        653
+      ],
+      "QA": [
+        37,
+        379
+      ],
+      "Recruiting": [
+        0,
+        233
+      ]
+    }
+  }
+}

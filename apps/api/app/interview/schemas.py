@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.analysis.schemas import CandidateProfile, InterviewType, JDAnalysis
 from app.providers.schemas import ProviderInvocationMeta, RuntimeProviderConfig
@@ -26,6 +26,7 @@ class InterviewStage(BaseModel):
     title: str
     category: InterviewType
     competencies: list[str] = Field(min_length=1)
+    primary_questions: list[str] = Field(default_factory=list)
     assessment_objectives: list[str] = Field(default_factory=list)
     question_categories: list[str] = Field(default_factory=list)
     estimated_minutes: int = Field(default=10, ge=3, le=60)
@@ -33,8 +34,19 @@ class InterviewStage(BaseModel):
     evaluation_criteria: list[str] = Field(default_factory=list)
     requires_coding: bool = False
 
+    @model_validator(mode="after")
+    def validate_questions(self):
+        if self.primary_questions and (
+            len(self.primary_questions) != len(self.competencies)
+            or len(set(self.competencies)) != len(self.competencies)
+            or (not self.requires_coding and any(not q.strip() for q in self.primary_questions))
+        ):
+            raise ValueError("Each planned question needs a distinct competency and a prompt.")
+        return self
+
 
 class InterviewPlan(BaseModel):
+    opening_question: str = Field(default="", max_length=600)
     id: str = ""
     role_title: str
     interview_type: InterviewType
@@ -45,6 +57,8 @@ class InterviewPlan(BaseModel):
 
 
 class CreatePlanRequest(BaseModel):
+    duration_minutes: Literal[15, 30, 60, 90] = 30
+    instant_opening: bool = False
     jd_analysis: JDAnalysis
     candidate_profile: CandidateProfile
     interview_type: InterviewType = "mixed"
@@ -57,7 +71,7 @@ class CreatePlanRequest(BaseModel):
 
 class CreatePlanResponse(BaseModel):
     plan: InterviewPlan
-    meta: ProviderInvocationMeta
+    meta: ProviderInvocationMeta | None = None
 
 
 class CompetencyCoverageItem(BaseModel):
@@ -151,6 +165,7 @@ class StartInterviewRequest(BaseModel):
 
 
 class SubmitTurnRequest(BaseModel):
+    cloud_followups: bool = Field(default=False, strict=True)
     state: InterviewStatePayload
     candidate_answer: str = Field(default="", max_length=25000)
     code_submission: CodeSubmissionPayload | None = None
@@ -216,5 +231,5 @@ class InterviewTurnResponse(BaseModel):
     interviewer_message: str
     transition_action: Literal["start", "follow_up", "next_question", "advance_stage", "complete"]
     assessment: AnswerAssessmentOutput | None = None
-    # Absent when an interview ends without an answer to assess.
+    # Absent for a prepared opening or a transition without inference.
     meta: ProviderInvocationMeta | None = None

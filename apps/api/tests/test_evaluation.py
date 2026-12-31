@@ -211,3 +211,37 @@ def test_a_skipped_question_scores_nothing_however_kind_the_model_is(
     assert "skipped" in nothing_answered.json()["detail"]
     skipped = one_answered.json()["report"]["question_evaluations"][0]
     assert (skipped["score"], skipped["correct_elements"]) == (0, [])
+
+
+def test_hosted_report_uses_percentage_anchors(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def respond(self, config, messages, **kwargs):
+        assert "percentages from 0 to 100" in messages[0].content
+        schema = kwargs["output_schema"]
+        for score in [
+            schema["properties"]["technical_score"],
+            schema["$defs"]["HostedCompetency"]["properties"]["score"],
+            schema["$defs"]["HostedQuestion"]["properties"]["score"],
+        ]:
+            assert score["enum"] == list(range(0, 101, 10))
+        output = json.loads(EVALUATION)
+        output["technical_score"] = 70
+        for key in ["competency_scores", "question_evaluations"]:
+            for row in output[key]:
+                row["score"] = 80
+        valid = output["competency_scores"][0]
+        output["competency_scores"].extend(
+            [
+                {**valid, "competency": "Invented skill", "score": 0},
+                {**valid, "competency": "  API DESIGN ", "score": 10},
+            ]
+        )
+        return json.dumps(output)
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", respond)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/evaluation/report", json={**PAYLOAD, "provider_configs": []}
+        )
+    assert response.status_code == 200
+    assert response.json()["report"]["overall_score"] == 76
+    assert len(response.json()["report"]["competency_scores"]) == 1

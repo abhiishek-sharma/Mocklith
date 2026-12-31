@@ -65,6 +65,7 @@ export function CodingWorkspace({
   onDraftChange,
   onAttachSolution,
   onTested,
+  onRunningChange,
 }: {
   task: CodingTask;
   defaultLanguage?: CodingLanguage;
@@ -75,6 +76,7 @@ export function CodingWorkspace({
   /** Given in an interview, where the code goes along with an answer. */
   onAttachSolution?: (submission: CodeSubmission) => void;
   onTested?: (result: ExecutionOutput) => void;
+  onRunningChange?: (running: boolean) => void;
 }) {
   const [language, setLanguage] = useState<CodingLanguage>(
     draft?.language ?? initialLanguage(task, defaultLanguage),
@@ -122,6 +124,7 @@ export function CodingWorkspace({
       return;
     }
     setRunning(true);
+    onRunningChange?.(true);
     setExecError(null);
     try {
       const data = await execute(language, code, customStdin, withTests ? task.testCases.map((tc) => ({
@@ -146,6 +149,7 @@ export function CodingWorkspace({
       setExecError(err instanceof Error ? err.message : "Code execution error");
     } finally {
       setRunning(false);
+      onRunningChange?.(false);
     }
   }
 

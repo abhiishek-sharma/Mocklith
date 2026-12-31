@@ -1,7 +1,7 @@
 import { newId } from "@/lib/utils";
 
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8100";
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:8100";
 
 export interface ApiHealthResponse {
   status: string;
@@ -18,14 +18,22 @@ export interface ApiHealthResponse {
 // Tells tabs that share one network address apart for rate limiting. It is random and never stored.
 const CLIENT_ID = newId();
 
+export class ApiConnectionError extends Error {}
+
 /** `fetch` against the API, with a readable error when the service is not running. */
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   try {
     const headers = new Headers(init?.headers);
     headers.set("X-Mocklith-Client", CLIENT_ID);
     return await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
-  } catch {
-    throw new Error(`Could not reach the Mocklith API at ${API_BASE_URL}. Check that it is running.`);
+  } catch (error) {
+    if (init?.signal?.aborted) {
+      if (init.signal.reason?.name === "TimeoutError") {
+        throw new Error("The request timed out. Please try again.");
+      }
+      throw error;
+    }
+    throw new ApiConnectionError(`Could not reach the Mocklith API at ${API_BASE_URL}. Check that it is running.`);
   }
 }
 
@@ -54,11 +62,11 @@ export function toJson(payload: object): string {
   );
 }
 
-export async function postJson<T>(path: string, payload: object, failure: string): Promise<T> {
+export async function postJson<T>(path: string, payload: object, failure: string, key?: string, signal?: AbortSignal): Promise<T> {
   const response = await apiFetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: toJson(payload),
+    headers: { "Content-Type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) },
+    body: toJson(payload), signal,
   });
   return readApiResult(response, failure);
 }

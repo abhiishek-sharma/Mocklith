@@ -1,0 +1,12 @@
+[
+  {"text":"Frontend developer building React apps with TypeScript and CSS", "query":"software engineer, TypeScript, React", "expandedQuery":"software engineer, TypeScript, React, CSS"},
+  {"text":"Backend developer using Python, Django and SQL", "query":"software engineer, Python, SQL, Django"},
+  {"text":"AI engineer with PyTorch and TensorFlow experience", "query":"AI engineer, PyTorch, TensorFlow"},
+  {"text":"Data analyst building reports with SQL, Power BI and Excel", "query":"data engineer, SQL, Excel, Power BI"},
+  {"text":"DevOps engineer managing Kubernetes, AWS and Terraform", "query":"DevOps engineer, AWS, Kubernetes, Terraform"},
+  {"text":"Product designer using Figma", "query":"UX designer, Figma"},
+  {"text":"Sales representative with CRM and Salesforce", "query":"business development, Salesforce, CRM"},
+  {"text":"Security analyst handling SIEM investigations", "query":"security engineer, SIEM"},
+  {"text":"QA engineer writing automation in Java with Playwright and Selenium", "query":"QA engineer, Java, Selenium, Playwright"},
+  {"text":"Recruiter handling interviews and talent acquisition", "query":"recruiter", "expandedQuery":"recruiter, Talent acquisition"}
+]

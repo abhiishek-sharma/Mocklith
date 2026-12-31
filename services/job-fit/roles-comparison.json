@@ -1,0 +1,2304 @@
+{
+  "holdout_sha256": "40d0357c6b9731d21120e3ed99123039aba2fa66e252fb75e1c852458dbed041",
+  "employers": 678,
+  "no_skills": 455,
+  "negative_count": 976,
+  "test_sha256": "f16139ecc5b774477da6cf3d7aef41b0001d7d58266faf73e29d219ca6636171",
+  "weights": {
+    "v2": "c7630fca27e0c4ac126b38862e2d1b413fd93f89105519ee835e3d82f5b3cef1",
+    "v3": "d56b5b4baec778111365c3a06c871fd84580f60377c6e995877c48bc1fda1ffa"
+  },
+  "cutoffs": {
+    "v2": 0.45,
+    "v3": 0.48
+  },
+  "audit_hash": "3be3f77aaceddb72edaa3327d26e0f76a9f30ed585d86773460cc4f5411f9017",
+  "original": {
+    "v2": {
+      "unrelated_above_045": 15,
+      "unrelated_above_cutoff": 15,
+      "titles": {
+        "n": 5000,
+        "correct": 4753,
+        "by_role": {
+          "Frontend": [
+            272,
+            287
+          ],
+          "Backend": [
+            582,
+            654
+          ],
+          "Machine learning": [
+            628,
+            654
+          ],
+          "Data analysis": [
+            384,
+            388
+          ],
+          "DevOps": [
+            642,
+            653
+          ],
+          "Product design": [
+            431,
+            446
+          ],
+          "Sales": [
+            650,
+            653
+          ],
+          "Security": [
+            633,
+            653
+          ],
+          "QA": [
+            298,
+            379
+          ],
+          "Recruiting": [
+            233,
+            233
+          ]
+        }
+      },
+      "hits_top20": 200,
+      "above_cutoff": 4840,
+      "correct_above_cutoff": 4576,
+      "above_045": 4840,
+      "correct_above_045": 4576,
+      "skills": {
+        "n": 5000,
+        "correct": 2427,
+        "by_role": {
+          "Frontend": [
+            249,
+            287
+          ],
+          "Backend": [
+            318,
+            654
+          ],
+          "Machine learning": [
+            471,
+            654
+          ],
+          "Data analysis": [
+            320,
+            388
+          ],
+          "DevOps": [
+            527,
+            653
+          ],
+          "Product design": [
+            194,
+            446
+          ],
+          "Sales": [
+            335,
+            653
+          ],
+          "Security": [
+            2,
+            653
+          ],
+          "QA": [
+            8,
+            379
+          ],
+          "Recruiting": [
+            3,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 132,
+        "by_role": {
+          "Frontend": [
+            1,
+            4
+          ],
+          "Backend": [
+            16,
+            17
+          ],
+          "Machine learning": [
+            16,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            23,
+            26
+          ],
+          "Product design": [
+            8,
+            9
+          ],
+          "Sales": [
+            29,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            14,
+            15
+          ],
+          "Recruiting": [
+            11,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 147,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            17,
+            17
+          ],
+          "Machine learning": [
+            16,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            24,
+            26
+          ],
+          "Product design": [
+            9,
+            9
+          ],
+          "Sales": [
+            34,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            15,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 907,
+        "by_role": {
+          "Frontend": [
+            38,
+            41
+          ],
+          "Backend": [
+            138,
+            150
+          ],
+          "Machine learning": [
+            143,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            147,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            147,
+            150
+          ],
+          "Security": [
+            144,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            150,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1362,
+        "by_role": {
+          "Frontend": [
+            140,
+            150
+          ],
+          "Backend": [
+            142,
+            150
+          ],
+          "Machine learning": [
+            146,
+            150
+          ],
+          "Data analysis": [
+            93,
+            97
+          ],
+          "DevOps": [
+            147,
+            150
+          ],
+          "Product design": [
+            123,
+            124
+          ],
+          "Sales": [
+            149,
+            150
+          ],
+          "Security": [
+            148,
+            150
+          ],
+          "QA": [
+            125,
+            132
+          ],
+          "Recruiting": [
+            149,
+            150
+          ]
+        }
+      }
+    },
+    "v3": {
+      "unrelated_above_045": 22,
+      "unrelated_above_cutoff": 11,
+      "titles": {
+        "n": 5000,
+        "correct": 4806,
+        "by_role": {
+          "Frontend": [
+            274,
+            287
+          ],
+          "Backend": [
+            605,
+            654
+          ],
+          "Machine learning": [
+            631,
+            654
+          ],
+          "Data analysis": [
+            384,
+            388
+          ],
+          "DevOps": [
+            642,
+            653
+          ],
+          "Product design": [
+            432,
+            446
+          ],
+          "Sales": [
+            649,
+            653
+          ],
+          "Security": [
+            632,
+            653
+          ],
+          "QA": [
+            325,
+            379
+          ],
+          "Recruiting": [
+            232,
+            233
+          ]
+        }
+      },
+      "hits_top20": 200,
+      "above_cutoff": 4665,
+      "correct_above_cutoff": 4507,
+      "above_045": 4886,
+      "correct_above_045": 4658,
+      "skills": {
+        "n": 5000,
+        "correct": 2441,
+        "by_role": {
+          "Frontend": [
+            242,
+            287
+          ],
+          "Backend": [
+            332,
+            654
+          ],
+          "Machine learning": [
+            464,
+            654
+          ],
+          "Data analysis": [
+            321,
+            388
+          ],
+          "DevOps": [
+            518,
+            653
+          ],
+          "Product design": [
+            196,
+            446
+          ],
+          "Sales": [
+            344,
+            653
+          ],
+          "Security": [
+            0,
+            653
+          ],
+          "QA": [
+            22,
+            379
+          ],
+          "Recruiting": [
+            2,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 131,
+        "by_role": {
+          "Frontend": [
+            1,
+            4
+          ],
+          "Backend": [
+            16,
+            17
+          ],
+          "Machine learning": [
+            16,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            23,
+            26
+          ],
+          "Product design": [
+            8,
+            9
+          ],
+          "Sales": [
+            29,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            13,
+            15
+          ],
+          "Recruiting": [
+            11,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 148,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            17,
+            17
+          ],
+          "Machine learning": [
+            17,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            24,
+            26
+          ],
+          "Product design": [
+            9,
+            9
+          ],
+          "Sales": [
+            34,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            15,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 912,
+        "by_role": {
+          "Frontend": [
+            37,
+            41
+          ],
+          "Backend": [
+            143,
+            150
+          ],
+          "Machine learning": [
+            144,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            147,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            147,
+            150
+          ],
+          "Security": [
+            144,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            150,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1366,
+        "by_role": {
+          "Frontend": [
+            137,
+            150
+          ],
+          "Backend": [
+            145,
+            150
+          ],
+          "Machine learning": [
+            148,
+            150
+          ],
+          "Data analysis": [
+            92,
+            97
+          ],
+          "DevOps": [
+            148,
+            150
+          ],
+          "Product design": [
+            124,
+            124
+          ],
+          "Sales": [
+            148,
+            150
+          ],
+          "Security": [
+            148,
+            150
+          ],
+          "QA": [
+            127,
+            132
+          ],
+          "Recruiting": [
+            149,
+            150
+          ]
+        }
+      }
+    }
+  },
+  "alternate": {
+    "v2": {
+      "unrelated_above_045": 8,
+      "unrelated_above_cutoff": 8,
+      "titles": {
+        "n": 5000,
+        "correct": 4772,
+        "by_role": {
+          "Frontend": [
+            278,
+            287
+          ],
+          "Backend": [
+            598,
+            654
+          ],
+          "Machine learning": [
+            644,
+            654
+          ],
+          "Data analysis": [
+            384,
+            388
+          ],
+          "DevOps": [
+            632,
+            653
+          ],
+          "Product design": [
+            433,
+            446
+          ],
+          "Sales": [
+            649,
+            653
+          ],
+          "Security": [
+            635,
+            653
+          ],
+          "QA": [
+            286,
+            379
+          ],
+          "Recruiting": [
+            233,
+            233
+          ]
+        }
+      },
+      "hits_top20": 200,
+      "above_cutoff": 4776,
+      "correct_above_cutoff": 4547,
+      "above_045": 4776,
+      "correct_above_045": 4547,
+      "skills": {
+        "n": 5000,
+        "correct": 2190,
+        "by_role": {
+          "Frontend": [
+            259,
+            287
+          ],
+          "Backend": [
+            397,
+            654
+          ],
+          "Machine learning": [
+            525,
+            654
+          ],
+          "Data analysis": [
+            345,
+            388
+          ],
+          "DevOps": [
+            333,
+            653
+          ],
+          "Product design": [
+            3,
+            446
+          ],
+          "Sales": [
+            311,
+            653
+          ],
+          "Security": [
+            2,
+            653
+          ],
+          "QA": [
+            12,
+            379
+          ],
+          "Recruiting": [
+            3,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 126,
+        "by_role": {
+          "Frontend": [
+            1,
+            4
+          ],
+          "Backend": [
+            11,
+            17
+          ],
+          "Machine learning": [
+            19,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            23,
+            26
+          ],
+          "Product design": [
+            7,
+            9
+          ],
+          "Sales": [
+            28,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            12,
+            15
+          ],
+          "Recruiting": [
+            11,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 152,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            17,
+            17
+          ],
+          "Machine learning": [
+            20,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            25,
+            26
+          ],
+          "Product design": [
+            9,
+            9
+          ],
+          "Sales": [
+            34,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            15,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 912,
+        "by_role": {
+          "Frontend": [
+            38,
+            41
+          ],
+          "Backend": [
+            138,
+            150
+          ],
+          "Machine learning": [
+            146,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            144,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            148,
+            150
+          ],
+          "Security": [
+            148,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            150,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1360,
+        "by_role": {
+          "Frontend": [
+            140,
+            150
+          ],
+          "Backend": [
+            141,
+            150
+          ],
+          "Machine learning": [
+            148,
+            150
+          ],
+          "Data analysis": [
+            91,
+            97
+          ],
+          "DevOps": [
+            145,
+            150
+          ],
+          "Product design": [
+            121,
+            124
+          ],
+          "Sales": [
+            149,
+            150
+          ],
+          "Security": [
+            149,
+            150
+          ],
+          "QA": [
+            127,
+            132
+          ],
+          "Recruiting": [
+            149,
+            150
+          ]
+        }
+      }
+    },
+    "v3": {
+      "unrelated_above_045": 16,
+      "unrelated_above_cutoff": 5,
+      "titles": {
+        "n": 5000,
+        "correct": 4845,
+        "by_role": {
+          "Frontend": [
+            283,
+            287
+          ],
+          "Backend": [
+            613,
+            654
+          ],
+          "Machine learning": [
+            642,
+            654
+          ],
+          "Data analysis": [
+            383,
+            388
+          ],
+          "DevOps": [
+            639,
+            653
+          ],
+          "Product design": [
+            439,
+            446
+          ],
+          "Sales": [
+            649,
+            653
+          ],
+          "Security": [
+            637,
+            653
+          ],
+          "QA": [
+            327,
+            379
+          ],
+          "Recruiting": [
+            233,
+            233
+          ]
+        }
+      },
+      "hits_top20": 200,
+      "above_cutoff": 4663,
+      "correct_above_cutoff": 4555,
+      "above_045": 4824,
+      "correct_above_045": 4677,
+      "skills": {
+        "n": 5000,
+        "correct": 2290,
+        "by_role": {
+          "Frontend": [
+            248,
+            287
+          ],
+          "Backend": [
+            405,
+            654
+          ],
+          "Machine learning": [
+            518,
+            654
+          ],
+          "Data analysis": [
+            332,
+            388
+          ],
+          "DevOps": [
+            387,
+            653
+          ],
+          "Product design": [
+            21,
+            446
+          ],
+          "Sales": [
+            329,
+            653
+          ],
+          "Security": [
+            1,
+            653
+          ],
+          "QA": [
+            46,
+            379
+          ],
+          "Recruiting": [
+            3,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 128,
+        "by_role": {
+          "Frontend": [
+            1,
+            4
+          ],
+          "Backend": [
+            15,
+            17
+          ],
+          "Machine learning": [
+            18,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            21,
+            26
+          ],
+          "Product design": [
+            7,
+            9
+          ],
+          "Sales": [
+            29,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            13,
+            15
+          ],
+          "Recruiting": [
+            10,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 149,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            17,
+            17
+          ],
+          "Machine learning": [
+            19,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            25,
+            26
+          ],
+          "Product design": [
+            8,
+            9
+          ],
+          "Sales": [
+            34,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            14,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 915,
+        "by_role": {
+          "Frontend": [
+            39,
+            41
+          ],
+          "Backend": [
+            143,
+            150
+          ],
+          "Machine learning": [
+            145,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            144,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            148,
+            150
+          ],
+          "Security": [
+            148,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            148,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1372,
+        "by_role": {
+          "Frontend": [
+            144,
+            150
+          ],
+          "Backend": [
+            146,
+            150
+          ],
+          "Machine learning": [
+            149,
+            150
+          ],
+          "Data analysis": [
+            92,
+            97
+          ],
+          "DevOps": [
+            145,
+            150
+          ],
+          "Product design": [
+            122,
+            124
+          ],
+          "Sales": [
+            149,
+            150
+          ],
+          "Security": [
+            149,
+            150
+          ],
+          "QA": [
+            127,
+            132
+          ],
+          "Recruiting": [
+            149,
+            150
+          ]
+        }
+      }
+    }
+  },
+  "generic": {
+    "v2": {
+      "unrelated_above_045": 13,
+      "unrelated_above_cutoff": 13,
+      "titles": {
+        "n": 5000,
+        "correct": 4583,
+        "by_role": {
+          "Frontend": [
+            279,
+            287
+          ],
+          "Backend": [
+            559,
+            654
+          ],
+          "Machine learning": [
+            632,
+            654
+          ],
+          "Data analysis": [
+            384,
+            388
+          ],
+          "DevOps": [
+            644,
+            653
+          ],
+          "Product design": [
+            422,
+            446
+          ],
+          "Sales": [
+            650,
+            653
+          ],
+          "Security": [
+            637,
+            653
+          ],
+          "QA": [
+            144,
+            379
+          ],
+          "Recruiting": [
+            232,
+            233
+          ]
+        }
+      },
+      "hits_top20": 187,
+      "above_cutoff": 5691,
+      "correct_above_cutoff": 4568,
+      "above_045": 5691,
+      "correct_above_045": 4568,
+      "skills": {
+        "n": 5000,
+        "correct": 2461,
+        "by_role": {
+          "Frontend": [
+            265,
+            287
+          ],
+          "Backend": [
+            283,
+            654
+          ],
+          "Machine learning": [
+            491,
+            654
+          ],
+          "Data analysis": [
+            349,
+            388
+          ],
+          "DevOps": [
+            509,
+            653
+          ],
+          "Product design": [
+            193,
+            446
+          ],
+          "Sales": [
+            340,
+            653
+          ],
+          "Security": [
+            18,
+            653
+          ],
+          "QA": [
+            9,
+            379
+          ],
+          "Recruiting": [
+            4,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 123,
+        "by_role": {
+          "Frontend": [
+            2,
+            4
+          ],
+          "Backend": [
+            15,
+            17
+          ],
+          "Machine learning": [
+            16,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            22,
+            26
+          ],
+          "Product design": [
+            6,
+            9
+          ],
+          "Sales": [
+            28,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            9,
+            15
+          ],
+          "Recruiting": [
+            11,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 144,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            17,
+            17
+          ],
+          "Machine learning": [
+            18,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            25,
+            26
+          ],
+          "Product design": [
+            9,
+            9
+          ],
+          "Sales": [
+            33,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            10,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 902,
+        "by_role": {
+          "Frontend": [
+            39,
+            41
+          ],
+          "Backend": [
+            132,
+            150
+          ],
+          "Machine learning": [
+            145,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            147,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            146,
+            150
+          ],
+          "Security": [
+            143,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            150,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1315,
+        "by_role": {
+          "Frontend": [
+            146,
+            150
+          ],
+          "Backend": [
+            139,
+            150
+          ],
+          "Machine learning": [
+            144,
+            150
+          ],
+          "Data analysis": [
+            93,
+            97
+          ],
+          "DevOps": [
+            146,
+            150
+          ],
+          "Product design": [
+            123,
+            124
+          ],
+          "Sales": [
+            147,
+            150
+          ],
+          "Security": [
+            147,
+            150
+          ],
+          "QA": [
+            83,
+            132
+          ],
+          "Recruiting": [
+            147,
+            150
+          ]
+        }
+      }
+    },
+    "v3": {
+      "unrelated_above_045": 15,
+      "unrelated_above_cutoff": 9,
+      "titles": {
+        "n": 5000,
+        "correct": 4696,
+        "by_role": {
+          "Frontend": [
+            278,
+            287
+          ],
+          "Backend": [
+            573,
+            654
+          ],
+          "Machine learning": [
+            635,
+            654
+          ],
+          "Data analysis": [
+            384,
+            388
+          ],
+          "DevOps": [
+            643,
+            653
+          ],
+          "Product design": [
+            420,
+            446
+          ],
+          "Sales": [
+            647,
+            653
+          ],
+          "Security": [
+            636,
+            653
+          ],
+          "QA": [
+            248,
+            379
+          ],
+          "Recruiting": [
+            232,
+            233
+          ]
+        }
+      },
+      "hits_top20": 199,
+      "above_cutoff": 5235,
+      "correct_above_cutoff": 4595,
+      "above_045": 5570,
+      "correct_above_045": 4706,
+      "skills": {
+        "n": 5000,
+        "correct": 2477,
+        "by_role": {
+          "Frontend": [
+            257,
+            287
+          ],
+          "Backend": [
+            304,
+            654
+          ],
+          "Machine learning": [
+            497,
+            654
+          ],
+          "Data analysis": [
+            340,
+            388
+          ],
+          "DevOps": [
+            504,
+            653
+          ],
+          "Product design": [
+            201,
+            446
+          ],
+          "Sales": [
+            346,
+            653
+          ],
+          "Security": [
+            17,
+            653
+          ],
+          "QA": [
+            8,
+            379
+          ],
+          "Recruiting": [
+            3,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 127,
+        "by_role": {
+          "Frontend": [
+            1,
+            4
+          ],
+          "Backend": [
+            16,
+            17
+          ],
+          "Machine learning": [
+            17,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            23,
+            26
+          ],
+          "Product design": [
+            6,
+            9
+          ],
+          "Sales": [
+            26,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            13,
+            15
+          ],
+          "Recruiting": [
+            11,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 147,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            17,
+            17
+          ],
+          "Machine learning": [
+            18,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            25,
+            26
+          ],
+          "Product design": [
+            9,
+            9
+          ],
+          "Sales": [
+            33,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            13,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 902,
+        "by_role": {
+          "Frontend": [
+            39,
+            41
+          ],
+          "Backend": [
+            134,
+            150
+          ],
+          "Machine learning": [
+            146,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            145,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            145,
+            150
+          ],
+          "Security": [
+            143,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            150,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1343,
+        "by_role": {
+          "Frontend": [
+            146,
+            150
+          ],
+          "Backend": [
+            139,
+            150
+          ],
+          "Machine learning": [
+            145,
+            150
+          ],
+          "Data analysis": [
+            91,
+            97
+          ],
+          "DevOps": [
+            146,
+            150
+          ],
+          "Product design": [
+            122,
+            124
+          ],
+          "Sales": [
+            148,
+            150
+          ],
+          "Security": [
+            146,
+            150
+          ],
+          "QA": [
+            112,
+            132
+          ],
+          "Recruiting": [
+            148,
+            150
+          ]
+        }
+      }
+    }
+  },
+  "extracted": {
+    "v2": {
+      "unrelated_above_045": 19,
+      "unrelated_above_cutoff": 19,
+      "titles": {
+        "n": 5000,
+        "correct": 4647,
+        "by_role": {
+          "Frontend": [
+            281,
+            287
+          ],
+          "Backend": [
+            496,
+            654
+          ],
+          "Machine learning": [
+            623,
+            654
+          ],
+          "Data analysis": [
+            384,
+            388
+          ],
+          "DevOps": [
+            644,
+            653
+          ],
+          "Product design": [
+            423,
+            446
+          ],
+          "Sales": [
+            649,
+            653
+          ],
+          "Security": [
+            624,
+            653
+          ],
+          "QA": [
+            290,
+            379
+          ],
+          "Recruiting": [
+            233,
+            233
+          ]
+        }
+      },
+      "hits_top20": 200,
+      "above_cutoff": 5430,
+      "correct_above_cutoff": 4651,
+      "above_045": 5430,
+      "correct_above_045": 4651,
+      "skills": {
+        "n": 5000,
+        "correct": 2380,
+        "by_role": {
+          "Frontend": [
+            262,
+            287
+          ],
+          "Backend": [
+            256,
+            654
+          ],
+          "Machine learning": [
+            461,
+            654
+          ],
+          "Data analysis": [
+            323,
+            388
+          ],
+          "DevOps": [
+            540,
+            653
+          ],
+          "Product design": [
+            192,
+            446
+          ],
+          "Sales": [
+            333,
+            653
+          ],
+          "Security": [
+            1,
+            653
+          ],
+          "QA": [
+            7,
+            379
+          ],
+          "Recruiting": [
+            5,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 129,
+        "by_role": {
+          "Frontend": [
+            2,
+            4
+          ],
+          "Backend": [
+            15,
+            17
+          ],
+          "Machine learning": [
+            17,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            23,
+            26
+          ],
+          "Product design": [
+            8,
+            9
+          ],
+          "Sales": [
+            26,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            13,
+            15
+          ],
+          "Recruiting": [
+            11,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 152,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            17,
+            17
+          ],
+          "Machine learning": [
+            19,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            26,
+            26
+          ],
+          "Product design": [
+            9,
+            9
+          ],
+          "Sales": [
+            34,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            15,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 888,
+        "by_role": {
+          "Frontend": [
+            40,
+            41
+          ],
+          "Backend": [
+            121,
+            150
+          ],
+          "Machine learning": [
+            142,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            147,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            146,
+            150
+          ],
+          "Security": [
+            142,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            150,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1336,
+        "by_role": {
+          "Frontend": [
+            147,
+            150
+          ],
+          "Backend": [
+            122,
+            150
+          ],
+          "Machine learning": [
+            143,
+            150
+          ],
+          "Data analysis": [
+            90,
+            97
+          ],
+          "DevOps": [
+            148,
+            150
+          ],
+          "Product design": [
+            123,
+            124
+          ],
+          "Sales": [
+            148,
+            150
+          ],
+          "Security": [
+            147,
+            150
+          ],
+          "QA": [
+            119,
+            132
+          ],
+          "Recruiting": [
+            149,
+            150
+          ]
+        }
+      }
+    },
+    "v3": {
+      "unrelated_above_045": 22,
+      "unrelated_above_cutoff": 13,
+      "titles": {
+        "n": 5000,
+        "correct": 4701,
+        "by_role": {
+          "Frontend": [
+            280,
+            287
+          ],
+          "Backend": [
+            523,
+            654
+          ],
+          "Machine learning": [
+            624,
+            654
+          ],
+          "Data analysis": [
+            384,
+            388
+          ],
+          "DevOps": [
+            645,
+            653
+          ],
+          "Product design": [
+            427,
+            446
+          ],
+          "Sales": [
+            647,
+            653
+          ],
+          "Security": [
+            625,
+            653
+          ],
+          "QA": [
+            313,
+            379
+          ],
+          "Recruiting": [
+            233,
+            233
+          ]
+        }
+      },
+      "hits_top20": 199,
+      "above_cutoff": 5156,
+      "correct_above_cutoff": 4612,
+      "above_045": 5495,
+      "correct_above_045": 4735,
+      "skills": {
+        "n": 5000,
+        "correct": 2399,
+        "by_role": {
+          "Frontend": [
+            260,
+            287
+          ],
+          "Backend": [
+            278,
+            654
+          ],
+          "Machine learning": [
+            458,
+            654
+          ],
+          "Data analysis": [
+            317,
+            388
+          ],
+          "DevOps": [
+            528,
+            653
+          ],
+          "Product design": [
+            197,
+            446
+          ],
+          "Sales": [
+            349,
+            653
+          ],
+          "Security": [
+            0,
+            653
+          ],
+          "QA": [
+            9,
+            379
+          ],
+          "Recruiting": [
+            3,
+            233
+          ]
+        }
+      },
+      "descriptions": {
+        "n": 154,
+        "correct": 130,
+        "by_role": {
+          "Frontend": [
+            2,
+            4
+          ],
+          "Backend": [
+            15,
+            17
+          ],
+          "Machine learning": [
+            18,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            25,
+            26
+          ],
+          "Product design": [
+            8,
+            9
+          ],
+          "Sales": [
+            25,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            12,
+            15
+          ],
+          "Recruiting": [
+            11,
+            14
+          ]
+        }
+      },
+      "listings": {
+        "n": 154,
+        "correct": 149,
+        "by_role": {
+          "Frontend": [
+            4,
+            4
+          ],
+          "Backend": [
+            15,
+            17
+          ],
+          "Machine learning": [
+            19,
+            21
+          ],
+          "Data analysis": [
+            3,
+            3
+          ],
+          "DevOps": [
+            26,
+            26
+          ],
+          "Product design": [
+            9,
+            9
+          ],
+          "Sales": [
+            33,
+            34
+          ],
+          "Security": [
+            11,
+            11
+          ],
+          "QA": [
+            15,
+            15
+          ],
+          "Recruiting": [
+            14,
+            14
+          ]
+        }
+      },
+      "audit": {
+        "n": 941,
+        "correct": 892,
+        "by_role": {
+          "Frontend": [
+            40,
+            41
+          ],
+          "Backend": [
+            126,
+            150
+          ],
+          "Machine learning": [
+            140,
+            150
+          ],
+          "Data analysis": [
+            0,
+            0
+          ],
+          "DevOps": [
+            147,
+            150
+          ],
+          "Product design": [
+            0,
+            0
+          ],
+          "Sales": [
+            146,
+            150
+          ],
+          "Security": [
+            143,
+            150
+          ],
+          "QA": [
+            0,
+            0
+          ],
+          "Recruiting": [
+            150,
+            150
+          ]
+        }
+      },
+      "additional": {
+        "n": 1403,
+        "correct": 1346,
+        "by_role": {
+          "Frontend": [
+            147,
+            150
+          ],
+          "Backend": [
+            130,
+            150
+          ],
+          "Machine learning": [
+            144,
+            150
+          ],
+          "Data analysis": [
+            90,
+            97
+          ],
+          "DevOps": [
+            147,
+            150
+          ],
+          "Product design": [
+            122,
+            124
+          ],
+          "Sales": [
+            148,
+            150
+          ],
+          "Security": [
+            145,
+            150
+          ],
+          "QA": [
+            124,
+            132
+          ],
+          "Recruiting": [
+            149,
+            150
+          ]
+        }
+      }
+    }
+  }
+}

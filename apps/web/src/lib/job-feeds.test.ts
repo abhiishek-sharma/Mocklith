@@ -1,16 +1,28 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { findClosedJobs, openDescription, resetEmployerJobs } from "./employer-jobs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { findClosedJobs, openDescription, refreshEmployerJobs, resetEmployerJobs } from "./employer-jobs";
 import { discoverJobs } from "./job-feeds";
 
-vi.mock("./job-boards", () => ({ jobBoards: [
+vi.mock("./job-boards", async (original) => ({ ...await original<typeof import("./job-boards")>(), loadEmployerRegistry: () => [
   { system: "greenhouse", slug: "groww", employer: "Groww" }, { system: "greenhouse", slug: "stripe", employer: "Stripe" },
   { system: "ashby", slug: "linear", employer: "Linear" }, { system: "lever", slug: "palantir", employer: "Palantir" },
   { system: "workable", slug: "cloudfactory", employer: "CloudFactory" }, { system: "smartrecruiters", slug: "Freshworks", employer: "Freshworks" },
   { system: "smartrecruiters", slug: "BoschGroup", employer: "Bosch", indiaOnly: true },
 ] }));
 
-afterEach(() => {
-  resetEmployerJobs();
+let directory: string;
+const day = 86_400_000;
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "mocklith-employer-feeds-"));
+  vi.stubEnv("MOCKLITH_DATA_DIR", directory);
+});
+
+afterEach(async () => {
+  await resetEmployerJobs();
+  await rm(directory, { recursive: true, force: true });
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -32,7 +44,7 @@ it("reads public employer listings and preserves official workplace modes and ap
   };
   const leverJob = {
     text: "Software Engineer", categories: { location: "New York" }, workplaceType: "on-site",
-    descriptionPlain: "Build data processing tools.", createdAt: Date.parse("2026-12-21T08:00:00Z"),
+    descriptionPlain: "", description: "<p>Build data processing tools.</p>", createdAt: Date.parse("2026-12-21T08:00:00Z"),
     hostedUrl: "https://jobs.lever.co/palantir/public-job",
     applyUrl: "https://jobs.lever.co/palantir/public-job/apply",
   };
@@ -44,6 +56,7 @@ it("reads public employer listings and preserves official workplace modes and ap
   };
   const smartJob = {
     id: "744000123456", name: "Forward Deployed Engineer", visibility: "PUBLIC",
+    jobAd: { sections: { jobDescription: { text: "Deploy services." }, qualifications: { text: "Python is required." } } },
     location: { city: "Bengaluru", country: "in", hybrid: true }, releasedDate: "2026-12-22T08:00:00Z",
   };
   let linearUnavailable = false;
@@ -76,7 +89,7 @@ it("reads public employer listings and preserves official workplace modes and ap
 
   expect(result.sources).toEqual(["Employer career sites"]);
   expect(result.unavailable).toEqual([]);
-  expect(result.employers).toEqual({ read: 4, total: 7, loading: false });
+  expect(result.employers).toEqual({ read: 7, total: 7, loading: false });
   const listed = result.jobs.map(openDescription);
   expect(listed).toEqual(expect.arrayContaining([
     expect.objectContaining({
@@ -87,14 +100,14 @@ it("reads public employer listings and preserves official workplace modes and ap
     }),
     expect.objectContaining({
       title: leverJob.text, workplaceType: "On-site", applyUrl: leverJob.applyUrl,
-      publishedAt: leverJob.createdAt, description: leverJob.descriptionPlain,
+      publishedAt: leverJob.createdAt, description: "Build data processing tools.",
     }),
     expect.objectContaining({
       title: workableJob.title, workplaceType: "Remote", applyUrl: workableJob.application_url,
       platform: "Workable", locations: ["Bengaluru, India"], remoteEligibility: { countries: ["IN"], worldwide: false, excludes: [] },
     }),
     expect.objectContaining({
-      title: smartJob.name, workplaceType: "Hybrid", platform: "SmartRecruiters", locations: ["Bengaluru, India"],
+      title: smartJob.name, requiredSkills: ["Python"], workplaceType: "Hybrid", platform: "SmartRecruiters", locations: ["Bengaluru, India"],
       applyUrl: `https://jobs.smartrecruiters.com/Freshworks/${smartJob.id}`,
     }),
   ]));
@@ -103,12 +116,14 @@ it("reads public employer listings and preserves official workplace modes and ap
   ].includes(url.hostname))).toBe(true);
   expect(listed).toHaveLength(4);
   const requests = fetchMock.mock.calls.length;
+  await resetEmployerJobs();
+  expect((await discoverJobs("", [], "India", [], true)).jobs).toEqual(result.jobs);
   await discoverJobs("", [], "India", [], true);
   expect(fetchMock).toHaveBeenCalledTimes(requests);
 
   // An unchanged page is confirmed without being read again.
-  const halfHour = 31 * 60_000;
-  vi.setSystemTime(Date.now() + halfHour);
+  vi.setSystemTime(Date.now() + day);
+  await refreshEmployerJobs();
   expect((await discoverJobs("", [], "India", [], true)).jobs).toEqual(result.jobs);
   expect(fetchMock.mock.calls.length).toBeGreaterThan(requests);
   expect(fetchMock.mock.calls.some(([url, options]) =>
@@ -117,9 +132,10 @@ it("reads public employer listings and preserves official workplace modes and ap
 
   // Jobs stay for a while when a page does not answer, and go once they can no longer be confirmed.
   linearUnavailable = true;
-  vi.setSystemTime(Date.now() + halfHour);
+  vi.setSystemTime(Date.now() + day);
+  await refreshEmployerJobs();
   expect((await discoverJobs("", [], "India", [], true)).jobs).toEqual(result.jobs);
-  vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+  vi.setSystemTime(Date.now() + day + 1);
   expect((await discoverJobs("", [], "India", [], true)).jobs.some(({ board }) => board === "Linear")).toBe(false);
 });
 
@@ -141,12 +157,14 @@ it("drops a job that its employer took down, and says which saved jobs are close
   expect(await findClosedJobs([...saved, ...elsewhere])).toEqual([]);
 
   open = [post(2)];
-  vi.setSystemTime(Date.now() + 31 * 60_000);
+  vi.setSystemTime(Date.now() + day);
+  await refreshEmployerJobs();
   expect(await search()).toEqual(["Engineer 2"]);
   expect(await findClosedJobs([...saved, ...elsewhere])).toEqual([saved[0].id]);
 
   gone = true;
-  vi.setSystemTime(Date.now() + 31 * 60_000);
+  vi.setSystemTime(Date.now() + day);
+  await refreshEmployerJobs();
   expect(await findClosedJobs(saved)).toEqual(saved.map(({ id }) => id));
 });
 
@@ -207,4 +225,31 @@ it("keeps jobs that an employer lists on its own site, with readable text", asyn
     id: `https://job-boards.greenhouse.io/stripe/jobs/${id}`, title: "R&D Engineer",
     description: "We’re hiring & growing. Join us", applyUrl: `https://stripe.com/jobs/search?gh_jid=${id}`,
   })));
+});
+
+
+it("links to the specific role when a feed supplies a generic board URL, and keeps employer-owned applications", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: URL) => {
+    if (url.hostname === "api.ashbyhq.com" && url.pathname.endsWith("/linear")) return Response.json({ jobs: [{
+      title: "Design Engineer", isListed: true, jobUrl: "https://jobs.ashbyhq.com/linear/role-1",
+      applyUrl: "https://example.com/jobs/design-engineer/apply",
+    }] });
+    if (url.hostname === "api.lever.co") return Response.json([{
+      text: "Product Engineer", hostedUrl: "https://jobs.lever.co/palantir/role-2",
+      applyUrl: "https://jobs.lever.co/palantir",
+    }]);
+    if (url.hostname === "boards-api.greenhouse.io" && url.pathname.includes("/groww/")) return Response.json({ jobs: [
+      { id: 3, title: "ML Engineer", absolute_url: "https://job-boards.greenhouse.io/groww/jobs/3?gh_src=source" },
+      { id: 4, title: "Data Engineer", absolute_url: "https://example.com/company/careers" },
+    ] });
+    if (url.hostname === "api.smartrecruiters.com") return Response.json({ content: [], totalFound: 0 });
+    return Response.json({ jobs: [] });
+  }));
+  const result = await discoverJobs("", [], "India", [], true);
+  expect(Object.fromEntries(result.jobs.map(({ title, applyUrl }) => [title, applyUrl]))).toEqual({
+    "Design Engineer": "https://example.com/jobs/design-engineer/apply",
+    "Product Engineer": "https://jobs.lever.co/palantir/role-2/apply",
+    "ML Engineer": "https://job-boards.greenhouse.io/groww/jobs/3?gh_src=source#application-form",
+    "Data Engineer": "https://job-boards.greenhouse.io/groww/jobs/4#application-form",
+  });
 });

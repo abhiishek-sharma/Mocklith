@@ -1,0 +1,31 @@
+{
+  "v4": {
+    "hits5": 50,
+    "hits20": 200,
+    "hits30": 300
+  },
+  "tiny": {
+    "hits5": 50,
+    "hits20": 200,
+    "hits30": 300,
+    "seconds": 0.39
+  },
+  "mini": {
+    "hits5": 50,
+    "hits20": 200,
+    "hits30": 300,
+    "seconds": 4.5
+  },
+  "bge": {
+    "hits5": 50,
+    "hits20": 198,
+    "hits30": 295,
+    "seconds": 48.69
+  },
+  "e5": {
+    "hits5": 48,
+    "hits20": 184,
+    "hits30": 272,
+    "seconds": 108.97
+  }
+}

@@ -231,3 +231,58 @@ def test_oversized_provider_reply_is_rejected() -> None:
                 await _read_capped(resp, 1024 * 1024)
 
     asyncio.run(run())
+
+
+def test_five_synthetic_feedback_choices_require_consent_and_exclude_private_text():
+    with TestClient(app) as client:
+        route = "/api/v1/pilot/feedback"
+        for payload in [
+            {"choice": "helpful"},
+            {"choice": "slow", "consent": False},
+            {"choice": "other", "consent": True},
+            {"choice": "helpful", "consent": True, "resume": "private"},
+        ]:
+            assert client.post(route, json=payload).status_code == 422
+        auth = client.post(
+            "/api/v1/admin/login",
+            json={
+                "username": get_settings().admin_username,
+                "password": get_settings().admin_password,
+            },
+        ).json()
+
+        def counts():
+            return client.get(
+                "/api/v1/admin/analytics",
+                headers={"Authorization": "Bearer " + auth["access_token"]},
+            ).json()["feature_usage"]
+
+        before = counts()
+        for choice in ["helpful", "slow", "irrelevant", "unclear", "helpful"]:
+            result = client.post(route, json={"choice": choice, "consent": True})
+            assert result.status_code == 202 and result.json()["recorded"]
+        after = counts()
+        for choice, expected in {"helpful": 2, "slow": 1, "irrelevant": 1, "unclear": 1}.items():
+            feature = "interview_" + choice
+            assert after[feature] - before.get(feature, 0) == expected
+
+
+def test_pilot_feedback_retry_is_idempotent():
+    from uuid import uuid4
+
+    from app.admin.models import OperationalEvent, PilotReceipt
+    from app.core.database import SessionLocal
+
+    key = str(uuid4())
+    with TestClient(app) as client, SessionLocal() as db:
+        route = "/api/v1/pilot/feedback"
+        headers = {"Idempotency-Key": key}
+        rating = {"choice": "helpful", "consent": True}
+        before = db.query(OperationalEvent).count()
+        for _ in range(2):
+            assert client.post(route, headers=headers, json=rating).status_code == 202
+        assert (
+            client.post(route, headers=headers, json=dict(rating, choice="slow")).status_code == 409
+        )
+        assert db.get(PilotReceipt, key)
+        assert db.query(OperationalEvent).count() == before + 1

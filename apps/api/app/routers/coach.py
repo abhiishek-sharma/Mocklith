@@ -1,5 +1,6 @@
 """Serve the fixed curriculum and grade answers to its lessons."""
 
+import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -21,6 +22,8 @@ from app.curriculum import (
 from app.curriculum.problems import Problem, ProblemSummary, problems, topics
 from app.curriculum.search import Hit, search
 from app.providers.adapters import ProviderError, get_adapter
+from app.providers.compact import generate
+from app.providers.hosted import hosted_model
 from app.providers.network import LOCAL_OLLAMA_URL
 from app.providers.resilience import generate_structured_output
 from app.providers.schemas import ChatMessage, RuntimeProviderConfig
@@ -202,7 +205,7 @@ def lesson_text(blocks: list[Block]) -> str:
 def local_config() -> RuntimeProviderConfig | None:
     model = get_settings().mocklith_coach_local_model.strip()
     if not model:
-        return None
+        return hosted_model()
     return RuntimeProviderConfig(
         id="coach-local",
         name="Local model",
@@ -225,6 +228,75 @@ async def local_model() -> LocalCoachStatus:
     installed = await get_adapter("ollama").list_models(config, timeout_seconds=2.0)
     return LocalCoachStatus(
         model=config.selected_model, installed=config.selected_model in installed
+    )
+
+
+async def compact_assessment(evidence: LessonAnswer) -> PracticeAssessment:
+    """Use the curriculum's reviewed example rather than generating a new one."""
+    if re.fullmatch(
+        r"(?:i (?:do not|don[’']t) know|no idea|i[’']m not sure|i am not sure|idk)[.!?]*",
+        evidence.answer.strip(),
+        re.I,
+    ):
+        return PracticeAssessment(
+            scores=PracticeScores(understanding=0, reasoning=0, clarity=0),
+            gaps=["The answer does not yet explain the concept."],
+            worked="You identified a gap to practice.",
+            improve="Read the example, then explain the key idea in your own words.",
+            example=evidence.expected,
+            next_step=evidence.question[:500],
+        )
+    data = {
+        "question": evidence.question,
+        "expected": evidence.expected,
+        "response": evidence.answer,
+    }
+    if get_settings().mocklith_compact_lesson_scores:
+        scores, _ = await generate(
+            PracticeScores,
+            "coach_feedback",
+            "Grade the response. Expected is one example. Accept correct short answers. "
+            "Score understanding of the key idea, reasoning or example, and clarity independently. "
+            "0 absent, 1 incorrect, 2 partial, 3 sound, 4 complete. "
+            "A factual error caps understanding at 1.",
+            data,
+            40,
+        )
+    else:
+        scores, _ = await generate(
+            PracticeScores,
+            "coach_feedback",
+            "Compare the response to the expected answer. Accept correct paraphrases. "
+            "Grade understanding (correctness), reasoning (explanation or example), clarity "
+            "(organization), each 0 absent to 4 complete. 1 major errors, 2 partial, 3 correct. "
+            "A confident misconception merits at most 1 for understanding. "
+            "An admission of ignorance alone earns three zeros.",
+            data,
+            55,
+        )
+    steps = {
+        "understanding": "Compare your main claim with the example and fix the first mismatch.",
+        "reasoning": "Give a specific example and explain why it supports your answer.",
+        "clarity": "State your conclusion in one sentence, then explain how you got there.",
+    }
+    dimensions = scores.model_dump()
+    strongest = max(dimensions, key=dimensions.get)
+    weakest = min(dimensions, key=dimensions.get)
+    return PracticeAssessment(
+        scores=scores,
+        gaps=[step for k, step in steps.items() if dimensions[k] < 3],
+        worked=(
+            f"Your strongest area was {strongest} ({dimensions[strongest]}/4)."
+            if dimensions[strongest] >= 2
+            else "There is too little correct evidence yet."
+        ),
+        improve=(
+            steps[weakest]
+            if dimensions[weakest] < 4
+            else "Try explaining the same idea using a different example."
+        ),
+        example=evidence.expected,
+        next_step=f"Try again without looking at the example. {evidence.question}"[:500],
     )
 
 
@@ -254,19 +326,31 @@ async def check_answer(req: CheckRequest) -> PracticeFeedback:
         answer=req.answer,
     )
     try:
-        assessment, _ = await generate_structured_output(
-            configs,
-            [
-                ChatMessage(role="system", content=GRADING),
-                ChatMessage(role="user", content=evidence.model_dump_json()),
-            ],
-            PracticeAssessment,
-            task_type="interview_turn",
-            operation="coach_feedback",
-            allow_fallback=req.allow_fallback and not req.use_local_model,
-            max_tokens=1400,
-        )
+        if (
+            req.use_local_model
+            and get_settings().mocklith_compact_inference
+            and get_settings().mocklith_batch_reports
+            and not get_settings().mocklith_coach_local_model.strip()
+            and 0 < len(evidence.expected) <= 1300
+            and len(evidence.answer.encode()) + len(evidence.expected.encode()) <= 3500
+        ):
+            assessment = await compact_assessment(evidence)
+        else:
+            assessment, _ = await generate_structured_output(
+                configs,
+                [
+                    ChatMessage(role="system", content=GRADING),
+                    ChatMessage(role="user", content=evidence.model_dump_json()),
+                ],
+                PracticeAssessment,
+                task_type="interview_turn",
+                operation="coach_feedback",
+                allow_fallback=req.allow_fallback and not req.use_local_model,
+                max_tokens=1400,
+            )
     except ProviderError as exc:
+        if exc.status_code == 503:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         if req.use_local_model and exc.category == "network":
             raise HTTPException(
                 status_code=503, detail="The local model could not be reached through Ollama."

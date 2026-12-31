@@ -52,7 +52,7 @@ export function useGrader() {
   const options = [
     { value: "", label: "Use app provider settings" },
     ...(bridge ? [{ value: bridgeOption, label: "Automatic · Groq while local Qwen downloads" }] : []),
-    ...(localModel ? [{ value: localOption, label: `${localModel} · Local Ollama` }] : []),
+    ...(localModel ? [{ value: localOption, label: `Quill · ${localModel}` }] : []),
     ...(chosen && !available ? [{ value: chosen, label: "Saved model unavailable" }] : []),
     ...configs.map((config) => ({ value: config.id, label: `${config.name} · ${config.selectedModel}` })),
     ...groq.map((config) => ({ value: qwenPrefix + config.id, label: `Qwen 3.8 27B · Groq · ${config.name}` })),

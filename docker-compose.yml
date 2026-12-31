@@ -58,6 +58,8 @@ services:
       retries: 3
 
   api:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     build:
       context: ./apps/api
       dockerfile: Dockerfile
@@ -72,6 +74,13 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mocklith}:${POSTGRES_PASSWORD:-mocklith}@postgres:5432/${POSTGRES_DB:-mocklith}
       CODE_RUNNER_URL: http://code-runner:8200
       CODE_RUNNER_INTERNAL_TOKEN: ${CODE_RUNNER_INTERNAL_TOKEN:-dev-code-runner-token-change-me}
+      MOCKLITH_INFERENCE_SLOTS: ${MOCKLITH_INFERENCE_SLOTS:-3}
+      MOCKLITH_LIVE_MODEL: ${MOCKLITH_LIVE_MODEL:-llama3.2:1b}
+      MOCKLITH_LIVE_TIMEOUT: ${MOCKLITH_LIVE_TIMEOUT:-10}
+      MOCKLITH_INTERVIEW_MODEL: ${MOCKLITH_INTERVIEW_MODEL:-qwen3.5:4b-q4_K_M}
+      MOCKLITH_LIVE_REPLICAS: ${MOCKLITH_LIVE_REPLICAS:-}
+      MOCKLITH_LIVE_SLOTS: ${MOCKLITH_LIVE_SLOTS:-5}
+      MOCKLITH_OLLAMA_URL: ${MOCKLITH_OLLAMA_URL:-http://host.docker.internal:11434/v1}
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:${WEB_PORT:-3100},http://127.0.0.1:${WEB_PORT:-3100}}
       ALLOWED_PRIVATE_AI_HOSTS: ${ALLOWED_PRIVATE_AI_HOSTS:-}
       RATE_LIMIT_REQUESTS_PER_MINUTE: ${RATE_LIMIT_REQUESTS_PER_MINUTE:-60}
@@ -104,6 +113,7 @@ services:
       PORT: 3100
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8100}
       MOCKLITH_DATA_DIR: /data
+      MOCKLITH_EMPLOYER_REGISTRY: ${MOCKLITH_EMPLOYER_REGISTRY:-}
       SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
       JOOBLE_INDIA_API_KEY: ${JOOBLE_INDIA_API_KEY:-}
       JSEARCH_API_KEY: ${JSEARCH_API_KEY:-}

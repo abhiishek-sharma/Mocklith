@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Mocklith · Private pilot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f3ea;color:#15291e;font:16px/1.52 Inter,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:26px 16px 64px}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{font-size:21px;font-weight:800;letter-spacing:-.6px}
+small,p{color:#525b56}
+h1{font-size:clamp(28px,5vw,40px);letter-spacing:-1.2px;line-height:1.16;margin:30px 0 12px}
+h2{font-size:21px;letter-spacing:-.55px;margin:0 0 10px}
+h3{font-size:17px;margin:14px 0 4px}
+.tag{background:#dce7df;color:#1c4532;padding:5px 12px;font-size:13px;letter-spacing:0;border-radius:999px}
+section{background:white;margin:16px 0;border:1px solid #e5dfd3;padding:clamp(15px,4vw,26px);border-radius:16px;box-shadow:0 6px 24px #1c45320f}
+section p{margin:6px 0 12px;overflow-wrap:anywhere;white-space:pre-wrap}
+label,legend{font-weight:650}
+label{display:block;padding:5px 0}
+fieldset{min-width:0;border:0;border-top:1px solid #e5dfd3;margin:18px 0 0;padding:12px 0 0}
+legend{padding:0 7px 0 0}
+input:not([type=radio],[type=checkbox]),textarea,select{font:inherit;width:100%;color:inherit;background:white;border:1px solid #b6bfb9;border-radius:12px;padding:11px 12px;margin:5px 0}
+input[type=checkbox],input[type=radio]{accent-color:#1c4532;width:19px;height:19px;vertical-align:middle;margin-right:7px}
+button{background:#1c4532;color:white;border:none;border-bottom:4px solid #10291d;border-radius:12px;font:inherit;font-weight:650;padding:11px 18px;cursor:pointer}
+button:active{transform:translateY(2px)}button:disabled{opacity:.5;cursor:default}
+button.alt{background:#efece2;color:#1c4532;border-color:#d8d2c5}
+#status{font-weight:700;color:#1c4532}
+progress{width:100%;height:10px;accent-color:#1c4532}
+</style>
+<main>
+<header><span>Mocklith</span><span class="tag" id="label"></span></header>
+<h1 id="title"></h1>
+<p id="intro"></p>
+<form id="survey"><div id="fields"></div>
+<footer><button id="download">Save response</button><small>Offline · No automatic upload</small></footer>
+<p role="status" id="status"></p>
+</form>
+</main>
+<script type="application/json" id="data">__PACKET__</script>
+<script>
+const $=id=>document.getElementById(id), data=JSON.parse($("data").textContent);
+const pilot=data.kind==="pilot", form=$("survey");
+const choice=(name,title)=>'<fieldset><legend>'+title+'</legend>'+['Yes','No'].map((v,i)=>'<label><input required type="radio" name="'+name+'" value="'+i+'">'+v+'</label>').join("")+'</fieldset>';
+const flag=(f,k)=>f.get(k)==="0";
+$("label").textContent=pilot?"One-week pilot":(data.demo?"Synthetic practice · ":"Blind review · ")+data.slot;
+$("title").textContent=pilot?"How did your interview go?":"Review the response";
+$("intro").textContent=pilot?"Try a role, answer the interview, open the report and practice a lesson. Come back for a second interview this week if you can. Share this form once, at the end of the week. Participation is voluntary.":"Work independently. Accept concise, correct reasoning in the candidate’s own words. A pass requires a sound approach that addresses the main question with concrete support. Fail material errors, off-topic answers and unsupported claims. Judge the answer separately from the prompt.";
+let current=0, votes={};
+if(pilot){
+ $("fields").innerHTML='<section><h2>Your session</h2><label>Device<select name="device" required><option value="">Choose a device</option><option>Phone</option><option>Laptop</option><option>Desktop</option><option>Tablet</option></select></label>'+
+ choice('completed','Did you open a complete report without help?')+choice('useful','Did the feedback help you improve a specific answer?')+
+ choice('returned','Did you return for a second interview?')+choice('learned','Did you complete a lesson and see your grade?')+
+ '<label>Where did you wait too long?<select name="wait"><option>Nowhere</option><option>Setup</option><option>Questions</option><option>Report</option><option>Lesson</option></select></label>'+
+ '<label>What would you change in your next answer, or what stopped you?<textarea name="comment" required maxlength="800" rows="3"></textarea></label><small>Leave out names, contact details and private company information.</small></section>'+
+ '<section><label><input type="checkbox" id="share">Also share one de-identified interview answer for independent grading</label><div id="details" hidden><p>Two reviewers and a tie-breaker may read this example. Remove identifying details. Leave out your score and any feedback you received.</p>'+
+ ['role','skill','question','answer'].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+'<textarea name="'+k+'" rows="2" maxlength="'+(k==="answer"?3300:k==="question"?1100:120)+'" disabled></textarea></label>').join('')+
+ '</div></section><section><label><input type="checkbox" required>I agree to share my responses with the Mocklith team for product evaluation.</label></section>';
+ $("share").onchange=()=>{
+  $("details").hidden=!$("share").checked;
+  $("details").querySelectorAll('textarea').forEach(t=>{t.disabled=!$("share").checked;t.required=!t.disabled});
+ };
+}else{
+ $("fields").innerHTML='<section><label>Reviewer code<input name="reviewer" required maxlength="60" autocomplete="off"></label><label><input type="checkbox" required>I reviewed these answers independently.</label></section><div class="line"><b id="counter"></b><small id="progress"></small></div><progress id="bar"></progress><section><h2 id="role"></h2><h3>Question</h3><p id="question"></p><h3>Answer</h3><p id="answer"></p>'+
+ choice("direct","Does the prompt directly test the stated role and skill?")+choice("pass","Does the answer meet the standard?")+
+ '<label>What evidence supports your decision?<textarea rows="2" name="reason" maxlength="500" required></textarea></label></section>'+
+ '<div class="line"><button class="alt" id="back" type="button">Previous</button><button id="next" type="button">Next answer</button></div><p>Save the completed packet before closing this tab. No answers are saved to this browser.</p>';
+ function show(){
+  const item=data.items[current], v=votes[item.id]||{};
+  $("role").textContent=item.role+" · "+item.skill;
+  $("question").textContent=item.question;$("answer").textContent=item.answer;
+  $("counter").textContent="Answer "+(current+1)+" of "+data.items.length;
+  for(const k of ["direct","pass"])form.elements[k].value=v[k]===undefined?"":v[k]?"0":"1";
+  form.elements.reason.value=v.reason||"";
+  $("back").disabled=current===0;$("next").disabled=current===data.items.length-1;
+  update();
+ }
+ function update(){
+  const f=new FormData(form), id=data.items[current].id, reason=f.get("reason").trim();
+  if(f.has("direct")&&f.has("pass")&&reason)votes[id]={id,pass:flag(f,"pass"),direct:flag(f,"direct"),reason};
+  else delete votes[id];
+  const n=Object.keys(votes).length;
+  $("bar").value=n/data.items.length;$("progress").textContent=n+" reviewed";
+  $("download").disabled=n!==data.items.length;
+ }
+ form.oninput=update;
+ $("back").onclick=()=>{current--;show()};
+ $("next").onclick=()=>{if(!votes[data.items[current].id]){$("status").textContent="Choose both ratings and give a reason.";return}current++;show();$("status").textContent=""};
+ show();
+}
+form.onsubmit=e=>{
+ e.preventDefault();
+ const f=new FormData(form), result={kind:data.kind,token:data.token};
+ if(pilot){
+  Object.assign(result,{consent:true,device:f.get("device"),wait:f.get("wait"),comment:f.get("comment").trim()});
+  for(const k of ["completed","useful","returned","learned"]) result[k]=flag(f,k);
+  if($("share").checked)result.example={consent:true,...Object.fromEntries(["role","skill","question","answer"].map(k=>[k,f.get(k).trim()]))};
+ }else{
+  if(Object.keys(votes).length!==data.items.length)return;
+  Object.assign(result,{reviewer:f.get("reviewer").trim(),independent:true,votes:Object.values(votes)});
+ }
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}));
+ a.download="mocklith-"+data.kind+"-"+data.token.slice(0,10)+".json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ $("status").textContent="Response saved. Return the JSON file privately to your pilot organizer.";
+};
+</script>
+</html>

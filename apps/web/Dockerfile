@@ -19,6 +19,7 @@ ENV PORT=3100
 COPY --from=base /app/apps/web/package.json ./
 COPY --from=base /app/apps/web/node_modules ./node_modules
 COPY --from=base /app/apps/web/.next ./.next
+COPY --from=base /app/apps/web/public ./public
 
 EXPOSE 3100
 CMD ["npm", "run", "start"]

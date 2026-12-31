@@ -1,0 +1,147 @@
+<Rive version="1" kind="fragment">
+    <!-- The state machine selects the pose. The WebGL rig owns the geometry and interpolates the joints. -->
+    <Artboard name="Quill" width="1" height="1" defaultStateMachineId="0:2" viewModelId="0:40" viewModelInstanceId="0:41" id="0:1">
+        <StateMachine name="Quill State Machine" id="0:2">
+            <StateMachineLayer name="Body pose" id="0:3">
+                <AnyState x="20" y="-150">
+                    <StateTransition stateToId="0:10" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="0"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:11" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="1"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:12" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="2"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:13" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="3"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:14" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="4"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:15" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="5"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:16" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="6"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:17" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="7"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnyState>
+                <EntryState x="-240" y="0"><StateTransition stateToId="0:10"/></EntryState>
+                <ExitState x="-240" y="150"/>
+                <AnimationState x="0" y="0" animationId="0:20" reset="true" id="0:10">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:60"/>
+                </AnimationState>
+                <AnimationState x="175" y="0" animationId="0:21" reset="true" id="0:11">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:61"/>
+                </AnimationState>
+                <AnimationState x="350" y="0" animationId="0:22" reset="true" id="0:12">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:62"/>
+                </AnimationState>
+                <AnimationState x="525" y="0" animationId="0:23" reset="true" id="0:13">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:63"/>
+                </AnimationState>
+                <AnimationState x="0" y="130" animationId="0:24" reset="true" id="0:14">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:64"/>
+                </AnimationState>
+                <AnimationState x="175" y="130" animationId="0:25" reset="true" id="0:15">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:65"/>
+                </AnimationState>
+                <AnimationState x="350" y="130" animationId="0:26" reset="true" id="0:16">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:66"/>
+                </AnimationState>
+                <AnimationState x="525" y="130" animationId="0:27" reset="true" id="0:17">
+                    <StateMachineFireTrigger viewModelPathIds="0:40-0:67"/>
+                </AnimationState>
+            </StateMachineLayer>
+        </StateMachine>
+        <LinearAnimation name="idle" duration="60" id="0:20"/>
+        <LinearAnimation name="greeting" duration="60" id="0:21"/>
+        <LinearAnimation name="thinking" duration="60" id="0:22"/>
+        <LinearAnimation name="celebrating" duration="60" id="0:23"/>
+        <LinearAnimation name="encouraging" duration="60" id="0:24"/>
+        <LinearAnimation name="peeking" duration="60" id="0:25"/>
+        <LinearAnimation name="presenting" duration="60" id="0:26"/>
+        <LinearAnimation name="checkpoint" duration="60" id="0:27"/>
+    </Artboard>
+    <ViewModel name="QuillContext" defaultInstanceId="0:41" id="0:40">
+        <ViewModelPropertyNumber input="true" name="context" id="0:42"/>
+        <ViewModelPropertyTrigger output="true" name="idle" id="0:60"/>
+        <ViewModelPropertyTrigger output="true" name="greeting" id="0:61"/>
+        <ViewModelPropertyTrigger output="true" name="thinking" id="0:62"/>
+        <ViewModelPropertyTrigger output="true" name="celebrating" id="0:63"/>
+        <ViewModelPropertyTrigger output="true" name="encouraging" id="0:64"/>
+        <ViewModelPropertyTrigger output="true" name="peeking" id="0:65"/>
+        <ViewModelPropertyTrigger output="true" name="presenting" id="0:66"/>
+        <ViewModelPropertyTrigger output="true" name="checkpoint" id="0:67"/>
+        <ViewModelInstance exports="true" name="Default" id="0:41">
+            <ViewModelInstanceNumber viewModelPropertyId="0:42" propertyValue="0"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="0:60" />
+            <ViewModelInstanceTrigger viewModelPropertyId="0:61" />
+            <ViewModelInstanceTrigger viewModelPropertyId="0:62" />
+            <ViewModelInstanceTrigger viewModelPropertyId="0:63" />
+            <ViewModelInstanceTrigger viewModelPropertyId="0:64" />
+            <ViewModelInstanceTrigger viewModelPropertyId="0:65" />
+            <ViewModelInstanceTrigger viewModelPropertyId="0:66" />
+            <ViewModelInstanceTrigger viewModelPropertyId="0:67" />
+        </ViewModelInstance>
+    </ViewModel>
+</Rive>

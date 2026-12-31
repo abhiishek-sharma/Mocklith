@@ -1,14 +1,36 @@
 """Interview planning engine generating multi-stage competency plans."""
 
+import contextlib
 import uuid
 
+from app.interview.live import ask_live
+from app.interview.outline import build_plan
 from app.interview.schemas import (
     CreatePlanRequest,
     CreatePlanResponse,
     InterviewPlan,
 )
+from app.providers.errors import ProviderError
 from app.providers.resilience import generate_structured_output
 from app.providers.schemas import ChatMessage
+
+
+async def hosted_plan(req: CreatePlanRequest, profile: str) -> CreatePlanResponse:
+    """Plan all primaries locally. Preserve the optional personalized opening for older clients."""
+    plan = build_plan(req)
+    first = plan.stages[0]
+    jd = req.jd_analysis
+    meta = None
+    if not req.instant_opening and not first.requires_coding:
+        with contextlib.suppress(ProviderError):
+            plan.opening_question, meta = await ask_live(
+                "Ask about confirmed work if available. Otherwise ask a hypothetical question.",
+                f"Role: {jd.job_title} ({jd.seniority}). {req.company_environment[:120]}\n"
+                f"Interview: {first.category}, {req.intensity}. Topic: {first.competencies[0]}\n"
+                f"Role details: {jd.raw_summary[:350]}\nCandidate: {profile[-1300:]}",
+                "interview_planning",
+            )
+    return CreatePlanResponse(plan=plan, meta=meta)
 
 
 async def generate_interview_plan(req: CreatePlanRequest) -> CreatePlanResponse:
@@ -25,7 +47,7 @@ async def generate_interview_plan(req: CreatePlanRequest) -> CreatePlanResponse:
             f"Experiences: {len(profile.experiences)} roles"
         )
     )
-    if jd.source == "resume" and not profile.skipped:
+    if (jd.source == "resume" or not req.provider_configs) and not profile.skipped:
         projects = "\n".join(
             f"- {project.name}: {project.description[:220]}"
             for project in profile.projects[:4]
@@ -37,6 +59,9 @@ async def generate_interview_plan(req: CreatePlanRequest) -> CreatePlanResponse:
             if item.source == "confirmed"
         )
         profile_summary += f"\nResume projects:\n{projects}\nResume work details:\n{roles}"
+
+    if not req.provider_configs:
+        return await hosted_plan(req, profile_summary)
 
     messages = [
         ChatMessage(

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Mocklith · Interview lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 5%;background:#f7f3ea;color:#15291e;font:16px/1.52 Inter,system-ui,sans-serif}
+main{max-width:1080px;margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{font-size:20px;font-weight:800}h1,h2,h3{line-height:1.23;letter-spacing:-.04em;margin:10px 0}h1{font-size:clamp(32px,5vw,48px)}
+p{margin:8px 0;color:#525b56;overflow-wrap:anywhere}
+label{display:block;min-width:0;font-size:13px;font-weight:650}
+section,article{border:1px solid #e5dfd3;border-radius:16px;background:white;padding:20px;margin:16px 0;box-shadow:0 6px 24px #1c45320f}
+#stats,#filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+#stats{background:#1c4532;color:white;padding:22px;border-radius:16px;margin:22px 0;font-size:14px}#stats strong{display:block;font-size:26px}
+select,button{width:100%;padding:11px 9px;border:1px solid #d8d2c5;border-radius:12px;color:inherit;background:white;font:inherit;margin-top:5px}
+button{width:auto;cursor:pointer;border-bottom:4px solid #d8d2c5;font-weight:650;font-size:14px}
+button:disabled{cursor:default;opacity:.45}#person{font-size:16px}
+.tag{display:inline-block;font-size:13px;padding:4px 10px;background:#dce7df;border-radius:18px;color:#1c4532;font-weight:650}
+strong{font-weight:730}.note{background:#efece2;padding:14px;border-radius:12px;margin:14px 0 0;overflow-wrap:anywhere}
+.warn{background:#fbe1c8;color:#793c06}details{margin-top:12px;cursor:pointer}
+@media(max-width:700px){#stats,#filters{grid-template-columns:1fr 1fr}body{padding:16px}section,article{padding:15px}#person{font-size:14px}}
+</style>
+<main>
+<header>Mocklith <span class="tag">Simulation · Offline report</span></header>
+<h1>Interview lab</h1>
+<p id="model"></p><p>Fictional participants use scripted responses. The scores come from the app. Intended answer styles describe test inputs and provide no human ground truth.</p>
+<div id="stats"></div><div id="notice" class="note warn" hidden></div>
+<section>
+<div id="filters"></div>
+<label style="margin:16px 0">Session<select id="person"></select></label>
+<div class="row"><strong id="count"></strong><div><button id="prev">Previous</button> <button id="next">Next</button></div></div>
+</section>
+<div id="session"></div>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const {journeys,answers,lessons,summary,rechecks=[]}=JSON.parse(document.getElementById("data").textContent);
+const $=s=>document.getElementById(s);
+function add(parent,tag,text,css){const el=document.createElement(tag);el.textContent=text;if(css)el.className=css;parent.appendChild(el);return el}
+const pace=summary.interval ? summary.interval+" s between answers" : "no pause between answers";
+$("model").textContent=[summary.model.join(", "),summary.incremental?"Per-answer grading":"Batch grading",Math.min(20,summary.attempted)+" per full group",pace,summary.budget+" s queue budget"].join(" · ");
+for(const [label,value] of [["Reports",summary.reports+"/"+summary.attempted],["Answers graded",summary.graded_answers],["Lessons graded",summary.graded_lessons],["Report p95",summary.seconds.report?.p95+" s"]]){
+ const el=add($("stats"),"div","");add(el,"strong",value);add(el,"span",label)
+}
+if(Object.keys(summary.marks).length===1){
+ $("notice").hidden=false;$("notice").textContent="Grading failure. Every interview answer received the same score. Disregard these scores."
+}
+if(summary.repeatability?.crossed_threshold){
+ const r=summary.repeatability;
+ $("notice").hidden=false;$("notice").textContent="Check grading consistency. In "+r.crossed_threshold+" of "+r.groups+" repeated cases, identical primary answers to the same question for the same role fell on both sides of 70 in different interviews.";
+}
+if(rechecks.length){
+ const r=summary.lesson_recheck;
+ $("notice").hidden=false;
+ add($("notice"),"p","Separate lesson recheck · "+r.completed+" of "+r.attempted+" returned. See both grades below. The first lesson format has been retired.");
+}
+let filtered=[],index=0;
+const filters=["role","stage","style","result"];
+const status=p=>p.errors?"Error":p.overall===""?"Missing report":p.overall>=70?"70 and above":"Below 70";
+const read=(p,k)=>k==="result"?status(p):p[k];
+for(const k of filters){
+ const label=add($("filters"),"label",k[0].toUpperCase()+k.slice(1));
+ const el=add(label,"select","");el.id=k;
+ el.add(new Option("All",""));for(const v of [...new Set(journeys.map(p=>read(p,k)))].sort())el.add(new Option(v,v));
+ el.onchange=filter;
+}
+function filter(){
+ filtered=journeys.filter(p=>filters.every(k=>!$(k).value||read(p,k)===$(k).value));index=0;$("person").replaceChildren();
+ for(const p of filtered)$("person").add(new Option(p.id.slice(-3)+" · "+p.role+" · "+p.stage+" · "+p.style,p.id))
+ show()
+}
+function show(){
+ $("person").selectedIndex=index;$("prev").disabled=index===0;$("next").disabled=index>=filtered.length-1;
+ $("count").textContent=filtered.length?(index+1)+" of "+filtered.length+" sessions":"No matches. Clear a filter.";
+ const view=$("session");view.replaceChildren();
+ const p=filtered[index];if(!p)return;
+ add(view,"h2",p.role+" · "+p.stage);
+ add(view,"p","Interview "+(p.overall===""?"unavailable":p.overall+"/100")+"  ·  Report "+(p.report_seconds===""?"unavailable":p.report_seconds+" s")+"  ·  Initial lesson "+(p.lesson_seconds===""?"unavailable":p.lesson_seconds+" s"));
+ if(p.errors)add(view,"p","Failed steps — "+p.errors,"note warn");
+ const rows=answers.filter(a=>a.id===p.id);
+ for(const [i,q] of rows.entries()){
+  const card=add(view,"article",""),line=add(card,"div","","row");
+  add(line,"span","Q"+(i+1)+" · "+(q.design||"follow-up"),"tag");add(line,"strong",q.score+"/100");
+  add(card,"h3",q.question);add(card,"p",q.answer);
+  add(card,"div",q.feedback,"note");const more=add(card,"details","");add(more,"summary","Answer scaffold");add(more,"p",q.example)
+ }
+ const l=lessons.find(a=>a.id===p.id);
+ if(l){
+  const card=add(view,"article",""),r=rechecks.find(a=>a.id===p.id);
+  add(card,"span","Lesson · "+l.track,"tag");add(card,"h3",l.question);add(card,"p",l.answer);
+  if(r){
+   add(card,"h3",r.errors?"Recheck unavailable":"Recheck · "+r.grade+"/100 · "+r.seconds+" s");
+   if(!r.errors) add(card,"div",r.advice,"note");
+   const old=add(card,"details","");add(old,"summary","Retired format · "+l.grade+"/100");add(old,"p",l.advice)
+  }else{add(card,"strong",l.grade+"/100");add(card,"div",l.advice,"note")}
+  add(card,"h3","Curriculum example");add(card,"p",l.example)
+ }
+}
+$("person").onchange=()=>{index=$("person").selectedIndex;show()};$("prev").onclick=()=>{index--;show()};$("next").onclick=()=>{index++;show()};filter();
+</script>
+</html>

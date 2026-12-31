@@ -8,10 +8,11 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { Alert } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ScoreOverview, WorkspaceLayout } from "@/components/workspace/score-overview";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { answerCount, formatRelativeDate, SESSION_STATUS_LABELS } from "@/lib/utils";
@@ -36,19 +37,21 @@ export default function HistoryPage() {
       : null;
 
   return (
-    <AppShell
+    <WorkspacePage
       title="Interview History"
       subtitle="Review saved sessions and track your scores over time."
       actions={
         <Link
           href="/interview/new"
-          className="inline-flex min-h-11 items-center rounded-lg sm:min-h-9 bg-brand px-4 text-sm font-medium text-white hover:bg-brand/90"
+          className={buttonVariants()}
         >
           New Interview
         </Link>
       }
     >
+      <WorkspaceLayout current="/history">
       <div className="space-y-6">
+        <ScoreOverview reports={reports} />
         {!preferences.saveHistory && (
           <Alert variant="warning">
             History saving is currently disabled in{" "}
@@ -192,6 +195,7 @@ export default function HistoryPage() {
           </CardContent>
         </Card>
       </div>
-    </AppShell>
+      </WorkspaceLayout>
+    </WorkspacePage>
   );
 }

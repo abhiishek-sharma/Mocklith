@@ -58,6 +58,25 @@ class GeneratedEvaluationOutput(BaseModel):
     question_evaluations: list[GeneratedQuestionEvaluation] = Field(default_factory=list)
 
 
+# A small local model can confuse a 1–5 rating with a percentage. Constrain
+# generation itself instead of guessing a conversion after receiving a score.
+PercentBand = Literal[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+
+class HostedCompetency(CompetencyScore):
+    score: PercentBand
+
+
+class HostedQuestion(GeneratedQuestionEvaluation):
+    score: PercentBand
+
+
+class HostedEvaluation(GeneratedEvaluationOutput):
+    technical_score: PercentBand
+    competency_scores: list[HostedCompetency] = Field(min_length=1)
+    question_evaluations: list[HostedQuestion] = Field(min_length=1)
+
+
 class InterviewReport(BaseModel):
     id: str
     session_id: str

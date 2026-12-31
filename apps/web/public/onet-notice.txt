@@ -1,0 +1,7 @@
+The software vocabulary in Mocklith includes adapted data from the O*NET® 31.1 Database, Software Skills, provided by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA).
+https://www.onetcenter.org/database.html
+https://www.onetcenter.org/dl_files/database/db_31_1_csv/software_skills.csv
+Licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+
+Mocklith extracted the Workplace Example column, filtered and deduplicated the names and added independent terminology and matching rules. O*NET® is a trademark of USDOL/ETA. USDOL/ETA has not approved, endorsed or tested these modifications or this product.

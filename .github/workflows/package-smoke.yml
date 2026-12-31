@@ -1,0 +1,49 @@
+name: Check npm installation
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a clean package outside the checkout
+        shell: bash
+        run: |
+          archive=$(npm pack --silent --pack-destination "$RUNNER_TEMP")
+          cd "$RUNNER_TEMP"
+          npm install --prefix consumer --no-audit --no-fund "./$archive"
+      - name: Check first launch, API and application page
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          export MOCKLITH_DATA_DIR="$RUNNER_TEMP/Mocklith user data"
+          ./consumer/node_modules/.bin/mocklith --no-open &
+          launcher=$!
+          trap 'kill "$launcher" 2>/dev/null || true' EXIT
+          for attempt in {1..180}; do
+            kill -0 "$launcher" || exit 1
+            if curl -fsS --max-time 5 http://127.0.0.1:8100/health 2>/dev/null | grep -q 'mocklith-api' &&
+               curl -fsS --max-time 5 http://127.0.0.1:3100/jobs/auto-apply 2>/dev/null | grep 'Auto Apply' >/dev/null; then
+              echo "Mocklith is ready."
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

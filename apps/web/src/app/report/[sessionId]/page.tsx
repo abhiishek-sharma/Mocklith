@@ -12,24 +12,25 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { Alert, Progress } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { postJson } from "@/lib/api-client";
 import { getReportBySessionId, getSession } from "@/lib/db/dexie";
 import {
   buildDeterministicReportJson,
   buildTranscriptMarkdown,
   downloadReportPdf,
 } from "@/lib/exports";
-import { toRuntimeProviderPayload } from "@/lib/mappers";
-import { mapSessionToApiPayload } from "@/lib/session-mapper";
 import { emitOperationalTelemetry } from "@/lib/telemetry";
 import { downloadFile } from "@/lib/utils";
 import { Select } from "@/components/ui/input";
 import { useAppStore } from "@/stores/app-store";
+import { generateInterviewReport } from "@/lib/interview-report";
+import { AssessmentWait } from "@/components/ui/assessment-wait";
+import { AnswerRecap } from "@/components/interview/answer-recap";
+import { QuillMascot } from "@/components/QuillMascot";
 import type { InterviewReport, InterviewSessionState } from "@/types/mocklith";
 
 export default function InterviewReportPage() {
@@ -71,68 +72,10 @@ export default function InterviewReportPage() {
 
   async function handleGenerateReport() {
     if (!session) return;
-    if (enabledConfigs.length === 0) {
-      setError("No enabled AI provider found. Configure one in AI Providers first.");
-      return;
-    }
     setError(null);
     setGenerating(true);
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const data = await postJson<any>(
-        "/api/v1/evaluation/report",
-        {
-          state: mapSessionToApiPayload(session),
-          provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-          preferred_config_id: configId || undefined,
-          allow_fallback: preferences.allowProviderFallback,
-        },
-        "Report generation failed",
-      );
-      const raw = data.report;
-      const mapped: InterviewReport = {
-        id: raw.id,
-        sessionId: raw.session_id,
-        schemaVersion: raw.schema_version,
-        simulatedAssessmentNotice: raw.simulated_assessment_notice,
-        roleTitle: raw.role_title,
-        overallScore: raw.overall_score,
-        technicalScore: raw.technical_score,
-        problemSolvingEvaluation: raw.problem_solving_evaluation,
-        writtenCommunicationEvaluation: raw.written_communication_evaluation,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        competencyScores: (raw.competency_scores ?? []).map((c: any) => ({
-          competency: c.competency,
-          score: c.score,
-          evidenceLevel: c.evidence_level,
-          summary: c.summary,
-        })),
-        strengths: raw.strengths ?? [],
-        weaknesses: raw.weaknesses ?? [],
-        knowledgeGaps: raw.knowledge_gaps ?? [],
-        recommendations: raw.recommendations ?? [],
-        hiringRecommendation: raw.hiring_recommendation,
-        jobReadinessAssessment: raw.job_readiness_assessment,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        questionEvaluations: (raw.question_evaluations ?? []).map((q: any) => ({
-          questionId: q.question_id,
-          question: q.question,
-          candidateResponse: q.candidate_response,
-          competencyAssessed: q.competency_assessed,
-          score: q.score,
-          evaluation: q.evaluation,
-          correctElements: q.correct_elements ?? [],
-          missingConcepts: q.missing_concepts ?? [],
-          incorrectClaims: q.incorrect_claims ?? [],
-          idealAnswer: q.ideal_answer,
-          improvementGuidance: q.improvement_guidance,
-        })),
-        generatedBy: {
-          providerId: raw.generated_by_provider,
-          model: raw.generated_by_model,
-        },
-        generatedAt: raw.generated_at,
-      };
+      const { report: mapped, latencyMs } = await generateInterviewReport(session, enabledConfigs, configId, preferences.allowProviderFallback);
 
       setReport(mapped);
       if (preferences.saveHistory) {
@@ -147,7 +90,7 @@ export default function InterviewReportPage() {
         providerId: mapped.generatedBy.providerId,
         model: mapped.generatedBy.model,
         feature: "evaluation_report",
-        latencyMs: data.meta?.latency_ms,
+        latencyMs: latencyMs,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate report");
@@ -185,24 +128,24 @@ export default function InterviewReportPage() {
 
   if (loading) {
     return (
-      <AppShell title="Interview Report">
+      <WorkspacePage title="Interview Report">
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
           Loading evaluation report...
         </div>
-      </AppShell>
+      </WorkspacePage>
     );
   }
 
   if (!session) {
     return (
-      <AppShell title="Report Not Found">
+      <WorkspacePage title="Report Not Found">
         <Alert variant="error">
           This interview is not saved in this browser. It may have been deleted, or done on another device.{" "}
           <Link href="/dashboard" className="underline">
             Return to Dashboard
           </Link>
         </Alert>
-      </AppShell>
+      </WorkspacePage>
     );
   }
 
@@ -214,7 +157,7 @@ export default function InterviewReportPage() {
         : "destructive";
 
   return (
-    <AppShell
+    <WorkspacePage
       title={`Report: ${session.title}`}
       subtitle="Your scores, feedback on each answer, and what to practice next."
       actions={
@@ -237,6 +180,8 @@ export default function InterviewReportPage() {
       }
     >
       <div className="space-y-6">
+        <QuillMascot mood={generating ? "thinking" : report ? "encouraging" : "idle"}
+          message={generating ? "I’m reviewing your answers and the evidence behind each score." : "Start with one piece of feedback, then try the question again."} />
         {error && <Alert variant="error">{error}</Alert>}
         {unsaved && (
           <Alert variant="warning">
@@ -282,6 +227,8 @@ export default function InterviewReportPage() {
                   </>
                 )}
               </Button>
+              {generating && <AssessmentWait />}
+              <AnswerRecap turns={session.turns} />
             </CardContent>
           </Card>
         ) : (
@@ -470,6 +417,6 @@ export default function InterviewReportPage() {
           </>
         )}
       </div>
-    </AppShell>
+    </WorkspacePage>
   );
 }

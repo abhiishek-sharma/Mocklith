@@ -45,6 +45,8 @@ async def resume_review(payload: ResumeReviewRequest) -> dict:
     try:
         return await review_resume(payload)
     except ProviderError as exc:
+        if exc.status_code == 503:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         if exc.category == "rate_limit":
             headers = None
             detail = "Your AI provider reached its rate limit. Try again in a moment."
@@ -96,6 +98,8 @@ async def analyze_jd(payload: AnalyzeJDRequest) -> AnalyzeJDResponse:
     try:
         return await analyze_job_description(payload)
     except (ProviderError, ValueError) as exc:
+        if isinstance(exc, ProviderError) and exc.status_code == 503:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
@@ -108,6 +112,8 @@ async def analyze_resume_for_interview(payload: AnalyzeResumeRequest) -> Analyze
     try:
         return await analyze_resume(payload)
     except (ProviderError, ValueError) as exc:
+        if isinstance(exc, ProviderError) and exc.status_code == 503:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
@@ -121,6 +127,8 @@ async def analyze_profile(payload: AnalyzeProfileRequest) -> AnalyzeProfileRespo
     try:
         return await build_candidate_profile(payload)
     except (ProviderError, ValueError) as exc:
+        if isinstance(exc, ProviderError) and exc.status_code == 503:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
@@ -137,4 +145,6 @@ async def profile_discovery_question(
         output, meta = await generate_discovery_question(payload)
         return DiscoveryQuestionResponse(output=output, meta=meta)  # type: ignore[arg-type]
     except (ProviderError, ValueError) as exc:
+        if isinstance(exc, ProviderError) and exc.status_code == 503:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

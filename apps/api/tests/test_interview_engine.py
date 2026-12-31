@@ -115,11 +115,13 @@ def test_resume_plan_gets_named_work_examples(monkeypatch: pytest.MonkeyPatch) -
                         {"name": "Event Relay", "description": "Batched webhook retries"},
                         {"name": "Unverified project", "source": "inferred"},
                     ],
-                    "experiences": [{
-                        "role": "Backend Engineer",
-                        "company": "Example",
-                        "highlights": ["Prevented duplicate deliveries"],
-                    }],
+                    "experiences": [
+                        {
+                            "role": "Backend Engineer",
+                            "company": "Example",
+                            "highlights": ["Prevented duplicate deliveries"],
+                        }
+                    ],
                 },
                 "provider_configs": [_sample_provider()],
             },
@@ -255,9 +257,15 @@ def test_provider_failure_returns_502_with_its_message(monkeypatch: pytest.Monke
     assert resp.json()["detail"] == "Quota exceeded"
 
 
-def test_resume_interview_start_includes_project_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("source", ["jd", "resume"])
+def test_interview_start_includes_confirmed_evidence(
+    monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
     async def fake_complete(self, config, messages, **kwargs):
-        assert "Interview source: resume" in messages[1].content
+        assert f"Interview source: {source}" in messages[1].content
+        assert "15 accounts" in messages[1].content
+        assert "Invented company" not in messages[1].content
+        assert "Never assume" in messages[0].content
         assert "Event Relay: Delivers events with retry queues" in messages[1].content
         return """{
           "question": "How did you decide when Event Relay should retry an event?",
@@ -269,9 +277,13 @@ def test_resume_interview_start_includes_project_evidence(monkeypatch: pytest.Mo
     state = _sample_state().model_dump()
     state["status"] = "ready"
     state["turns"] = []
-    state["jd_analysis"]["source"] = "resume"
+    state["jd_analysis"]["source"] = source
     state["candidate_profile"] = {
         "skills": ["FastAPI"],
+        "experiences": [
+            {"role": "Associate", "highlights": ["Onboarded 15 accounts"]},
+            {"role": "Lead", "company": "Invented company", "source": "inferred"},
+        ],
         "projects": [{"name": "Event Relay", "description": "Delivers events with retry queues"}],
     }
     with TestClient(app) as client:
@@ -424,9 +436,9 @@ def test_coding_stage_always_brings_a_task_for_the_question_on_screen(
     assert followed["active_coding_task"]["id"] == first_task["id"]
     assert followed["current_competency"] == "Arrays"
 
-    moved_on = _post(
-        "turn", InterviewStatePayload(**followed), candidate_answer="O(n)."
-    ).json()["state"]
+    moved_on = _post("turn", InterviewStatePayload(**followed), candidate_answer="O(n).").json()[
+        "state"
+    ]
     assert moved_on["active_coding_task"]["prompt"] == "Merge two sorted lists."
     assert moved_on["active_coding_task"]["id"] != first_task["id"]
 
@@ -508,3 +520,419 @@ def test_the_request_for_a_coding_question_asks_for_every_part_but_starter_code(
     assert {"title", "prompt", "test_cases"} <= set(task["required"])
     assert "starter_code" not in task["properties"]
     assert "coding_task" not in RequestedQuestion.model_json_schema()["properties"]
+
+
+def test_hosted_plan_prepares_only_opening_and_reviews_on_request(monkeypatch):
+    calls = []
+
+    async def respond(config, url, headers, body, timeout_seconds):
+        calls.append((config.live, body))
+        if not config.live:
+            return {
+                "message": {
+                    "content": json.dumps(
+                        dict(
+                            evidence_strength="partial",
+                            evidence_summary="Covered replay protection",
+                            score_hint=70,
+                        )
+                    )
+                }
+            }
+        assert body["options"]["stop"] == ["?"]
+        assert body["options"]["num_predict"] <= 48
+        assert timeout_seconds <= 10
+        return {
+            "message": {
+                "content": "How would you design an API"
+                if len(calls) == 1
+                else "Was the token time limited"
+            }
+        }
+
+    monkeypatch.setattr("app.providers.adapters._post_json", respond)
+    state = _sample_state().model_dump()
+    state.update(status="ready", turns=[], competency_coverage=[])
+    with TestClient(app) as c:
+        result = c.post(
+            "/api/v1/interview/plan",
+            json=dict(
+                jd_analysis=state["jd_analysis"],
+                candidate_profile=state["candidate_profile"],
+                interview_type="technical",
+                provider_configs=[],
+            ),
+        )
+        assert result.status_code == 200
+        state["interview_plan"] = result.json()["plan"]
+        start = c.post(
+            "/api/v1/interview/start", json=dict(state=state, provider_configs=[])
+        ).json()
+        assert start["interviewer_message"] == "How would you design an API?"
+        assert len(calls) == 1
+        result = c.post(
+            "/api/v1/interview/turn/stream",
+            json=dict(
+                state=start["state"],
+                candidate_answer="I issue a random token for each request",
+                provider_configs=[],
+            ),
+        )
+        assert result.text.count("event: token") == 1
+        follow = json.loads(result.text.split("event: state\ndata: ")[1].splitlines()[0])
+        assert follow["transition_action"] == "follow_up"
+        assert follow["assessment"] is None
+        assert follow["interviewer_message"] == "Was the token time limited?"
+        assert len(calls) == 2 and calls[-1][0]
+        assert "random token" in calls[-1][1]["messages"][-1]["content"]
+        review = c.post("/api/v1/interview/assessment", json=dict(state=follow["state"]))
+        assert review.json()["score_hint"] == 70
+        assert len(calls) == 3 and not calls[-1][0]
+        prompt = calls[-1][1]["messages"][-1]["content"]
+        assert "design an API" in prompt and "token time limited" not in prompt
+        assert "random token" in prompt
+
+
+@pytest.mark.parametrize("failure", ["slow", "repeat", "invalid", "offline"])
+def test_live_failure_never_retries_or_invents_grade(monkeypatch, failure):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "mocklith_live_timeout", 0.05)
+    attempts = []
+
+    async def answer(*args, **kwargs):
+        attempts.append(1)
+        if failure == "slow":
+            await asyncio.sleep(2)
+        if failure == "offline":
+            raise ProviderError("offline", category="network")
+        if failure == "repeat":
+            return _sample_state().current_question
+        return "OK"
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", answer)
+    result = _post("turn", _sample_state(), provider_configs=[], candidate_answer="I used a nonce.")
+    assert result.status_code == 200
+    turn = result.json()
+    assert attempts == [1]
+    assert turn["assessment"] is None and turn["meta"] is None
+    assert "nonce" in turn["interviewer_message"]
+    assert turn["state"]["turns"][-2]["evaluation_snapshot"] is None
+
+
+@pytest.mark.parametrize("relevant", [True, False])
+def test_live_switch_keeps_latest_evidence_and_rejects_stale_topic(monkeypatch, relevant):
+    calls = []
+
+    async def answer(self, config, messages, **kwargs):
+        calls.append(messages[-1].content)
+        return "How would databases store the nonce?" if relevant else "What was the nonce for?"
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", answer)
+    state = _sample_state()
+    state.follow_up_streak = 1
+    turn = _post("turn", state, provider_configs=[], candidate_answer="I used a nonce.").json()
+    assert len(calls) == 1 and "I used a nonce." in calls[0]
+    assert calls[0].endswith('New topic: "Databases"')
+    assert state.current_question not in calls[0]
+    assert bool(turn["meta"]) == relevant
+    assert "database" in turn["interviewer_message"].lower()
+
+
+def test_live_coding_uses_runnable_task_then_probes_submitted_code(monkeypatch):
+    calls = []
+
+    async def answer(self, config, messages, **kwargs):
+        calls.append(messages[-1].content)
+        return "What happens for an empty list"
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", answer)
+    state = _sample_state()
+    state.status = "ready"
+    state.turns = []
+    state.interview_plan.stages[0].requires_coding = True
+    start = _post("start", state, provider_configs=[]).json()
+    task = start["state"]["active_coding_task"]
+    assert not calls and task["starter_code"]["python"] and len(task["test_cases"]) >= 2
+    assert "solution" not in task
+    result = _post(
+        "turn",
+        InterviewStatePayload.model_validate(start["state"]),
+        provider_configs=[],
+        code_submission={
+            "language": "python",
+            "code": "print(items[0])",
+            "passed_tests": 1,
+            "total_tests": 3,
+        },
+    )
+    assert result.status_code == 200
+    assert len(calls) == 1 and "items[0]" in calls[0] and "1/3" in calls[0]
+    assert result.json()["state"]["active_coding_task"]["id"] == task["id"]
+
+
+def test_busy_interviews_choose_probes_from_current_answer(monkeypatch):
+    async def busy(*args, **kwargs):
+        raise ProviderError("busy", category="rate_limit")
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", busy)
+    cases = [
+        ("I used Redis with short expiry.", "write"),
+        ("I reproduced a flaky checkout in Playwright.", "defect"),
+        ("I split the dataset chronologically.", "future"),
+        ("I interviewed nine customers.", "sample"),
+        ("I proposed a trial to compare both options.", "comparison"),
+        ("I wrote a rollout checklist.", "pause"),
+    ]
+    for answer, expected in cases:
+        turn = _post("turn", _sample_state(), provider_configs=[], candidate_answer=answer).json()
+        assert turn["meta"] is None and turn["assessment"] is None
+        assert expected in turn["interviewer_message"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "question", "reject"),
+    [
+        ("I proposed a pilot.", "How did you ensure the pilot was completed?", True),
+        ("I wrote a checklist.", "How did you finish under budget?", True),
+        ("I cleaned the data.", "How did you handle missing values?", True),
+        ("I wrote a checklist.", "How did you ensure it was effective in reducing errors?", True),
+        ("I introduced a queue.", "What was the key to its success?", True),
+        ("I ran the pilot and we finished on time.", "How did you finish on time?", False),
+        ("I proposed an experiment.", "How would you measure success?", False),
+        ("I updated the process.", "Did the error rate decrease?", False),
+        ("I tried a new approach.", "How did you decide whether it was successful?", False),
+    ],
+)
+def test_probe_does_not_treat_unstated_outcomes_as_facts(answer, question, reject):
+    from app.interview.live import unsupported_premise
+
+    assert unsupported_premise(question, answer) is reject
+
+
+def test_ungrounded_live_probe_uses_neutral_question_without_grading(monkeypatch):
+    async def assume_success(*args, **kwargs):
+        return "How did you meet the target on time and under budget?"
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", assume_success)
+    turn = _post(
+        "turn",
+        _sample_state(),
+        provider_configs=[],
+        candidate_answer="I wrote a rollout checklist.",
+    ).json()
+    assert "budget" not in turn["interviewer_message"]
+    assert "rollout" in turn["interviewer_message"]
+    assert turn["meta"] is None and turn["assessment"] is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "irrelevant"),
+    [
+        ("I removed duplicate customer records by comparing IDs.", "retry"),
+        ("I compared our forecast with actual spending.", "groups"),
+        ("I used a checklist to inspect a shipment.", "rollout"),
+        ("I added an index to the handbook.", "execution plan"),
+        ("I checked the expiry date on each batch.", "races with a write"),
+    ],
+)
+def test_overload_probes_do_not_infer_an_unrelated_domain(monkeypatch, answer, irrelevant):
+    async def busy(*args, **kwargs):
+        raise ProviderError("busy", category="rate_limit")
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", busy)
+    result = _post("turn", _sample_state(), provider_configs=[], candidate_answer=answer).json()
+    assert result["interviewer_message"].endswith("?")
+    assert irrelevant not in result["interviewer_message"].lower()
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("I found duplicate transactions in our billing report.", "valid repeat"),
+        ("We forecast demand using a rolling average.", "past results"),
+        ("I interviewed 12 customers who stopped renewing.", "sample"),
+        ("I used Redis with a short TTL.", "stale"),
+        ("I used Redis without setting a TTL.", ""),
+        ("I use SQL to build reports.", ""),
+        ("We analyzed customer churn. I interviewed users about sign-up.", ""),
+        ("I surveyed customers and corrected for sampling bias.", ""),
+        ("I tuned cache expiry and monitored stale responses.", ""),
+        ("I ran a test. There was intermittent rain.", ""),
+    ],
+)
+def test_focused_probe_needs_clear_evidence(answer, expected):
+    from app.interview.adaptive import focused_probe
+
+    result = focused_probe(answer)
+    assert expected in result if expected else not result
+
+
+def test_local_first_reserves_generation_for_unresolved_prompts(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "mocklith_local_first", True)
+    calls = []
+
+    async def generate(self, config, messages, **kwargs):
+        calls.append(kwargs["timeout_seconds"])
+        return "What would you do if the cache became unavailable?"
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", generate)
+    state = _sample_state()
+    answer = "I cached results in Redis with a 60 second expiry."
+    response = _post("turn", state, provider_configs=[], candidate_answer=answer).json()
+    assert "stale" in response["interviewer_message"]
+    assert response["meta"] is None and response["assessment"] is None and calls == []
+    state.current_question = state.turns[0].content = response["interviewer_message"]
+    repeat = _post("turn", state, provider_configs=[], candidate_answer=answer).json()
+    assert repeat["meta"] and "unavailable" in repeat["interviewer_message"]
+    assert calls == [3.0]
+
+
+def test_local_first_busy_does_not_probe_a_rejected_approach(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "mocklith_local_first", True)
+
+    async def busy(*args, **kwargs):
+        raise ProviderError("busy", category="rate_limit")
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", busy)
+    response = _post(
+        "turn",
+        _sample_state(),
+        provider_configs=[],
+        candidate_answer="We rejected Redis because expiry was unacceptable.",
+    ).json()
+    assert "API Design" in response["interviewer_message"]
+    assert response["meta"] is None and response["assessment"] is None
+
+
+async def test_twenty_distinct_local_turns_when_model_is_offline(monkeypatch):
+    """Exercise both routing paths, including less technical roles and ambiguous answers."""
+    import httpx
+
+    from app.core.config import get_settings
+
+    cases = [
+        ("Collections", "We matched duplicate invoices by their vendor ID.", "repeat transaction"),
+        ("Forecasting", "Our team forecast quarterly revenue by region.", "past results"),
+        ("Performance", "I refreshed the cache with a new TTL.", "stale"),
+        ("Release", "We redirected traffic in a canary deployment.", "roll back"),
+        ("QA", "I traced an intermittent Selenium failure in login.", "flaky test"),
+        ("Validation", "I sorted the dataset chronologically for validation.", "seasonal"),
+        ("People", "I paired each hire with a buddy.", "mentoring"),
+        ("Research", "I surveyed users about their billing experience.", "sample"),
+        ("Growth", "I measured conversion in an A/B test.", "guardrail"),
+        ("Storage", "I added a composite index to improve performance.", "writes"),
+        ("Retention", "We studied churn among our new customers.", "warning"),
+        ("Pricing", "We chose a monthly subscription.", ""),
+        ("Procurement", "I compared costs across several suppliers.", ""),
+        ("Risk", "I rejected a revenue forecast based on too few observations.", ""),
+        ("Reporting", "I don't use Redis or set a TTL.", ""),
+        ("Teaching", "I used pair work for reading comprehension.", ""),
+        ("Accessibility", "I asked participants to review the new layout.", ""),
+        ("Scheduling", "We staffed shifts by time zone.", ""),
+        ("Care", "I ran a test for an intermittent fever.", ""),
+        ("Planning", "We surveyed customers about churn and renewals.", ""),
+    ]
+    monkeypatch.setattr(get_settings(), "mocklith_local_first", True)
+    attempts = []
+
+    async def offline(*args, **kwargs):
+        attempts.append(1)
+        await asyncio.sleep(0)
+        raise ProviderError("Unavailable", category="network")
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", offline)
+
+    async def one(client, index, skill, answer, expected):
+        state = _sample_state()
+        state.id = f"distinct-{index}"
+        state.current_competency = state.turns[0].competency = skill
+        state.interview_plan.stages[0].competencies[0] = skill
+        state.competency_coverage[0].competency = skill
+        state.current_question = state.turns[0].content = f"How did you approach {skill}?"
+        res = await client.post(
+            "/api/v1/interview/turn",
+            headers={"X-Mocklith-Client": state.id},
+            json={"state": state.model_dump(), "provider_configs": [], "candidate_answer": answer},
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["state"]["id"] == state.id
+        assert data["state"]["turns"][-2]["content"] == answer
+        assert data["meta"] is None and data["assessment"] is None
+        assert (expected or skill) in data["interviewer_message"]
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        await asyncio.gather(*(one(client, i, *case) for i, case in enumerate(cases)))
+    assert len(attempts) == 9
+
+
+def test_cloud_consent_is_required_and_failures_stay_local(monkeypatch):
+    from app.providers import workers_ai
+
+    attempts = []
+
+    async def unavailable(*args, **kwargs):
+        attempts.append("cloud")
+        raise ProviderError("busy", category="rate_limit")
+
+    async def local(*args, **kwargs):
+        attempts.append("local")
+        return "What evidence would you gather?"
+
+    monkeypatch.setattr(workers_ai, "available", lambda: True)
+    monkeypatch.setattr(workers_ai, "follow_up", unavailable)
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", local)
+    inputs = dict(candidate_answer="I used a nonce for each request.", provider_configs=[])
+    _post("turn", _sample_state(), **inputs)
+    assert attempts == ["local"]
+    assert _post("turn", _sample_state(), **inputs, cloud_followups="true").status_code == 422
+    result = _post("turn", _sample_state(), **inputs, cloud_followups=True).json()
+    assert result["meta"] is None and "API Design" in result["interviewer_message"]
+    assert attempts == ["local", "cloud"]
+    _post(
+        "turn",
+        _sample_state(),
+        **inputs,
+        cloud_followups=True,
+        code_submission={
+            "language": "python",
+            "code": "print(2)",
+            "passed_tests": 1,
+            "total_tests": 2,
+        },
+    )
+    assert attempts == ["local", "cloud", "local"]
+
+
+def test_instant_setup_reaches_first_question_without_inference(monkeypatch):
+    async def unexpected(*args, **kwargs):
+        pytest.fail("Instant setup must never call a model")
+
+    monkeypatch.setattr(OpenAICompatibleAdapter, "complete", unexpected)
+    state = _sample_state().model_dump()
+    state.update(status="ready", turns=[], competency_coverage=[])
+    with TestClient(app) as client:
+        plan = client.post(
+            "/api/v1/interview/plan",
+            json=dict(
+                jd_analysis=state["jd_analysis"],
+                candidate_profile=state["candidate_profile"],
+                interview_type="technical",
+                instant_opening=True,
+                provider_configs=[],
+            ),
+        )
+        assert plan.status_code == 200 and plan.json()["meta"] is None
+        state["interview_plan"] = plan.json()["plan"]
+        first = client.post(
+            "/api/v1/interview/start", json=dict(state=state, provider_configs=[])
+        ).json()
+        assert first["interviewer_message"] == state["interview_plan"]["opening_question"]
+        assert first["interviewer_message"].endswith("?")

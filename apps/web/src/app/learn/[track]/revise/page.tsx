@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Printer } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { BackLink, Inline, Loading } from "@/components/learn/parts";
 import { Button } from "@/components/ui/button";
 import { type RevisionSheet, useCurriculum } from "@/lib/learn";
@@ -82,9 +82,9 @@ export default function RevisionPage() {
   const { track } = useParams<{ track: string }>();
   const { data, error, retry } = useCurriculum<RevisionSheet>(`revision/${encodeURIComponent(track)}`);
   return (
-    <AppShell title={data ? `${data.title} revision sheet` : "Revision sheet"} subtitle="The key points and interview questions of every lesson."
+    <WorkspacePage guidance="Use these notes to recall the main ideas before opening the full lessons." title={data ? `${data.title} revision sheet` : "Revision sheet"} subtitle="The key points and interview questions of every lesson."
       back={<BackLink href={`/learn/${track}`}>{data?.title ?? "Back"}</BackLink>}>
       {data ? <Sheet sheet={data} /> : <Loading error={error} retry={retry} />}
-    </AppShell>
+    </WorkspacePage>
   );
 }

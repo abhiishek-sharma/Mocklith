@@ -1,0 +1,6 @@
+weights/
+__pycache__/
+*.npz
+*.sqlite*
+.env*
+private-descriptions/

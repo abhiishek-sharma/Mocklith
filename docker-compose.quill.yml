@@ -1,0 +1,46 @@
+# Use with docker-compose.yml. Ollama is reachable on the Compose network only.
+services:
+  quill:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_MAX_QUEUE: "8"
+    volumes:
+      - mocklith_quill:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  quill-install:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://quill:11434
+    command: ["pull", "${MOCKLITH_INTERVIEW_MODEL:-qwen3.5:4b-q4_K_M}"]
+    depends_on:
+      quill:
+        condition: service_healthy
+  live-install:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://quill:11434
+    command: ["pull", "${MOCKLITH_LIVE_MODEL:-llama3.2:1b}"]
+    depends_on:
+      quill:
+        condition: service_healthy
+  api:
+    environment:
+      MOCKLITH_PREWARM_LIVE: ${MOCKLITH_PREWARM_LIVE:-true}
+      MOCKLITH_LIVE_SLOTS: ${MOCKLITH_LIVE_SLOTS:-5}
+      MOCKLITH_OLLAMA_URL: http://quill:11434/v1
+    healthcheck:
+      start_period: 60s
+    depends_on:
+      live-install:
+        condition: service_completed_successfully
+      quill-install:
+        condition: service_completed_successfully
+volumes:
+  mocklith_quill:

@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import HomePage from "./page";
+import { AppHeader } from "@/components/layout/app-header";
 
 describe("HomePage", () => {
   it("links directly to practice and the dashboard", () => {
-    render(<HomePage />);
+    render(<><AppHeader /><HomePage /></>);
     expect(screen.getByRole("heading", { name: "Practice for the role you want." })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Start an interview" })).toHaveAttribute("href", "/interview/new");
+    expect(screen.getByRole("link", { name: "Start an interview" })).toHaveAttribute("href", "/practice");
     expect(screen.getByRole("link", { name: "Open Dashboard" })).toHaveAttribute("href", "/dashboard");
   });
 

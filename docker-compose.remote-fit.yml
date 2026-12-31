@@ -1,0 +1,8 @@
+# Optional final overlay for a dedicated, privately reachable HTTPS scorer.
+# A deployment must use a single scorer process or route polls to the same replica.
+services:
+  web:
+    environment:
+      MOCKLITH_FIT_URL: ${MOCKLITH_REMOTE_FIT_URL:?Set the private HTTPS scorer origin}
+  job-fit:
+    profiles: ["local-fit"]

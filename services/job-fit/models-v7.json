@@ -1,0 +1,19 @@
+{
+  "bge": {
+    "repo": "Xenova/bge-reranker-base",
+    "revision": "280bcc27a84e0b898c251e06fddb25171bd9b101",
+    "files": {
+      "onnx/model_int8.onnx": "2059d8ef0b6e935b4845e11b38c9af9e9e2e7b91f69fc99efe03254e0a7da8d3",
+      "tokenizer.json": "48564c5c7d3fa64d85d95e65414a542385f88b0f128fd8d4163fd7a57f2be05c"
+    }
+  },
+  "q4": {
+    "repo": "onnx-community/Qwen3-Reranker-0.6B-ONNX",
+    "revision": "9995c50e2310679108a55f5ccd16ba8be9f17c20",
+    "files": {
+      "onnx/model_q4.onnx": "787193952a9aa58374381ec7647b160ac6c200a386dbfc3bc998a3c458081330",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    },
+    "last_sha256": "20c0bd880ce3c73e6ebd99893f6b8fee58358a454cdc035cd5396ec037066f8f"
+  }
+}

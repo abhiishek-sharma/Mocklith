@@ -108,7 +108,7 @@ class SelectedModelDecision(BaseModel):
 
 class ProviderInvocationMeta(BaseModel):
     config_id: str
-    provider_id: ProviderId
+    provider_id: ProviderId | Literal["cloudflare"]
     model: str
     operation: str
     latency_ms: int

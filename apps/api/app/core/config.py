@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +29,32 @@ class Settings(BaseSettings):
 
     max_upload_size_mb: int = Field(default=5, ge=1, le=25)
     rate_limit_requests_per_minute: int = Field(default=60, ge=5, le=1000)
+    mocklith_inference_slots: int = Field(default=3, ge=1, le=128)
+    mocklith_live_slots: int = Field(default=5, ge=1, le=64)
+    cloudflare_account_id: str = Field(default="", repr=False, exclude=True)
+    cloudflare_api_token: SecretStr = Field(default=SecretStr(""), repr=False, exclude=True)
+    cloudflare_ai_model: str = ""
+    mocklith_live_replicas: str = ""
+    mocklith_grading_url: str = ""
+    mocklith_local_first: bool = False
+    mocklith_local_probes_only: bool = False
+    mocklith_topic_ranker: bool = False
+    # Retrieve supported topics per duty before forming an interview plan.
+    mocklith_topic_search: bool = True
+    mocklith_compact_inference: bool = False
+    # Independent pilot switch. No changes to user-supplied providers.
+    mocklith_batch_reports: bool = False
+    # Opt in to isolated scoring of completed text answers during an interview.
+    mocklith_incremental_grading: bool = False
+    # Independently trial shorter structured responses on the local lesson grader.
+    mocklith_compact_lesson_scores: bool = False
+    # Queue plus assessment budget. Keep the per-call model timeout separate.
+    mocklith_assessment_seconds: int = Field(default=140, ge=5, le=600)
+    mocklith_prewarm_live: bool = False
+    mocklith_interview_model: str = "qwen3.5:4b-q4_K_M"
+    mocklith_live_model: str = "llama3.2:1b"
+    mocklith_live_timeout: float = Field(default=10, ge=1, le=30)
+    mocklith_ollama_url: str = "http://127.0.0.1:11434/v1"
     mocklith_coach_local_model: str = ""
     allowed_private_ai_hosts: str = ""
     rate_limit_requests_per_minute_per_address: int = Field(default=3000, ge=5)

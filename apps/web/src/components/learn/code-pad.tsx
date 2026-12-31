@@ -40,7 +40,7 @@ function canRun(language: string, code: string): boolean {
   return RUNNABLE.has(language) && !(language === "python" && PACKAGES.test(code));
 }
 
-const block = "overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-neutral-100";
+const block = "overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-ink";
 
 /** An empty editor under an exercise. */
 export function PracticePad({ language }: { language: string }) {
@@ -73,23 +73,23 @@ export function CodePad({ language, code, output, practice }: { language: string
 
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-xl bg-[#202020]">
-        <div className="flex min-h-11 items-center justify-between gap-2 border-b border-white/10 py-1 pr-1.5 pl-4 text-xs text-neutral-300">
+      <div className="overflow-hidden rounded-xl border border-edge bg-sand">
+        <div className="flex min-h-11 items-center justify-between gap-2 border-b border-edge py-1 pr-1.5 pl-4 text-xs text-body">
           <span>{names[language] ?? language[0].toUpperCase() + language.slice(1)}</span>
           {runnable && (
             <span className="flex gap-1">
               {practice ? null : editing ? (
-                <Button variant="ghost" size="sm" className="min-h-9 text-neutral-200 hover:bg-white/10 hover:text-white" onClick={() => {
+                <Button variant="ghost" size="sm" className="min-h-9 text-brand hover:bg-pill" onClick={() => {
                   setDraft(code);
                   setEditing(false);
                   setResult(undefined);
                 }}><RotateCcw className="size-3.5" /> Reset</Button>
               ) : (
-                <Button variant="ghost" size="sm" className="min-h-9 text-neutral-200 hover:bg-white/10 hover:text-white" onClick={() => setEditing(true)}>
+                <Button variant="ghost" size="sm" className="min-h-9 text-brand hover:bg-pill" onClick={() => setEditing(true)}>
                   <Pencil className="size-3.5" /> Edit
                 </Button>
               )}
-              <Button size="sm" className="min-h-9 bg-white text-slate-900 hover:bg-neutral-200" disabled={running || !draft.trim()} onClick={() => void run()}>
+              <Button variant="secondary" size="sm" className="min-h-9" disabled={running || !draft.trim()} onClick={() => void run()}>
                 {running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />} Run
               </Button>
             </span>
@@ -100,12 +100,12 @@ export function CodePad({ language, code, output, practice }: { language: string
               height={Math.min(460, Math.max(180, 36 + 19 * code.split("\n").length))} />
           : <pre tabIndex={0} aria-label="Example code" className={block}><code>{draft}</code></pre>}
         {(shown || result) && (
-          <div className="border-t border-white/10" aria-live="polite">
-            <p className="px-4 pt-3 text-xs text-neutral-300">
+          <div className="border-t border-edge" aria-live="polite">
+            <p className="px-4 pt-3 text-xs text-body">
               Output{result && ` · ${result.execution_time_ms} ms${result.in_browser ? ", in your browser" : ""}`}
             </p>
             <pre tabIndex={0} aria-label="Output" className={block}><code>{shown || (result?.stderr ? "" : "The program printed nothing.")}</code>
-              {result?.stderr && <code className="block whitespace-pre-wrap text-red-300">{result.stderr}</code>}</pre>
+              {result?.stderr && <code className="block whitespace-pre-wrap text-red-800">{result.stderr}</code>}</pre>
           </div>
         )}
       </div>

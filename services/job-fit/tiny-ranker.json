@@ -1,0 +1,7 @@
+{
+  "model": "tiny",
+  "positive": 3857,
+  "negatives": 11571,
+  "training_sha256": "af24cab1412adc0c2ef916c10954fb27dcb0ce1c3b721f815f34fe5b03cc2c33",
+  "cross_weight": 0.028958733332666405
+}

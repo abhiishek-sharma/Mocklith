@@ -1,0 +1,86 @@
+{
+  "snapshot": {
+    "received": 2714,
+    "short_or_language": 57,
+    "duplicate": 520,
+    "distinct": 2137,
+    "employers": 50,
+    "by_source": {
+      "recruitee": 28,
+      "workable": 1510,
+      "smartrecruiters": 599
+    },
+    "multi_skill": 1347,
+    "duties": 1943,
+    "rich": 1223,
+    "years": 1227,
+    "mandatory_skills": 12,
+    "same_text_as_snapshot": 0,
+    "outside_reserved_rich": 85,
+    "outside_reserved_rich_single_role": 2,
+    "single_role": {
+      "Recruiting": 25,
+      "Sales": 88,
+      "Machine learning": 30,
+      "Backend": 27,
+      "QA": 19,
+      "Frontend": 7,
+      "DevOps": 50,
+      "Product design": 10,
+      "Security": 27,
+      "Data analysis": 7
+    },
+    "rich_single_role": {
+      "Recruiting": 19,
+      "Sales": 73,
+      "Machine learning": 29,
+      "Backend": 26,
+      "QA": 16,
+      "Frontend": 7,
+      "DevOps": 42,
+      "Product design": 9,
+      "Security": 24,
+      "Data analysis": 7
+    }
+  },
+  "historical": {
+    "received": 27665,
+    "short_or_language": 2387,
+    "duplicate": 1965,
+    "distinct": 23313,
+    "employers": 3598,
+    "by_source": {
+      "djinni_recruitment_dataset_hf": 5140,
+      "hackernews_who_is_hiring": 3215,
+      "motherduck_job_postings": 14958
+    },
+    "multi_skill": 21177,
+    "duties": 12110,
+    "rich": 11519,
+    "years": 10028,
+    "mandatory_skills": 160,
+    "same_text_as_snapshot": 0,
+    "outside_reserved_rich": 2977,
+    "outside_reserved_rich_single_role": 1059,
+    "single_role": {
+      "Frontend": 660,
+      "DevOps": 723,
+      "Backend": 568,
+      "QA": 342,
+      "Security": 104,
+      "Machine learning": 1133,
+      "Data analysis": 3406,
+      "Product design": 1
+    },
+    "rich_single_role": {
+      "Frontend": 281,
+      "DevOps": 400,
+      "Backend": 205,
+      "QA": 190,
+      "Security": 44,
+      "Machine learning": 605,
+      "Data analysis": 1682,
+      "Product design": 0
+    }
+  }
+}

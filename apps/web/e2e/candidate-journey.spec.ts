@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test("full candidate journey with mocked AI APIs and session recovery", async ({ page }) => {
+for (const hosted of [true, false]) {
+test(`full candidate journey with mocked AI and recovery · ${hosted ? "Quill" : "custom provider"}`, async ({ page }) => {
   let turnCounter = 0;
   let releaseOpeningQuestion!: () => void;
   const openingQuestion = new Promise<void>((resolve) => {
@@ -108,6 +109,7 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
       body: JSON.stringify({
         plan: {
           id: "plan-e2e-1",
+          opening_question: hosted ? "How do you design an idempotent payment API endpoint?" : "",
           role_title: "Senior Python Engineer",
           interview_type: "technical",
           intensity: "standard",
@@ -143,6 +145,7 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
     await openingQuestion;
     const req = route.request().postDataJSON();
     const state = req.state;
+    if (hosted) expect(state.interview_plan.opening_question).toContain("idempotent");
     state.status = "in_progress";
     state.current_question = "How do you design an idempotent payment API endpoint?";
     state.current_competency = "API Design";
@@ -168,7 +171,7 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
         state,
         interviewer_message: state.current_question,
         transition_action: "start",
-        meta: {
+        meta: hosted ? null : {
           config_id: "p1",
           provider_id: "openai",
           model: "gpt-4o-mini",
@@ -324,15 +327,23 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Practice for the role you want." })).toBeVisible();
 
-  // 2. Configure an AI provider
-  await page.goto("/settings/providers");
-  await page.getByLabel(/API Key/i).fill("sk-mock-e2e-key-12345");
-  await page.getByRole("button", { name: /Save Configuration/i }).click();
-  await expect(page.getByText(/Saved "OpenAI Primary" locally/i)).toBeVisible();
+  if (hosted) {
+    page.on("request", request => {
+      if (request.method() === "POST" && /api\/v1\/(analysis|interview|evaluation)\//.test(request.url())) {
+        expect(request.postDataJSON().provider_configs).toEqual([]);
+      }
+    });
+  } else {
+    // 2. Configure an AI provider
+    await page.goto("/settings/providers");
+    await page.getByLabel(/API Key/i).fill("sk-mock-e2e-key-12345");
+    await page.getByRole("button", { name: /Save Configuration/i }).click();
+    await expect(page.getByText(/Saved "OpenAI Primary" locally/i)).toBeVisible();
 
-  // 3. Test the provider
-  await page.getByRole("button", { name: /^Test$/i }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Connected successfully" })).toBeVisible();
+    // 3. Test the provider
+    await page.getByRole("button", { name: /^Test$/i }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Connected successfully" })).toBeVisible();
+  }
 
   // 4. Submit a JD
   await page.goto("/interview/new");
@@ -355,25 +366,25 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
   await expect(page).toHaveURL(/\/interview\/[a-f0-9-]{36}$/, { timeout: 20_000 });
 
   // 8. Start interview
-  await expect(page.getByRole("status").filter({ hasText: "Clipboard ready" })).toBeVisible();
-  const quillPanel = page.getByRole("region", { name: "Quill interviewer" });
+  const quillPanel = page.getByRole("complementary", { name: "Quill interviewer" });
+  await expect(quillPanel.getByText(/Ready to start/)).toBeVisible();
   const desktopViewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 760 });
   await expect.poll(() => quillPanel.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expect(page.getByRole("button", { name: "Begin Interview" })).toBeVisible();
   if (desktopViewport) await page.setViewportSize(desktopViewport);
-  const figurine = page.locator('img[src*="interviewer-figurine"]');
+  const figurine = quillPanel.locator('img[src*="felt-bot"]');
   await expect.poll(() => figurine.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-  const canvas = page.locator("canvas").first();
+  const mascot = quillPanel.getByRole("button", { name: "Wave to Quill" });
+  await expect(mascot).toHaveAttribute("data-quill-controller", "rive");
   if (await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")))) {
-    await expect(canvas).toHaveAttribute("data-quill-renderer", "webgl");
-    await expect(figurine).toHaveCSS("visibility", "hidden");
-  } else {
-    await expect(figurine).toBeVisible();
+    await expect(mascot.locator("canvas")).toHaveAttribute("data-quill-renderer", "webgl");
   }
   await page.getByRole("button", { name: /Begin Interview/i }).click();
   try {
-    await expect(page.getByRole("status").filter({ hasText: "Picking the first question" })).toBeVisible();
+    await expect(quillPanel.getByText("I’m reviewing your answer.")).toBeVisible();
+    await expect(mascot).toHaveAttribute("data-quill-state", "thinking");
   } finally {
     releaseOpeningQuestion();
   }
@@ -381,12 +392,15 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
     page.getByText(/How do you design an idempotent payment API endpoint\?/i),
   ).toBeVisible();
 
-  await expect(page.getByRole("status").filter({ hasText: "Over to you" })).toBeVisible();
+  await expect(quillPanel.getByText("Pick a hint if you need a way into the question.")).toBeVisible();
   const transcript = page.getByRole("heading", { name: "Interview Transcript" });
   const transcriptBounds = await transcript.boundingBox();
   const quillBounds = await quillPanel.boundingBox();
   expect(quillBounds?.x).toBeGreaterThan(transcriptBounds?.x ?? Infinity);
-  await expect(quillPanel.locator("..")).toHaveCSS("position", "sticky");
+  await expect(quillPanel).toHaveCSS("position", "sticky");
+  await page.getByRole("button", { name: "Trade-offs", exact: true }).click();
+  await expect(quillPanel.getByText(/Name one trade-off/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trade-offs", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // 9. Answer question & 10. Receive follow-up
   await page
@@ -412,18 +426,20 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
     .fill("Use a unique index with atomic insert and row lock.");
   await page.getByRole("button", { name: /Submit Answer/i }).click();
   await expect(page.getByText(/Interview Completed/i)).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "That’s a wrap" })).toBeVisible();
-  const lostContext = await canvas.evaluate((element: HTMLCanvasElement) => {
-    if (!element.dataset.quillRenderer) return false;
-    const extension = element.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-    extension?.loseContext();
-    return Boolean(extension);
-  });
-  if (lostContext) await expect(figurine).toBeVisible();
+  await expect(quillPanel.getByText(/You made it through/)).toBeVisible();
+  await expect(mascot).toHaveAttribute("data-quill-state", "celebrating");
 
-  // 12. Generate report
+  // 12. Generate feedback in the drawer and reopen it as a full report.
+  await page.getByRole("button", { name: "Open feedback" }).click();
+  const drawer = page.getByRole("dialog", { name: "Interview feedback" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Generate full feedback" }).click();
+  await expect(drawer.getByRole("img", { name: "Interview score: 86%" })).toBeVisible();
+  await drawer.getByText("Example of a stronger answer", { exact: true }).click();
+  await expect(drawer.locator("details[open]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   await page.getByRole("link", { name: /Generate & View Evaluation Report/i }).click();
-  await page.getByRole("button", { name: /Generate Evaluation Report/i }).click();
   await expect(page.getByText("86/100").first()).toBeVisible();
   await expect(page.getByText("Strong Hire")).toBeVisible();
 
@@ -432,4 +448,13 @@ test("full candidate journey with mocked AI APIs and session recovery", async ({
   await page.getByRole("button", { name: /Export JSON/i }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toContain("mocklith-report-");
+  if (hosted) {
+    await page.goto("/dashboard");
+    const hub = page.getByRole("region", { name: "Your job search" });
+    await expect(hub.getByText("Practice RFC idempotency draft details")).toBeVisible();
+    await hub.getByRole("link", { name: "Open your feedback" }).click();
+    await expect(page.getByText("86/100").first()).toBeVisible();
+  }
 });
+
+}

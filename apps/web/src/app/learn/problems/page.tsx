@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { BackLink, Loading, MarkIcon } from "@/components/learn/parts";
 import { Progress } from "@/components/ui/feedback";
 import { type Catalog, countDone, levelNames, LEVELS, problemKey, type Topic, useCurriculum } from "@/lib/learn";
@@ -70,9 +70,9 @@ function Problems({ topics }: { topics: Topic[] }) {
 export default function ProblemsPage() {
   const { data, error, retry } = useCurriculum<Catalog>("curriculum");
   return (
-    <AppShell title="DSA problems" subtitle="The patterns interviewers use most. Write one function, then run the tests."
+    <WorkspacePage guidance="Choose a pattern, try the problem, and use the tests to check your answer." title="DSA problems" subtitle="The patterns interviewers use most. Write one function, then run the tests."
       back={<BackLink href="/learn">Learn</BackLink>}>
       {data ? <Problems topics={data.topics} /> : <Loading error={error} retry={retry} />}
-    </AppShell>
+    </WorkspacePage>
   );
 }

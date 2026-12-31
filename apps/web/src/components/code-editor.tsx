@@ -8,7 +8,7 @@ import { readBrandColor } from "@/lib/theme";
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-40 items-center justify-center bg-neutral-900 text-xs text-slate-300">
+    <div className="flex h-40 items-center justify-center bg-sand text-xs text-body">
       Loading the editor…
     </div>
   ),
@@ -40,7 +40,7 @@ export function CodeEditor({ language, code, onChange, height = 320 }: {
     return (
       <Textarea
         aria-label="Code editor"
-        className="block rounded-none border-0 bg-neutral-900 font-mono text-neutral-100 hover:border-0 focus-visible:bg-neutral-900 sm:text-[13px]"
+        className="block rounded-none border-0 bg-sand font-mono text-ink hover:border-0 focus-visible:bg-sand sm:text-[13px]"
         style={{ height }}
         spellCheck={false}
         value={code}
@@ -55,26 +55,27 @@ export function CodeEditor({ language, code, onChange, height = 320 }: {
       language={language}
       theme="mocklith"
       beforeMount={(monaco) => {
-        const brand = readBrandColor();
+        const styles = getComputedStyle(document.documentElement);
+        const token = (name: string) => styles.getPropertyValue(`--color-${name}`).trim();
         monaco.editor.defineTheme("mocklith", {
-          base: "vs-dark",
-          inherit: false,
+          base: "vs",
+          inherit: true,
           rules: [
-            { token: "comment", foreground: "a3a3a3" },
-            { token: "keyword", foreground: "e5e5e5", fontStyle: "bold" },
-            { token: "number", foreground: "d9bd87" },
-            { token: "string", foreground: "a6bf9c" },
-            { token: "type", foreground: "d4d4d4", fontStyle: "italic" },
+            { token: "comment", foreground: "525b56" },
+            { token: "keyword", foreground: "1c4532", fontStyle: "bold" },
+            { token: "number", foreground: "874423" },
+            { token: "string", foreground: "365b31" },
+            { token: "type", foreground: "284d41" },
           ],
           colors: {
-            "editor.background": "#202020",
-            "editor.foreground": "#f5f5f5",
-            "editorLineNumber.foreground": "#9a9a9a",
-            "editor.selectionBackground": brand,
-            "editor.inactiveSelectionBackground": "#404040",
-            "editorSuggestWidget.selectedBackground": brand,
-            "editorSuggestWidget.highlightForeground": "#f5f5f5",
-            focusBorder: "#f5f5f5",
+            "editor.background": token("sand"),
+            "editor.foreground": token("ink"),
+            "editorLineNumber.foreground": token("body"),
+            "editor.selectionBackground": token("pill"),
+            "editor.inactiveSelectionBackground": token("edge"),
+            "editorSuggestWidget.selectedBackground": token("pill"),
+            "editorSuggestWidget.highlightForeground": readBrandColor(),
+            focusBorder: readBrandColor(),
           },
         });
       }}
@@ -84,6 +85,7 @@ export function CodeEditor({ language, code, onChange, height = 320 }: {
       options={{
         minimap: { enabled: false },
         fontSize: 13,
+        fontFamily: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace',
         scrollBeyondLastLine: false,
         automaticLayout: true,
         renderFinalNewline: "on",

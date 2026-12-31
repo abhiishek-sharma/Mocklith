@@ -12,6 +12,7 @@ import httpx
 
 from app.providers.capabilities import classify_http_error, get_provider_capabilities
 from app.providers.errors import ProviderError
+from app.providers.hosted import LIVE_CONTEXT, HostedModel, hosted_endpoint, live_keep_alive
 from app.providers.network import provider_client
 from app.providers.schemas import ChatMessage, ErrorCategory, RuntimeProviderConfig
 
@@ -103,6 +104,9 @@ class BaseProviderAdapter(ABC):
 
 
 def _client(config: RuntimeProviderConfig, timeout: httpx.Timeout | float) -> httpx.AsyncClient:
+    if isinstance(config, HostedModel):
+        # Never send user data or private inference requests via environment proxies.
+        return httpx.AsyncClient(timeout=timeout, verify=_SSL_CONTEXT, trust_env=False)
     return provider_client(config.base_url, timeout=timeout, verify=_SSL_CONTEXT)
 
 
@@ -274,6 +278,40 @@ class OpenAICompatibleAdapter(BaseProviderAdapter):
         timeout_seconds: float | None = None,
     ) -> str:
         caps = get_provider_capabilities(config.provider_id)
+        if isinstance(config, HostedModel):
+            # Use Ollama's native schema constraint and explicitly disable thinking.
+            with hosted_endpoint(config) as base:
+                data = await _post_json(
+                    config,
+                    base.removesuffix("/v1") + "/api/chat",
+                    {},
+                    {
+                        "model": config.selected_model,
+                        "messages": [m.model_dump() for m in messages],
+                        "stream": False,
+                        **(
+                            {"keep_alive": live_keep_alive()}
+                            if config.live or config.compact
+                            else {}
+                        ),
+                        "think": False,
+                        "format": output_schema or ("json" if json_mode else ""),
+                        "options": {
+                            "temperature": temperature,
+                            **({"stop": ["?"]} if config.live else {}),
+                            "num_ctx": LIVE_CONTEXT if config.live or config.compact else 12288,
+                            "num_predict": min(max_tokens, 6000),
+                        },
+                    },
+                    timeout_seconds,
+                )
+            if data.get("done_reason") == "length":
+                raise TruncatedOutputError
+            message = data.get("message")
+            answer = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(answer, str) or not answer.strip():
+                raise ProviderError("Quill returned an empty answer.", category="invalid_output")
+            return answer
         local = config.provider_id == "ollama"
         local_qwen = local and config.selected_model.startswith("qwen3.5:")
         groq_qwen = config.provider_id == "groq" and config.selected_model == GROQ_QWEN_MODEL

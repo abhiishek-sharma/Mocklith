@@ -1,7 +1,11 @@
-import { createHash } from "node:crypto";
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { normalizeRecruiteeOffer, readRecruiteeXml, type RecruiteeOffer } from "./startup-job-feeds";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { inflateRawSync } from "node:zlib";
 import { z } from "zod";
-import { jobBoards, type JobBoard } from "@/lib/job-boards";
+import { boardKey, loadEmployerRegistry, type JobBoard } from "@/lib/job-boards";
+import { EmployerIndex, employerTick, type BoardClaim } from "./employer-index";
 import { countryCode, countryName } from "@/lib/job-eligibility";
 import { employerSource, type JobPosting } from "@/lib/job-search";
 import { annualSalary, dateValue, decodeCharacters, normalizePosting, secureListingLink } from "./job-posting";
@@ -18,7 +22,7 @@ const greenhouseJob = z.object({
   application_deadline: z.string().nullish(),
 });
 const ashbyOrigin = ["https://jobs.ashbyhq.com"];
-const leverOrigin = ["https://jobs.lever.co"];
+const leverOrigin = ["https://jobs.lever.co", "https://jobs.eu.lever.co"];
 const workableOrigin = ["https://apply.workable.com"];
 const smartRecruitersOrigin = ["https://jobs.smartrecruiters.com"];
 const workableJob = z.object({
@@ -34,6 +38,7 @@ const smartRecruitersFeed = z.object({ content: z.array(z.unknown()), totalFound
 const smartRecruitersJob = z.object({
   id: z.string().regex(/^\d+$/), name: z.string(), releasedDate: z.string().nullish(),
   visibility: z.string().nullish(),
+  jobAd: z.object({ sections: z.record(z.string(), z.unknown()) }).nullish().catch(undefined),
   location: z.object({
     city: z.string().nullish(), country: z.string().nullish(), fullLocation: z.string().nullish(),
     remote: z.boolean().nullish(), hybrid: z.boolean().nullish(),
@@ -70,6 +75,8 @@ const leverJob = z.object({
   workplaceType: z.string().nullish(),
   country: z.string().nullish(),
   descriptionPlain: z.string().nullish(),
+  description: z.string().nullish(),
+  additional: z.string().nullish(),
   lists: z.array(z.object({ text: z.string(), content: z.string() })).nullish(),
   additionalPlain: z.string().nullish(),
   createdAt: z.number().nullish(),
@@ -83,25 +90,59 @@ const leverJob = z.object({
   }).nullish(),
 });
 
+// A vendor can supply an employer-owned application URL. Ignore generic careers pages.
+function employerApplication(url: URL): boolean {
+  if (["gh_jid", "jobId", "job_id", "postingId"].some((field) => Boolean(url.searchParams.get(field)))) return true;
+  const path = url.pathname.split("/").filter(Boolean);
+  return path.length >= 2 && !/^(?:careers?|jobs?|openings|search|positions|login)$/i.test(path.at(-1) ?? "");
+}
+
+function hostedApplication(value: string, applyUrl: string | null | undefined, origins: string[], slug: string, suffix: string) {
+  const listingLink = secureListingLink(value);
+  if (!listingLink) return;
+  const listing = new URL(listingLink);
+  const segments = listing.pathname.split("/").filter(Boolean);
+  if (!origins.includes(listing.origin) || segments.length !== 2 || segments[0].toLowerCase() !== slug.toLowerCase()) return;
+  const application = new URL(listing);
+  application.pathname = `/${segments.join("/")}/${suffix}`;
+  application.hash = "";
+  const reported = secureListingLink(applyUrl);
+  if (reported) {
+    const target = new URL(reported);
+    const knownPlatform = [...greenhouseOrigins, ...ashbyOrigin, ...leverOrigin].includes(target.origin);
+    if (origins.includes(target.origin) && target.pathname.replace(/\/$/, "") === application.pathname) return reported;
+    if (!knownPlatform && employerApplication(target)) return reported;
+  }
+  return application.href;
+}
+
 function readGreenhouse(raw: unknown, { slug, employer }: JobBoard): JobPosting[] {
   const parsed = greenhouseJob.safeParse(raw);
   if (!parsed.success) return [];
   const job = parsed.data;
-  // Some employers, such as Stripe, show their Greenhouse jobs on their own site and link there.
-  const ownSite = greenhouseOrigins.includes(new URL(job.absolute_url).origin) ? undefined : secureListingLink(job.absolute_url);
-  const listing = ownSite ? `${greenhouseOrigins[0]}/${slug}/jobs/${job.id}` : job.absolute_url;
-  return normalizePosting(employerSource, greenhouseOrigins, listing, {
+  const url = secureListingLink(job.absolute_url);
+  const published = url ? new URL(url) : undefined;
+  const path = `/${slug}/jobs/${job.id}`;
+  const hosted = published && greenhouseOrigins.includes(published.origin) && published.pathname.replace(/\/$/, "").toLowerCase() === path.toLowerCase()
+    ? published : new URL(path, greenhouseOrigins[0]);
+  const ownSite = published && ![...greenhouseOrigins, ...ashbyOrigin, ...leverOrigin].includes(published.origin) &&
+    employerApplication(published) ? published.href : undefined;
+  const application = new URL(hosted);
+  application.hash = "application-form";
+  return normalizePosting(employerSource, greenhouseOrigins, hosted.href, {
     title: job.title, board: employer, locations: job.location?.name ? [job.location.name] : [],
     workplaceType: "", annualSalaries: [], publishedAt: dateValue(job.first_published),
     expiresAt: dateValue(job.application_deadline),
   }, decodeCharacters(job.content ?? ""))
-    .map((posting) => ({ ...posting, jobUrl: ownSite ?? posting.jobUrl, applyUrl: ownSite ?? posting.applyUrl }));
+    .map((posting) => ({ ...posting, jobUrl: ownSite ?? posting.jobUrl, applyUrl: ownSite ?? application.href }));
 }
 
-function readAshby(raw: unknown, { employer }: JobBoard): JobPosting[] {
+function readAshby(raw: unknown, { employer, slug }: JobBoard): JobPosting[] {
   const parsed = ashbyJob.safeParse(raw);
   if (!parsed.success || !parsed.data.isListed) return [];
   const job = parsed.data;
+  const applyUrl = hostedApplication(job.jobUrl, job.applyUrl, ashbyOrigin, slug, "application");
+  if (!applyUrl) return [];
   const places = [job, ...(job.secondaryLocations ?? [])];
   const locations = places.flatMap(({ location, address }) => {
     const country = address?.postalAddress?.addressCountry;
@@ -125,17 +166,19 @@ function readAshby(raw: unknown, { employer }: JobBoard): JobPosting[] {
     annualSalaries: (job.compensation?.summaryComponents ?? []).flatMap((part) =>
       part.compensationType === "Salary" ? annualSalary(part.interval, part.currencyCode, part.minValue, part.maxValue) : []),
     publishedAt: dateValue(job.publishedAt),
-  }, job.descriptionPlain || job.descriptionHtml, remoteCountries.length ? remoteCountries : undefined, job.applyUrl)
-    .map((posting) => ({ ...posting, marketLocations: posting.locations }));
+  }, job.descriptionPlain?.trim() || job.descriptionHtml, remoteCountries.length ? remoteCountries : undefined)
+    .map((posting) => ({ ...posting, applyUrl, marketLocations: posting.locations }));
 }
 
-function readLever(raw: unknown, { employer }: JobBoard): JobPosting[] {
+function readLever(raw: unknown, { employer, slug }: JobBoard): JobPosting[] {
   const parsed = leverJob.safeParse(raw);
   if (!parsed.success) return [];
   const job = parsed.data;
+  const applyUrl = hostedApplication(job.hostedUrl, job.applyUrl, leverOrigin, slug, "apply");
+  if (!applyUrl) return [];
   const places = job.categories?.allLocations?.length ? job.categories.allLocations : [job.categories?.location ?? ""];
   const salary = job.salaryRange;
-  const description = [job.descriptionPlain, ...(job.lists ?? []).map(({ text, content }) => `${text}\n${content}`), job.additionalPlain]
+  const description = [job.descriptionPlain?.trim() || job.description, ...(job.lists ?? []).map(({ text, content }) => `${text}\n${content}`), job.additionalPlain?.trim() || job.additional]
     .filter(Boolean).join("\n\n");
   return normalizePosting(employerSource, leverOrigin, job.hostedUrl, {
     title: job.text,
@@ -144,7 +187,7 @@ function readLever(raw: unknown, { employer }: JobBoard): JobPosting[] {
     workplaceType: job.workplaceType ?? "",
     annualSalaries: salary ? annualSalary(salary.interval, salary.currency, salary.min, salary.max) : [],
     publishedAt: job.createdAt && job.createdAt > 0 ? job.createdAt : undefined,
-  }, description, undefined, job.applyUrl);
+  }, description).map((posting) => ({ ...posting, applyUrl }));
 }
 
 function readWorkable(raw: unknown, { employer }: JobBoard): JobPosting[] {
@@ -163,13 +206,17 @@ function readWorkable(raw: unknown, { employer }: JobBoard): JobPosting[] {
 function readSmartRecruiters(raw: unknown, { slug, employer }: JobBoard): JobPosting[] {
   const parsed = smartRecruitersJob.safeParse(raw);
   if (!parsed.success || (parsed.data.visibility && parsed.data.visibility !== "PUBLIC")) return [];
-  const { id, name, releasedDate, location } = parsed.data;
+  const { id, name, releasedDate, location, jobAd } = parsed.data;
+  const description = ["jobDescription", "qualifications", "additionalInformation"].flatMap(key => {
+    const section = jobAd?.sections[key];
+    return section && typeof section === "object" && "text" in section && typeof section.text === "string" ? [section.text] : [];
+  }).join("\n");
   const place = location?.fullLocation || [location?.city, countryName(location?.country ?? "")].filter(Boolean).join(", ");
   return normalizePosting(employerSource, smartRecruitersOrigin, `https://jobs.smartrecruiters.com/${slug}/${id}`, {
     title: name, board: employer, locations: place ? [place] : [],
     workplaceType: location?.hybrid ? "Hybrid" : location?.remote ? "Remote" : "",
     annualSalaries: [], publishedAt: dateValue(releasedDate),
-  });
+  }, description);
 }
 
 type Page = { jobs: unknown[]; next?: number };
@@ -195,6 +242,11 @@ const systems: Record<JobBoard["system"], System> = {
     page: ({ slug }) => new URL(`https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`),
     list: (body) => jobsFeed.parse(body), read: readWorkable,
   },
+  recruitee: {
+    page: ({ slug }) => new URL(`https://${slug}.recruitee.com/api/feeds/offers.xml`),
+    list: (body) => ({ jobs: readRecruiteeXml(z.string().parse(body)) }),
+    read: (body, { slug, employer }) => normalizeRecruiteeOffer(body as RecruiteeOffer, employer, `https://${slug}.recruitee.com`),
+  },
   smartrecruiters: {
     page: ({ slug, indiaOnly }, offset) => new URL(
       `https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100&offset=${offset}${indiaOnly ? "&country=in" : ""}`),
@@ -207,55 +259,50 @@ const systems: Record<JobBoard["system"], System> = {
   },
 };
 
-const minute = 60_000;
-const recheckAfter = 30 * minute;
-// Without a fresh answer, a career page's jobs are dropped rather than shown after they may have closed.
-const keepUnconfirmed = 2 * 60 * minute;
 const maximumPages = 10;
-const boardsAtOnce = 12;
-const boardsPerHost = 4;
 
-type BoardState = {
-  /** Jobs by a hash of what the employer sent, so an unchanged job is read only once. */
-  jobs: Map<string, JobPosting[]>;
-  /** False when the page has more jobs than were read, so a missing job may still be open. */
-  complete: boolean;
-  confirmedAt: number;
-  nextCheckAt: number;
-  failures: number;
-  etag?: string;
-  request?: Promise<void>;
+type EmployerRuntime = {
+  index: EmployerIndex;
+  boards: Map<string, JobBoard>;
+  timer?: NodeJS.Timeout;
+  refresh?: Promise<void>;
 };
-type EmployerStore = { boards: Map<string, BoardState>; waitUntil: Map<string, number>; refresh?: Promise<void> };
-// Next.js can load this module once for pages and once for the job watch. Both use the same jobs.
-const runtime = globalThis as typeof globalThis & { mocklithEmployerJobs?: EmployerStore };
+// Instrumentation and routes may be bundled separately in the same Next.js worker.
+const runtime = globalThis as typeof globalThis & { mocklithEmployerIndex?: EmployerRuntime };
 
-function employerStore(): EmployerStore {
-  return runtime.mocklithEmployerJobs ??= { boards: new Map(), waitUntil: new Map() };
+function employerRuntime(): EmployerRuntime {
+  if (runtime.mocklithEmployerIndex) return runtime.mocklithEmployerIndex;
+  const boards = loadEmployerRegistry();
+  const directory = process.env.MOCKLITH_DATA_DIR || join(homedir(), ".mocklith");
+  mkdirSync(directory, { recursive: true });
+  const index = new EmployerIndex(join(directory, "employer-jobs.sqlite"));
+  try {
+    index.syncBoards(boards, Date.now());
+  } catch (error) {
+    index.close();
+    throw error;
+  }
+  return runtime.mocklithEmployerIndex = { index, boards: new Map(boards.map((board) => [boardKey(board), board])) };
 }
 
-/** Forget every job that was read. For tests. */
-export function resetEmployerJobs() {
-  runtime.mocklithEmployerJobs = undefined;
-}
-
-const boardKey = ({ system, slug }: JobBoard) => `${system}:${slug}`;
-const boardHost = (board: JobBoard) => systems[board.system].page(board, 0).host;
-
-/** Descriptions of thousands of jobs are kept packed, and opened for the few that are shown. */
-function pack(job: JobPosting): JobPosting {
-  const { description, ...rest } = job;
-  // A copy of its own size, because zlib answers with a much larger buffer.
-  return description ? { ...rest, packedDescription: new Uint8Array(deflateRawSync(description)) } : rest;
+export async function resetEmployerJobs() {
+  const worker = runtime.mocklithEmployerIndex;
+  if (!worker) return;
+  clearInterval(worker.timer);
+  await worker.refresh;
+  worker.index.close();
+  runtime.mocklithEmployerIndex = undefined;
 }
 
 export function openDescription(job: JobPosting): JobPosting {
-  const { packedDescription, ...rest } = job;
-  return packedDescription ? { ...rest, description: inflateRawSync(packedDescription).toString("utf8") } : rest;
+  const { employerBoardKey, ...posting } = job;
+  if (!employerBoardKey) return posting;
+  const packed = employerRuntime().index.description(employerBoardKey, job.id);
+  return packed ? { ...posting, description: inflateRawSync(packed).toString("utf8") } : posting;
 }
 
 class BoardError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly offset: number, readonly retryAt?: number) {
     super(`Career page returned ${status}`);
   }
 }
@@ -265,28 +312,32 @@ async function readPage(board: JobBoard, offset: number, signal: AbortSignal, et
   const response = await fetch(url, {
     signal, redirect: "error", cache: "no-store", headers: etag ? { "If-None-Match": etag } : undefined,
   });
-  if (response.status === 304) return { unchanged: true as const };
+  if (response.status === 304 && etag) return { unchanged: true as const };
   if (response.status === 429) {
     const retry = response.headers.get("retry-after");
-    const retryAt = retry && /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry ?? "");
-    employerStore().waitUntil.set(url.host, Math.max(retryAt || 0, Date.now() + minute));
+    const now = Date.now();
+    const retryAt = retry && /^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry ?? "");
+    throw new BoardError(429, offset, Math.max(Number.isFinite(retryAt) ? retryAt : 0, now + 60_000));
   }
-  if (!response.ok) throw new BoardError(response.status);
-  return { unchanged: false as const, etag: response.headers.get("etag") ?? undefined, page: systems[board.system].list(await response.json(), offset) };
+  if (!response.ok) throw new BoardError(response.status, offset);
+  return {
+    unchanged: false as const,
+    etag: response.headers.get("etag") ?? undefined,
+    page: systems[board.system].list(board.system === "recruitee" ? await response.text() : await response.json(), offset),
+  };
 }
 
-async function readBoard(board: JobBoard, state: BoardState) {
+async function readBoard(board: JobBoard, previousEtag: string | null) {
   const signal = AbortSignal.timeout(30_000);
-  const jobs = new Map<string, JobPosting[]>();
+  const jobs = new Map<string, JobPosting>();
   let etag: string | undefined;
   let offset: number | undefined = 0;
   let pausedAt = performance.now();
   for (let count = 0; offset !== undefined && count < maximumPages; count++) {
-    const answer = await readPage(board, offset, signal, count ? undefined : state.etag);
-    if (answer.unchanged) return;
+    const answer = await readPage(board, offset, signal, count ? undefined : previousEtag ?? undefined);
+    if (answer.unchanged) return { unchanged: true as const };
     for (const raw of answer.page.jobs) {
-      const hash = createHash("sha1").update(JSON.stringify(raw)).digest("base64");
-      jobs.set(hash, state.jobs.get(hash) ?? systems[board.system].read(raw, board).map(pack));
+      for (const job of systems[board.system].read(raw, board)) jobs.set(job.id, job);
       // Reading a long career page must not hold up other requests.
       if (performance.now() - pausedAt > 15) {
         await new Promise((resolve) => setImmediate(resolve));
@@ -296,110 +347,95 @@ async function readBoard(board: JobBoard, state: BoardState) {
     offset = answer.page.next;
     if (!count && offset === undefined) etag = answer.etag;
   }
-  Object.assign(state, { jobs, etag, complete: offset === undefined });
+  return { jobs: [...jobs.values()], etag, complete: offset === undefined };
 }
 
-function boardState(board: JobBoard): BoardState {
-  const { boards } = employerStore();
-  const state = boards.get(boardKey(board)) ?? { jobs: new Map(), complete: false, confirmedAt: 0, nextCheckAt: 0, failures: 0 };
-  boards.set(boardKey(board), state);
-  return state;
-}
-
-function checkBoard(board: JobBoard): Promise<void> {
-  const state = boardState(board);
-  return state.request ??= readBoard(board, state).then(() => {
-    Object.assign(state, { confirmedAt: Date.now(), nextCheckAt: Date.now() + recheckAfter, failures: 0 });
-  }, (error: unknown) => {
-    const gone = error instanceof BoardError && (error.status === 404 || error.status === 410);
-    state.failures += 1;
-    state.nextCheckAt = Date.now() + (gone ? 24 * 60 * minute : Math.min(6 * 60, 2 ** state.failures) * minute);
-    if (gone) Object.assign(state, { jobs: new Map(), complete: true, confirmedAt: Date.now(), etag: undefined });
-    else if (Date.now() - state.confirmedAt > keepUnconfirmed) Object.assign(state, { jobs: new Map(), etag: undefined });
-  }).finally(() => { state.request = undefined; });
-}
-
-async function refreshEmployers() {
-  const { boards, waitUntil } = employerStore();
-  const waiting = jobBoards.filter((board) => (boards.get(boardKey(board))?.nextCheckAt ?? 0) <= Date.now());
-  // Take the hiring systems in turn, so one slow system does not hold back the others.
-  const order = new Map<string, number>();
-  const queue = waiting.map((board) => {
-    const place = order.get(board.system) ?? 0;
-    order.set(board.system, place + 1);
-    return { board, place };
-  }).sort((left, right) => left.place - right.place).map(({ board }) => board);
-  const busy = new Map<string, number>();
-  await new Promise<void>((resolve) => {
-    let running = 0;
-    const startNext = () => {
-      while (running < boardsAtOnce) {
-        const index = queue.findIndex((board) => (busy.get(boardHost(board)) ?? 0) < boardsPerHost);
-        if (index === -1) break;
-        const [board] = queue.splice(index, 1);
-        const host = boardHost(board);
-        const retryAt = waitUntil.get(host) ?? 0;
-        if (retryAt > Date.now()) {
-          boardState(board).nextCheckAt = retryAt;
-          continue;
-        }
-        running += 1;
-        busy.set(host, (busy.get(host) ?? 0) + 1);
-        void checkBoard(board).finally(() => {
-          running -= 1;
-          busy.set(host, (busy.get(host) ?? 1) - 1);
-          startNext();
-        });
-      }
-      if (!running) resolve();
-    };
-    startNext();
+async function checkBoard(index: EmployerIndex, board: JobBoard, claim: BoardClaim) {
+  const result = await readBoard(board, claim.etag).catch((error: unknown) => {
+    if (error instanceof BoardError && !error.offset && (error.status === 404 || error.status === 410)) {
+      return { jobs: [], complete: true };
+    }
+    return { failed: true as const, retryAt: error instanceof BoardError ? error.retryAt : undefined };
   });
+  index.finish(board, claim, result, Date.now());
+}
+
+export function refreshEmployerJobs(): Promise<void> {
+  const worker = employerRuntime();
+  if (worker.refresh) return worker.refresh;
+  const claims = worker.index.claim(Date.now());
+  worker.refresh = Promise.allSettled(claims.map((claim) => {
+    const board = worker.boards.get(claim.id);
+    if (board) return checkBoard(worker.index, board, claim);
+  })).then((results) => {
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
+  }).finally(() => { worker.refresh = undefined; });
+  return worker.refresh;
+}
+
+export function startEmployerJobIndex() {
+  const worker = employerRuntime();
+  if (worker.timer) return;
+  const tick = () => {
+    void Promise.resolve().then(refreshEmployerJobs).catch((error: unknown) => {
+      console.warn("Mocklith could not refresh its employer job index.", error);
+    });
+  };
+  worker.timer = setInterval(tick, employerTick).unref();
+  tick();
 }
 
 export interface EmployerJobs {
   jobs: JobPosting[];
-  /** Career pages that answered, out of all of them. */
+  /** Career pages that answered recently, out of all of them. */
   read: number;
   total: number;
-  /** True while career pages are still being read for the first time. */
+  /** True while some career pages are still waiting for their first check. */
   loading: boolean;
 }
 
-/** Jobs that are on employers' career pages now. Waits up to waitMs for pages that are still being read. */
-export async function getEmployerJobs(waitMs = Infinity): Promise<EmployerJobs> {
-  const store = employerStore();
-  if (!store.refresh) {
-    const refresh = refreshEmployers().finally(() => { store.refresh = undefined; });
-    store.refresh = refresh;
+/** Read the shared index. On first startup, optionally wait for the active background batch. */
+export async function getEmployerJobs(waitMs = 0, postedAfter?: number): Promise<EmployerJobs> {
+  startEmployerJobIndex();
+  const worker = employerRuntime();
+  if (waitMs > 0) {
+    // Startup schedules the first tick as a microtask.
+    await Promise.resolve();
+    if (worker.refresh && !worker.index.hasConfirmedBoards(Date.now())) {
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        if (waitMs === Infinity) await worker.refresh;
+        else await Promise.race([worker.refresh, new Promise((resolve) => { timer = setTimeout(resolve, waitMs); })]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
   }
-  if (waitMs === Infinity) await store.refresh;
-  else if (![...store.boards.values()].some(({ confirmedAt }) => confirmedAt)) {
-    let timer: NodeJS.Timeout | undefined;
-    await Promise.race([store.refresh, new Promise((resolve) => { timer = setTimeout(resolve, waitMs); })]);
-    clearTimeout(timer);
-  }
-  const states = [...store.boards.values()];
-  return {
-    jobs: states.flatMap(({ jobs }) => [...jobs.values()].flat()),
-    read: states.filter(({ jobs, confirmedAt }) => confirmedAt && jobs.size).length,
-    total: jobBoards.length,
-    loading: !!store.refresh && jobBoards.some((board) => !store.boards.get(boardKey(board))?.nextCheckAt),
-  };
+  return worker.index.snapshot(Date.now(), postedAfter);
 }
 
-/** Which of these saved jobs their employer has taken down. Jobs that can't be checked are left out. */
+/** Which saved jobs have disappeared from a confirmed, complete employer feed. */
 export async function findClosedJobs(saved: { id: string; board: string }[]): Promise<string[]> {
-  const store = employerStore();
-  const employers = new Map(saved.map(({ board }) => [board, jobBoards.filter(({ employer }) => employer === board)]));
-  await Promise.all([...new Set([...employers.values()].flat())]
-    .filter((board) => (store.boards.get(boardKey(board))?.nextCheckAt ?? 0) <= Date.now()).map(checkBoard));
+  if (!saved.length) return [];
+  const worker = employerRuntime();
+  const requested = new Set(saved.map(({ board }) => board));
+  const employers = new Map<string, JobBoard[]>();
+  for (const board of worker.boards.values()) {
+    if (!requested.has(board.employer)) continue;
+    const places = employers.get(board.employer) ?? [];
+    places.push(board);
+    employers.set(board.employer, places);
+  }
+  const seen = new Map<string, string[] | undefined>();
+  const now = Date.now();
   return saved.filter(({ id, board }) => {
     const places = employers.get(board) ?? [];
     return places.some((place) => jobAddresses(place).some((address) => id.startsWith(address))) && places.every((place) => {
-      const state = store.boards.get(boardKey(place));
-      return state?.complete && Date.now() - state.confirmedAt < keepUnconfirmed &&
-        ![...state.jobs.values()].flat().some((job) => lastPart(job.id) === lastPart(id));
+      const key = boardKey(place);
+      if (!seen.has(key)) seen.set(key, worker.index.listingsIfConfirmed(key, now));
+      const ids = seen.get(key);
+      return ids && !ids.some((listed) => lastPart(listed) === lastPart(id));
     });
   }).map(({ id }) => id);
 }
@@ -410,8 +446,9 @@ function jobAddresses({ system, slug }: JobBoard): string[] {
   switch (system) {
     case "greenhouse": return greenhouseOrigins.map((origin) => `${origin}/${slug}/`);
     case "ashby": return [`${ashbyOrigin[0]}/${slug}/`];
-    case "lever": return [`${leverOrigin[0]}/${slug}/`];
+    case "lever": return leverOrigin.map((origin) => `${origin}/${slug}/`);
     case "workable": return [`${workableOrigin[0]}/`];
+    case "recruitee": return [`https://${slug}.recruitee.com/`];
     case "smartrecruiters": return [`${smartRecruitersOrigin[0]}/${slug}/`];
   }
 }

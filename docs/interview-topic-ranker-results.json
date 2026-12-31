@@ -1,0 +1,452 @@
+{
+  "manifest": {
+    "seed": 27031,
+    "topics": 97,
+    "families": 10,
+    "train": {
+      "comparisons": 1000000,
+      "distinct_inputs": 48708,
+      "same_family": 392796,
+      "min_per_topic": 10309,
+      "max_per_topic": 10310,
+      "sha256": "d6dbe7a5464192ca948e96b69b0ec9d95c3296460b3ec890cf95134e3a7dd184"
+    },
+    "test": {
+      "comparisons": 9008,
+      "distinct_inputs": 902,
+      "same_family": 9008,
+      "min_per_topic": 25,
+      "max_per_topic": 196,
+      "sha256": "d2c2834085eda2debf7d5133ed6edb76c135e46cfbbdccdc7febad8167369596"
+    }
+  },
+  "training": {
+    "updates": 1000000,
+    "loss_per_100k": [
+      0.053337,
+      0.009328,
+      0.005926,
+      0.004482,
+      0.003693,
+      0.003232,
+      0.002922,
+      0.002703,
+      0.002567,
+      0.00247
+    ],
+    "topics": 97,
+    "parameters": 111727,
+    "bytes": 447798,
+    "sha256": "26ccbea1eb582cdbcd6c40e8cba9113c1cb2453ee67e7bc0e41852e98b212eeb"
+  },
+  "evaluation": {
+    "model_sha256": "26ccbea1eb582cdbcd6c40e8cba9113c1cb2453ee67e7bc0e41852e98b212eeb",
+    "lexical": {
+      "pairs": 9008,
+      "wins": 8460,
+      "ties": 270,
+      "inputs": 902,
+      "first_within_family": 658,
+      "first_among_97": 471,
+      "pair_win_pct": 93.92,
+      "first_within_family_pct": 72.95,
+      "first_among_97_pct": 52.22
+    },
+    "trained": {
+      "pairs": 9008,
+      "wins": 8640,
+      "ties": 0,
+      "inputs": 902,
+      "first_within_family": 752,
+      "first_among_97": 666,
+      "pair_win_pct": 95.91,
+      "first_within_family_pct": 83.37,
+      "first_among_97_pct": 73.84
+    },
+    "trained_by_family": {
+      "product": {
+        "first_within_family": 63,
+        "inputs": 72
+      },
+      "sales": {
+        "first_within_family": 161,
+        "inputs": 210
+      },
+      "software": {
+        "first_within_family": 124,
+        "inputs": 132
+      },
+      "data": {
+        "first_within_family": 74,
+        "inputs": 90
+      },
+      "quality": {
+        "first_within_family": 27,
+        "inputs": 42
+      },
+      "systems": {
+        "first_within_family": 64,
+        "inputs": 72
+      },
+      "engineering": {
+        "first_within_family": 64,
+        "inputs": 72
+      },
+      "operations": {
+        "first_within_family": 96,
+        "inputs": 110
+      },
+      "delivery": {
+        "first_within_family": 54,
+        "inputs": 72
+      },
+      "people": {
+        "first_within_family": 25,
+        "inputs": 30
+      }
+    }
+  },
+  "coverage": {
+    "counts": {
+      "duties": 97,
+      "eligible": 43,
+      "multiple_candidates": 47,
+      "first_default": 29,
+      "first_trained": 39
+    },
+    "changes": [
+      {
+        "target": "Customer research",
+        "before": "Process discovery",
+        "after": "Customer research"
+      },
+      {
+        "target": "Performance testing",
+        "before": "Service performance",
+        "after": "Load testing"
+      },
+      {
+        "target": "Application delivery",
+        "before": "Feature delivery",
+        "after": "Service reliability"
+      },
+      {
+        "target": "Project scope",
+        "before": "Project dependencies",
+        "after": "Project scope"
+      },
+      {
+        "target": "Account strategy",
+        "before": "Decision analysis",
+        "after": "Forecasting"
+      },
+      {
+        "target": "Caching",
+        "before": "Data modelling",
+        "after": "Caching"
+      },
+      {
+        "target": "Load testing",
+        "before": "Performance testing",
+        "after": "Load testing"
+      },
+      {
+        "target": "API contracts",
+        "before": "Interface evolution",
+        "after": "API contracts"
+      },
+      {
+        "target": "Reporting",
+        "before": "Analysis validation",
+        "after": "Reporting"
+      },
+      {
+        "target": "Model evaluation",
+        "before": "Model validation",
+        "after": "Model evaluation"
+      },
+      {
+        "target": "Forecasting",
+        "before": "Decision analysis",
+        "after": "Forecasting"
+      },
+      {
+        "target": "Project delivery",
+        "before": "Project dependencies",
+        "after": "Delivery planning"
+      },
+      {
+        "target": "Financial controls",
+        "before": "Process handoff",
+        "after": "Financial controls"
+      },
+      {
+        "target": "Compliance",
+        "before": "Security controls",
+        "after": "Compliance"
+      },
+      {
+        "target": "Embedded systems",
+        "before": "Device reliability",
+        "after": "Embedded systems"
+      },
+      {
+        "target": "Technical design",
+        "before": "Change control",
+        "after": "Test automation"
+      },
+      {
+        "target": "Coordination",
+        "before": "Evidence and reconciliation",
+        "after": "Acceptance"
+      },
+      {
+        "target": "Traceability",
+        "before": "Team handoff",
+        "after": "Acceptance"
+      },
+      {
+        "target": "Design assurance",
+        "before": "Process discovery",
+        "after": "Acceptance"
+      },
+      {
+        "target": "Scope and change",
+        "before": "Scope and change",
+        "after": "Project scope"
+      },
+      {
+        "target": "System integration",
+        "before": "Feature delivery",
+        "after": "Evidence and reconciliation"
+      }
+    ],
+    "target_not_offered": [
+      "Data integrity",
+      "Performance testing",
+      "Discovery",
+      "Pipeline review",
+      "Commercial handoff",
+      "Solution fit",
+      "Application delivery",
+      "Software design",
+      "Decision support",
+      "Product validation",
+      "Acceptance",
+      "Change control",
+      "Account strategy",
+      "Customer outcomes",
+      "Data access",
+      "Operational ownership",
+      "Support triage",
+      "Evidence",
+      "Security assessment",
+      "Data capture",
+      "Commercial discovery",
+      "Deal strategy",
+      "Customer adoption",
+      "Physical design",
+      "Drawings and construction",
+      "Technical design",
+      "Interfaces",
+      "Coordination",
+      "Learning design",
+      "Content review",
+      "Detection coverage",
+      "Lead qualification",
+      "Release evidence",
+      "Traceability",
+      "Security review",
+      "Capacity and continuity",
+      "Design assurance",
+      "Site coordination",
+      "Project dependencies",
+      "Legal review",
+      "Prospect engagement",
+      "Partnership development",
+      "Account growth",
+      "Team development",
+      "Analysis validation",
+      "Design coordination",
+      "Evidence review",
+      "Model validation",
+      "Decision analysis",
+      "Campaign attribution",
+      "Technical direction",
+      "Team handoff",
+      "Service reliability",
+      "System integration"
+    ]
+  },
+  "replay": {
+    "jobs": 2137,
+    "plans": 8548,
+    "valid_plans": 8548,
+    "jobs_with_duties": 2123,
+    "failures": {}
+  },
+  "paired": {
+    "before": {
+      "model": "qwen3.5:4b-q4_K_M",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "jobs": 24,
+      "employers": 22,
+      "overall": {
+        "D": 316,
+        "G": 27,
+        "X": 17
+      },
+      "direct_rate": 0.8777777777777778,
+      "employer_bootstrap_95": [
+        0.8388888888888889,
+        0.9159420289855073
+      ],
+      "by_family": {
+        "quality-security": {
+          "D": 54,
+          "G": 3,
+          "X": 3
+        },
+        "software": {
+          "D": 51,
+          "G": 6,
+          "X": 3
+        },
+        "business": {
+          "D": 53,
+          "G": 4,
+          "X": 3
+        },
+        "data-ai": {
+          "D": 55,
+          "G": 3,
+          "X": 2
+        },
+        "commercial": {
+          "D": 51,
+          "G": 5,
+          "X": 4
+        },
+        "engineering": {
+          "D": 52,
+          "G": 6,
+          "X": 2
+        }
+      },
+      "controls_expected_to_actual": {
+        "G": {
+          "G": 14,
+          "D": 7,
+          "X": 3
+        },
+        "X": {
+          "X": 18,
+          "D": 6
+        }
+      },
+      "plans_with_at_least_14_direct": 11,
+      "all_direct_plans": 5,
+      "plans_with_off_topic": 12,
+      "duplicate_questions": 0,
+      "controls_marked_direct": 13,
+      "controls_correct": 32
+    },
+    "after": {
+      "model": "qwen3.5:4b-q4_K_M",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "jobs": 24,
+      "employers": 22,
+      "overall": {
+        "D": 310,
+        "G": 23,
+        "X": 27
+      },
+      "direct_rate": 0.8611111111111112,
+      "employer_bootstrap_95": [
+        0.8222222222222222,
+        0.8972222222222223
+      ],
+      "by_family": {
+        "quality-security": {
+          "D": 52,
+          "G": 3,
+          "X": 5
+        },
+        "software": {
+          "D": 48,
+          "G": 6,
+          "X": 6
+        },
+        "business": {
+          "D": 54,
+          "X": 1,
+          "G": 5
+        },
+        "data-ai": {
+          "D": 53,
+          "X": 6,
+          "G": 1
+        },
+        "commercial": {
+          "D": 52,
+          "G": 3,
+          "X": 5
+        },
+        "engineering": {
+          "D": 51,
+          "G": 5,
+          "X": 4
+        }
+      },
+      "controls_expected_to_actual": {
+        "G": {
+          "G": 17,
+          "D": 6,
+          "X": 1
+        },
+        "X": {
+          "X": 21,
+          "D": 3
+        }
+      },
+      "plans_with_at_least_14_direct": 8,
+      "all_direct_plans": 4,
+      "plans_with_off_topic": 14,
+      "duplicate_questions": 0,
+      "controls_marked_direct": 9,
+      "controls_correct": 38
+    },
+    "paired": {
+      "repeated_questions": {
+        "count": 273,
+        "different": 28,
+        "transitions": {
+          "DD": 223,
+          "DG": 5,
+          "DX": 9,
+          "GD": 7,
+          "GG": 13,
+          "GX": 1,
+          "XD": 4,
+          "XG": 2,
+          "XX": 9
+        }
+      },
+      "direct_rate_delta": -0.016666666666666666,
+      "employer_bootstrap_95": [
+        -0.04242424242424243,
+        0.009876543209876543
+      ],
+      "improved": 4,
+      "tied": 10,
+      "regressed": 10
+    }
+  },
+  "timings": {
+    "load_ms": 41.671,
+    "iterations": 2000,
+    "topics": 97,
+    "p50_ms": 1.346,
+    "p95_ms": 1.794
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "training_jobs": 120,
+  "update_fraction": 0.75,
+  "selection": {
+    "original": {
+      "wins": 42,
+      "ties": 0,
+      "jobs": 48,
+      "flagged": 13,
+      "false_flags": 0,
+      "brier": 0.29210786359313434
+    },
+    "v7": {
+      "wins": 41,
+      "ties": 0,
+      "jobs": 48,
+      "flagged": 15,
+      "false_flags": 0,
+      "brier": 0.1526642895671486
+    },
+    "v8": {
+      "wins": 42,
+      "ties": 0,
+      "jobs": 48,
+      "flagged": 15,
+      "false_flags": 0,
+      "brier": 0.1754918175298005
+    }
+  },
+  "test": {
+    "original": {
+      "wins": 67,
+      "ties": 0,
+      "jobs": 70,
+      "flagged": 16,
+      "false_flags": 0,
+      "brier": 0.24698977790264312
+    },
+    "v7": {
+      "wins": 65,
+      "ties": 0,
+      "jobs": 70,
+      "flagged": 30,
+      "false_flags": 1,
+      "brier": 0.11193010191281809
+    },
+    "v8": {
+      "wins": 66,
+      "ties": 0,
+      "jobs": 70,
+      "flagged": 28,
+      "false_flags": 1,
+      "brier": 0.13536244373484627
+    }
+  }
+}

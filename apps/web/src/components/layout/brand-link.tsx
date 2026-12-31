@@ -8,7 +8,7 @@ export function BrandLink({ className, onClick }: { className?: string; onClick?
     <Link
       href="/"
       aria-label="Mocklith home"
-      className={cn("inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm font-sans text-xl font-semibold tracking-tight text-slate-950", className)}
+      className={cn("inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm font-sans text-xl font-bold tracking-tight text-slate-950", className)}
       onClick={onClick}
     >
       <Image src={mark} alt="" width={40} height={40} className="size-10 shrink-0 object-contain" unoptimized />

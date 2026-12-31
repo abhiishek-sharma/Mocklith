@@ -1,0 +1,10 @@
+# Add last, after the pilot overlay, for the supervised five-person beta.
+services:
+  api:
+    environment:
+      MOCKLITH_LOCAL_FIRST: "true"
+      MOCKLITH_LOCAL_PROBES_ONLY: "true"
+      MOCKLITH_COMPACT_INFERENCE: "true"
+      MOCKLITH_INCREMENTAL_GRADING: "true"
+      MOCKLITH_COMPACT_LESSON_SCORES: "true"
+      MOCKLITH_ASSESSMENT_SECONDS: "140"

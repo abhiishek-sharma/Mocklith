@@ -1,25 +1,65 @@
 @import "tailwindcss";
 
+@config "../../tailwind.config.ts";
+
 @theme {
-  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --color-brand: #214780;
+  --color-brand: #1c4532;
+  --color-brand-hover: #143325;
+  --color-brand-lip: #10291d;
+  --color-canvas: #f7f3ea;
+  --color-surface: #ffffff;
+  --color-sand: #efece2;
+  --color-sage: #e4ebe4;
+  --color-pill: #dce7df;
+  --color-edge: #e5dfd3;
+  --color-ink: #15291e;
+  --color-body: #525b56;
+  --radius-panel: 1rem;
+  --radius-control: .75rem;
+  --shadow-tactile: 0 6px 24px rgba(28, 69, 50, .06);
+
+  /* Existing neutral utilities inherit the editorial palette across older screens. */
+  --color-slate-50: #f7f3ea;
+  --color-slate-100: #efece2;
+  --color-slate-200: #e5dfd3;
+  --color-slate-300: #d4cdbf;
+  --color-slate-400: #a49f91;
+  --color-slate-500: #626a64;
+  --color-slate-600: #525b56;
+  --color-slate-700: #3e4a43;
+  --color-slate-800: #24372c;
+  --color-slate-900: #15291e;
+  --color-slate-950: #15291e;
+  --color-neutral-50: #f7f3ea;
+  --color-neutral-100: #efece2;
+  --color-neutral-200: #e5dfd3;
+  --color-neutral-300: #d4cdbf;
+  --color-neutral-400: #a49f91;
+  --color-neutral-500: #626a64;
+  --color-neutral-600: #525b56;
+  --color-neutral-700: #3e4a43;
+  --color-neutral-800: #24372c;
+  --color-neutral-900: #15291e;
+  --color-neutral-950: #15291e;
 }
 
 :root {
-  --background: #faf9f7;
-  --foreground: #20252c;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --border: #e2e1df;
+  --background: var(--color-canvas);
+  --foreground: var(--color-ink);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-ink);
+  --muted: var(--color-sand);
+  --brand-tint: var(--color-pill);
+  --muted-foreground: var(--color-body);
+  --border: var(--color-edge);
   --primary: var(--color-brand);
-  --primary-foreground: #f8fafc;
+  --primary-foreground: #fff;
   --accent: var(--color-brand);
-  --accent-foreground: #ffffff;
-  --destructive: #dc2626;
-  --success: #16a34a;
-  --warning: #d97706;
+  --accent-foreground: #fff;
+  --destructive: #b42323;
+  --success: var(--color-brand);
+  --warning: #a65013;
+  --app-nav-height: 4.3125rem;
 }
 
 @layer base {
@@ -36,12 +76,9 @@
       --text-sm: 0.9375rem;
     }
   }
-  /* Keep what has the focus clear of the bars at the top and bottom. */
-  @media (max-width: 64rem) {
-    html {
-      scroll-padding-block: 4rem 5rem;
-    }
-  }
+  html { scroll-padding-top: calc(var(--app-nav-height) + .75rem); }
+  h1, h2, h3, h4, h5, h6 { font-style: normal; }
+  code, kbd, pre, samp { font-family: var(--font-mono); }
   /* Text links and folded sections are easier to tap on a phone. */
   @media (max-width: 40rem), (pointer: coarse) {
     main a, summary {
@@ -66,4 +103,58 @@ a:focus-visible {
 ::selection {
   background: var(--color-brand);
   color: #fff;
+}
+
+.display-title {
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 750;
+  letter-spacing: -.038em;
+  line-height: 1.08;
+}
+
+@utility editorial-container {
+  width: 100%;
+  max-width: 74rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+@utility editorial-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card);
+  box-shadow: var(--shadow-tactile);
+}
+
+@utility editorial-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--brand-tint);
+  color: var(--color-brand);
+  padding: .25rem .65rem;
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+@keyframes drawer-rise {
+  from { opacity: 0; transform: translateY(1.25rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (min-width: 64rem) {
+  :root { --app-nav-height: clamp(3.75rem, 5.86vw, 4.75rem); }
+  .site-navigation {
+    width: min(79%, 68rem);
+    padding: 0;
+    grid-template-columns: .88fr auto 1fr;
+    font-size: clamp(.72rem, 1.13vw, .96rem);
+  }
+  .site-navigation > a { font-size: 1.38em; margin-left: 1.2vw; }
+  .site-navigation > a img { width: 2.8em; height: 2.1em; max-width: 2.1em; }
+  .site-navigation > ul a { padding-inline: .74em; font-size: 1em; font-weight: 600; }
+  .site-navigation > div > a { padding: .55em .88em; min-height: 3em; font-size: 1em; border-radius: .8em; }
+  .site-navigation summary { width: 2.3em; }
+  .site-navigation summary svg { width: 1.4em; }
 }

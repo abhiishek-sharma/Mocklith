@@ -112,12 +112,57 @@ test("a student follows a plan, runs a lesson's code and gets the answer graded"
   await expect(page.getByLabel("Your answer")).toHaveValue("A loop repeats work for each value.");
   await page.getByRole("button", { name: "Grade my answer" }).click();
   await expect(page.getByText("88", { exact: true })).toBeVisible();
+  const breakdown = page.getByLabel("Score breakdown");
+  await expect(breakdown).toContainText("understanding");
+  await expect(breakdown).toContainText("4/4");
+  await expect(breakdown.getByText("3/4")).toHaveCount(2);
+  await page.getByLabel("Your answer").fill("A revised answer");
+  await expect(breakdown).toBeHidden();
+  await expect(page.getByText("88", { exact: true })).toBeHidden();
 
   await page.goto("/learn/python");
-  await expect(page.getByRole("button", { name: "Basic 2 of 2 done, Go to" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Basic 2 of 2 lessons, Go to Basic/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/learn/python/generators");
   await expect(page.getByRole("link", { name: /Generators/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Threads/ })).toBeHidden();
+});
+
+test("a busy local grader keeps the draft and lets a student retry", async ({ page }) => {
+  await serve(page);
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.route("**/api/v1/coach/local-model", route => route.fulfill({
+    json: { model: "quill", installed: true },
+  }));
+  let attempts = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/v1/coach/check", async route => {
+    expect(route.request().postDataJSON().answer).toBe("I repeat an action for each item.");
+    if (++attempts === 1) {
+      await gate;
+      return route.fulfill({ status: 503, json: { detail: "Please retry." } });
+    }
+    return route.fulfill({ json: {
+      grade: 75, rating: "ready", scores: { understanding: 3, reasoning: 3, clarity: 3 },
+      gaps: ["Explain when you stop."], worked: "You identified the action.",
+      improve: "Explain when you stop.", example: "An example", next_step: "Repeat.",
+    } });
+  });
+  await page.goto("/learn/python/loops");
+  await page.getByLabel("Your answer").fill("I repeat an action for each item.");
+  await page.getByRole("button", { name: "Grade my answer" }).click();
+  await expect(page.getByText(/Still checking your answer/)).toBeVisible({ timeout: 15000 });
+  await page.getByRole("button", { name: "Show the answer" }).click();
+  await expect(page.getByText("It explains what the program does.")).toBeVisible();
+  release();
+  await expect(page.getByText(/Your draft is still here/)).toBeVisible();
+  await expect(page.getByLabel("Your answer")).toHaveValue("I repeat an action for each item.");
+  await page.getByRole("button", { name: "Retry grading" }).click();
+  await expect(page.getByLabel("Score breakdown")).toBeVisible();
+  await expect(page.getByText("Explain when you stop.")).toHaveCount(1);
+  await expect(page.getByText(/Your draft is still here/)).toBeHidden();
+  expect(attempts).toBe(2);
+  console.log(await page.getByLabel("Score breakdown").innerText());
 });
 
 test("a student finds a lesson by what it says and revises a course", async ({ page }) => {
@@ -188,4 +233,21 @@ test("a resume adds its subjects to the plan without leaving the browser", async
   await expect(page.getByRole("region", { name: "Your plan" }).getByRole("link")).toHaveCount(2);
   await page.getByRole("button", { name: "Remove the subjects I added" }).click();
   await expect(page.getByRole("region", { name: "Your plan" })).toBeHidden();
+});
+
+test("visited lessons survive a curriculum outage and fresh lessons can retry", async ({ page }) => {
+  await serve(page);
+  await page.goto("/learn/python/names");
+  await expect(page.getByRole("heading", { name: "Names", level: 1 })).toBeVisible();
+  await page.route("**/api/v1/coach/curriculum/**", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Names", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Show the answer" }).click();
+  await expect(page.getByText("It explains what the program does.")).toBeVisible();
+  await page.goto("/learn/python/loops");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await page.unroute("**/api/v1/coach/curriculum/**");
+  await retry.click();
+  await expect(page.getByRole("heading", { name: "Loops", level: 1 })).toBeVisible();
 });

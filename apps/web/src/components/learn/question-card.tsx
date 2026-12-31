@@ -5,6 +5,7 @@ import { ChevronDown, Loader2 } from "lucide-react";
 import { Inline } from "@/components/learn/parts";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/feedback";
+import { AssessmentWait } from "@/components/ui/assessment-wait";
 import { Textarea } from "@/components/ui/input";
 import { postJson } from "@/lib/api-client";
 import type { useGrader } from "@/lib/grader";
@@ -48,7 +49,7 @@ export function QuestionCard({ track, lesson, index, item, open, onToggle, grade
     try {
       const result = await postJson<CoachFeedback>("/api/v1/coach/check", {
         ...grader.payload, track, lesson, question: index, answer: answer.trim(),
-      }, "The answer could not be graded");
+      }, "The answer could not be graded", undefined, grader.payload.use_local_model ? AbortSignal.timeout(165_000) : undefined);
       setFeedback(result);
       setShown(true);
       onGraded(result);
@@ -73,23 +74,41 @@ export function QuestionCard({ track, lesson, index, item, open, onToggle, grade
         <div id={id} className="space-y-4 pb-5">
           <label className="block space-y-1.5 text-sm font-medium">
             <span>Your answer</span>
-            <Textarea value={answer} maxLength={6500} rows={4} disabled={grading} onChange={(event) => setAnswer(event.target.value)} />
+            <Textarea value={answer} maxLength={6500} rows={4} disabled={grading} onChange={(event) => {
+              setAnswer(event.target.value);
+              setFeedback(undefined);
+              setError("");
+            }} />
           </label>
           <div className="flex flex-wrap gap-2">
             {!shown && <Button variant="outline" size="lg" onClick={() => setShown(true)}>Show the answer</Button>}
             {grader.available && (
               <Button size="lg" disabled={grading || !answer.trim()} onClick={() => void grade()}>
-                {grading && <Loader2 className="size-4 animate-spin" />} {grading ? "Grading…" : feedback ? "Grade again" : "Grade my answer"}
+                {grading && <Loader2 className="size-4 animate-spin" />} {grading ? "Grading…" : error ? "Retry grading" : feedback ? "Grade again" : "Grade my answer"}
               </Button>
             )}
           </div>
-          {error && <Alert variant="error">{error}</Alert>}
+          {grading && <AssessmentWait lesson />}
+          {error && <Alert variant="error">{error} Your draft is still here.</Alert>}
           {feedback && (
             <div className="space-y-3 border-t pt-4" aria-live="polite">
               <p className="flex items-baseline gap-2"><span className="text-3xl font-bold tabular-nums text-brand">{feedback.grade}</span><span className="text-sm text-slate-600">out of 100 · {ratings[feedback.rating]}</span></p>
-              <p><strong className="font-semibold">Good:</strong> {feedback.worked}</p>
-              <p><strong className="font-semibold">Change:</strong> {feedback.improve}</p>
-              {feedback.gaps.length > 0 && <ul className="list-disc space-y-1 pl-5">{feedback.gaps.map((gap, place) => <li key={place}>{gap}</li>)}</ul>}
+              <dl aria-label="Score breakdown" className="space-y-2 rounded-xl bg-sand p-4">
+                {(["understanding", "reasoning", "clarity"] as const).map(dimension => (
+                  <div key={dimension} className="flex items-center justify-between gap-3">
+                    <dt className="capitalize">{dimension}</dt>
+                    <dd className="font-bold tabular-nums text-brand">{feedback.scores[dimension]}/4</dd>
+                  </div>
+                ))}
+              </dl>
+              <p>{feedback.worked}</p>
+              <p className="font-semibold text-brand">Try this next</p>
+              <p>{feedback.improve}</p>
+              {feedback.gaps.some(gap => gap !== feedback.improve) && (
+                <ul className="list-disc space-y-1 pl-5">
+                  {feedback.gaps.filter(gap => gap !== feedback.improve).map((gap, place) => <li key={place}>{gap}</li>)}
+                </ul>
+              )}
             </div>
           )}
           {shown && (

@@ -19,24 +19,33 @@ import {
   CodingWorkspace,
   starterCode,
 } from "@/components/interview/coding-workspace";
-import { InterviewerFigurine } from "@/components/interview/interviewer-figurine";
-import { AppShell } from "@/components/layout/app-shell";
+import { QuillMascot } from "@/components/QuillMascot";
+import { GraniteOption, useGranite } from "@/components/interview/granite-option";
+import { PilotFeedback } from "@/components/interview/pilot-feedback";
+import { FeedbackDrawer } from "@/components/interview/feedback-drawer";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { Alert, Progress } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, Textarea } from "@/components/ui/input";
 import { apiFetch, postJson, readApiError, toJson } from "@/lib/api-client";
 import { getSession, saveSessionDraft } from "@/lib/db/dexie";
+import { generateInterviewReport } from "@/lib/interview-report";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { mapSessionToApiPayload, mergeApiStateIntoSession } from "@/lib/session-mapper";
 import { emitOperationalTelemetry } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
-import type { InterviewDraft, InterviewSessionState } from "@/types/mocklith";
+import type { InterviewDraft, InterviewReport, InterviewSessionState } from "@/types/mocklith";
 
 const MAX_ANSWER_LENGTH = 25000;
 const EMPTY_DRAFT: InterviewDraft = { answer: "" };
+const HINTS = [
+  ["Approach", "Start with the approach you would choose and the reason you’d choose it."],
+  ["Trade-offs", "Name one trade-off or edge case, then explain how you would handle it."],
+  ["Example", "Use a concrete example. Walk through the input, your decision, and the result."],
+] as const;
 
 function describeTests(submission: { passedTests?: number; totalTests?: number }): string {
   return submission.totalTests
@@ -67,7 +76,7 @@ export default function InterviewRoomPage() {
   const params = useParams<{ sessionId: string }>();
   const router = useRouter();
   const sessionId = params.sessionId;
-  const { providerConfigs, preferences, upsertSession } = useAppStore();
+  const { providerConfigs, preferences, upsertSession, reports, upsertReport, removeSession } = useAppStore();
 
   const [session, setSession] = useState<InterviewSessionState | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
@@ -80,6 +89,19 @@ export default function InterviewRoomPage() {
   const [activeConfigId, setActiveConfigId] = useState<string>("");
   const [showCodingPanel, setShowCodingPanel] = useState(false);
   const [pendingCodeSubmission, setPendingCodeSubmission] = useState<CodeSubmission | null>(null);
+  const granite = useGranite(sessionId);
+  const [typing, setTyping] = useState(false);
+  const [runningCode, setRunningCode] = useState(false);
+  const [hint, setHint] = useState<{ prompt: string; index: number }>();
+  const [drawerReport, setDrawerReport] = useState<InterviewReport>();
+  const typingTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(typingTimer.current), []);
+
+  function markTyping() {
+    setTyping(true);
+    window.clearTimeout(typingTimer.current);
+    typingTimer.current = window.setTimeout(() => setTyping(false), 900);
+  }
   const draftRef = useRef<InterviewDraft>(EMPTY_DRAFT);
   const lastTurnRef = useRef<HTMLDivElement>(null);
   const draftTimer = useRef<number | undefined>(undefined);
@@ -88,7 +110,8 @@ export default function InterviewRoomPage() {
   // The provider can be switched while a turn is being processed.
   const activeConfigIdRef = useRef("");
 
-  const enabledConfigs = providerConfigs.filter((c) => c.enabled);
+  const configured = providerConfigs.filter((c) => c.enabled);
+  const enabledConfigs = granite.checked ? [] : configured;
 
   const saveDraft = useCallback(async () => {
     window.clearTimeout(draftTimer.current);
@@ -165,10 +188,6 @@ export default function InterviewRoomPage() {
 
   async function handleStartInterview() {
     if (!session) return;
-    if (enabledConfigs.length === 0) {
-      setNotice("Add or enable an AI provider in AI Providers before starting.");
-      return;
-    }
     setNotice(null);
     setError(null);
     setSubmitting(true);
@@ -183,6 +202,7 @@ export default function InterviewRoomPage() {
           allow_fallback: preferences.allowProviderFallback,
         },
         "Could not start the interview",
+        undefined, AbortSignal.timeout(enabledConfigs.length ? 15000 : 5000),
       );
       const updated = mergeApiStateIntoSession(session, data.state, data.meta);
       await persistSession(updated);
@@ -222,10 +242,6 @@ export default function InterviewRoomPage() {
       setNotice("Answer at least one question first, so there is something to evaluate.");
       return;
     }
-    if (!skipQuestion && enabledConfigs.length === 0) {
-      setNotice("No enabled AI provider found. Add or enable one in AI Providers.");
-      return;
-    }
     if (!skipQuestion && !pendingCodeSubmission && !confirmedWithoutCode && hasUnsentCode(session, draftRef.current)) {
       setConfirmedWithoutCode(true);
       setNotice("Your code is not attached yet. Attach it, or submit again to send only your written response.");
@@ -256,6 +272,8 @@ export default function InterviewRoomPage() {
         body: toJson({
           state: payloadState,
           candidate_answer: skipQuestion ? "" : effectiveAnswer,
+          cloud_followups: granite.status === "ready" && granite.checked && !enabledConfigs.length
+            && !skipQuestion && !endEarly && !pendingCodeSubmission,
           skip_question: skipQuestion,
           code_submission: !skipQuestion && pendingCodeSubmission
             ? {
@@ -367,33 +385,40 @@ export default function InterviewRoomPage() {
   }
 
   // Bring the new question into view. A long transcript would otherwise hide it.
-  const lastTurnId = session?.turns.at(-1)?.id;
+  const latest = session?.turns.at(-1);
+  const lastTurnId = latest?.role === "interviewer" ? latest.id : undefined;
   const shownTurnRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (shownTurnRef.current && lastTurnId !== shownTurnRef.current) lastTurnRef.current?.scrollIntoView({ block: "nearest" });
+    if (!lastTurnId || lastTurnId === shownTurnRef.current) return;
+    // "nearest" counts the area behind the sticky mobile composer as visible.
+    // Align new prompts below the navbar, including the first question on phones.
+    const phone = window.matchMedia("(max-width: 639px)").matches;
+    if (phone || shownTurnRef.current) {
+      lastTurnRef.current?.scrollIntoView({ block: phone ? "start" : "nearest" });
+    }
     shownTurnRef.current = lastTurnId;
   }, [lastTurnId]);
 
   if (loadingSession) {
     return (
-      <AppShell title="Interview Room">
+      <WorkspacePage title="Interview Room">
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
           Loading your interview…
         </div>
-      </AppShell>
+      </WorkspacePage>
     );
   }
 
   if (!session) {
     return (
-      <AppShell title="Session Not Found">
+      <WorkspacePage title="Session Not Found">
         <Alert variant="error">
           This interview is not saved in this browser. It may have been deleted, or started on another device.{" "}
           <Link href="/dashboard" className="underline">
             Return to Dashboard
           </Link>
         </Alert>
-      </AppShell>
+      </WorkspacePage>
     );
   }
 
@@ -408,8 +433,60 @@ export default function InterviewRoomPage() {
     ? Math.round((assessedCount / session.competencyCoverage.length) * 100)
     : 0;
 
+  const completed = session.status === "completed";
+  const report = drawerReport?.sessionId === session.id ? drawerReport : reports.find((item) => item.sessionId === session.id);
+  const latestAnswer = [...session.turns].reverse().find(({ role }) => role === "candidate");
+  const previousAnswer = latestAnswer?.evaluationSnapshot;
+  const strong = (previousAnswer?.scoreHint ?? 0) >= 85;
+  const prompt = session.currentQuestion ?? session.turns[session.turns.length - 1]?.id ?? "";
+  const activeHint = hint?.prompt === prompt ? hint.index : null;
+  const busy = submitting || runningCode || typing;
+  const stageTotal = Math.max(1, plan?.stages.length ?? 1);
+  const primaryCount = plan?.stages.reduce((total, stage) => total + (stage.primaryQuestions?.length ?? 0), 0) ?? 0;
+  const asked = session.turns.filter(t => t.role === "interviewer" && (t.questionType === "primary" || t.questionType === "coding")).length;
+  const followingUp = session.turns.at(-1)?.questionType === "follow_up";
+  const fraction = primaryCount ? Math.max(0, asked - (followingUp ? 0 : 1)) / primaryCount : session.currentStageIndex / stageTotal;
+  const progress = completed ? 100 : Math.min(99, Math.round(fraction * 100));
+  const progressLabel = primaryCount && asked
+    ? `Question ${asked} of ${primaryCount}${followingUp ? " · Follow-up" : ""}`
+    : `Stage ${session.currentStageIndex + 1} of ${stageTotal}`;
+
+  async function reviewLatestAnswer() {
+    if (!session) throw new Error("Interview unavailable.");
+    const result = await postJson<{
+      score_hint: number;
+      evidence_summary: string;
+      gaps_detected: string[];
+      incorrect_claims: string[];
+    }>(
+      "/api/v1/interview/assessment",
+      { state: mapSessionToApiPayload(session) },
+      "Could not review your answer",
+      undefined,
+      AbortSignal.timeout(165_000),
+    );
+    return {
+      scoreHint: result.score_hint,
+      evidenceSummary: result.evidence_summary,
+      gapsDetected: result.gaps_detected,
+      incorrectClaims: result.incorrect_claims,
+    };
+  }
+
+  async function generateFeedback() {
+    if (!session || report) return;
+    const result = await generateInterviewReport(session, enabledConfigs, activeConfigId, preferences.allowProviderFallback);
+    setDrawerReport(result.report);
+    if (preferences.saveHistory) await upsertReport(result.report);
+    else await removeSession(session.id);
+    void emitOperationalTelemetry(preferences.telemetryConsent, {
+      eventType: "report_generated", providerId: result.report.generatedBy.providerId,
+      model: result.report.generatedBy.model, feature: "evaluation_report", latencyMs: result.latencyMs,
+    });
+  }
+
   return (
-    <AppShell
+    <WorkspacePage
       title={session.title}
       subtitle={
         currentStage
@@ -418,7 +495,7 @@ export default function InterviewRoomPage() {
       }
       actions={
         <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
-          <Select
+          {enabledConfigs.length > 0 && <Select
             aria-label="Active AI provider"
             className="min-w-0 flex-1 sm:w-56 sm:flex-none"
             disabled={submitting}
@@ -436,7 +513,7 @@ export default function InterviewRoomPage() {
                 {cfg.name} · {cfg.selectedModel}
               </option>
             ))}
-          </Select>
+          </Select>}
 
           {underWay && (
             <>
@@ -460,7 +537,12 @@ export default function InterviewRoomPage() {
         </div>
       }
     >
-      <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_10rem] xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-6">
+      <div className="editorial-panel mb-5 space-y-2 px-4 py-3">
+        <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-bold">Interview progress</span><span className="text-body">{completed ? "Complete" : progressLabel}</span></div>
+        <Progress label="Interview progress" value={progress} className="bg-sage" />
+        {!completed && <GraniteOption option={granite} busy={submitting} custom={configured.length > 0} />}
+      </div>
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_14rem] xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-6">
         {/* Main Conversation & Coding Column */}
         <div className="min-w-0 space-y-4">
           {notice && <Alert variant="warning">{notice}</Alert>}
@@ -471,8 +553,7 @@ export default function InterviewRoomPage() {
                 <p className="font-semibold">Provider interruption — session preserved locally</p>
                 <p className="mt-0.5">{error}</p>
                 <p className="mt-1 opacity-85">
-                  Your unsent answer and interview history are intact. Retry or switch your active
-                  provider above.
+                  Your unsent answer and interview history are intact. Please retry in a moment.
                 </p>
               </div>
             </Alert>
@@ -535,7 +616,7 @@ export default function InterviewRoomPage() {
                 <div
                   key={turn.id}
                   ref={index === session.turns.length - 1 ? lastTurnRef : undefined}
-                  className="scroll-mt-20 py-4 text-sm text-slate-900 lg:scroll-mt-6"
+                  className={cn("scroll-mt-22 py-4 text-sm text-ink", turn.role === "interviewer" && index === session.turns.length - 1 && "my-2 rounded-xl border border-edge bg-sage px-3")}
                 >
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className={turn.role === "interviewer" ? "font-semibold text-brand" : "font-semibold text-slate-700"}>
@@ -544,7 +625,7 @@ export default function InterviewRoomPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       {turn.competency && <Badge variant="outline">{turn.competency}</Badge>}
                       {turn.questionType === "follow_up" && (
-                        <Badge variant="warning">Follow-up</Badge>
+                        <Badge variant="primary">Follow-up</Badge>
                       )}
                       {severalModels && turn.modelUsed && (
                         <span className="text-xs text-slate-500">{turn.modelUsed}</span>
@@ -582,10 +663,25 @@ export default function InterviewRoomPage() {
               defaultLanguage={preferences.defaultCodingLanguage}
               draft={draftRef.current}
               attached={pendingCodeSubmission !== null}
-              onDraftChange={updateDraft}
+              onDraftChange={(draft) => { markTyping(); updateDraft(draft); }}
+              onRunningChange={setRunningCode}
               onAttachSolution={setPendingCodeSubmission}
             />
           )}
+
+          {(latestAnswer || completed) && (
+            <FeedbackDrawer
+              key={latestAnswer?.id}
+              turns={session.turns}
+              assessment={previousAnswer}
+              report={report}
+              onGenerate={generateFeedback}
+              onReview={!enabledConfigs.length && latestAnswer ? reviewLatestAnswer : undefined}
+              completed={completed}
+            />
+          )}
+
+          {completed && <PilotFeedback key={session.id} />}
 
           {/* Answer Box or Completion CTA */}
           {session.status === "completed" ? (
@@ -598,21 +694,21 @@ export default function InterviewRoomPage() {
               </div>
               <Link
                 href="/learn"
-                className="inline-flex min-h-11 items-center justify-center rounded-lg sm:min-h-9 border border-emerald-700 px-4 text-xs font-medium text-emerald-900"
+                className={buttonVariants({ variant: "outline" })}
               >
                 Learn and practice
               </Link>
-              <Link
+              {(!drawerReport || preferences.saveHistory) && <Link
                 href={`/report/${session.id}`}
-                className="inline-flex min-h-11 items-center justify-center rounded-lg sm:min-h-9 bg-emerald-700 px-4 text-xs font-medium text-white hover:bg-emerald-800"
+                className={buttonVariants()}
               >
                 Generate & View Evaluation Report
-              </Link>
+              </Link>}
             </Alert>
           ) : underWay ? (
             // On a phone the answer box stays in reach while the conversation scrolls behind it.
             <Card className={cn(!(showCodingPanel && session.activeCodingTask) &&
-              "max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-6 max-sm:rounded-none max-sm:rounded-t-3xl max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-[0_-6px_24px_rgb(15_23_42/0.10)]")}>
+              "max-sm:[@media(min-height:640px)]:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-6 max-sm:rounded-none max-sm:rounded-t-3xl max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-[0_-6px_24px_rgb(15_23_42/0.10)]")}>
               <CardContent className="space-y-3 pt-4 max-sm:px-4 max-sm:pb-4 sm:pt-5">
                 <label className="block text-xs font-medium text-slate-700" htmlFor="candidateAns">
                   Your Response
@@ -624,6 +720,7 @@ export default function InterviewRoomPage() {
                   value={answerText}
                   readOnly={submitting}
                   onChange={(e) => {
+                    markTyping();
                     setAnswerText(e.target.value);
                     updateDraft({ answer: e.target.value });
                   }}
@@ -635,6 +732,16 @@ export default function InterviewRoomPage() {
                   }}
                   placeholder="Type your answer"
                 />
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Answer hints">
+                  {HINTS.map(([label], index) => (
+                    <Button key={label} variant="ghost" size="sm" aria-pressed={activeHint === index}
+                      className="rounded-full border border-edge bg-sand aria-pressed:bg-pill"
+                      onClick={() => { setTyping(false); setHint(activeHint === index ? undefined : { prompt, index }); }}>
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                {activeHint !== null && <p className="rounded-xl bg-sage px-3 py-2 text-sm text-brand md:hidden">{HINTS[activeHint][1]}</p>}
                 {pendingCodeSubmission && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                     <span>
@@ -673,13 +780,19 @@ export default function InterviewRoomPage() {
         </div>
 
         {/* Competency Coverage Sidebar */}
-        <aside className="order-first space-y-3 self-start sm:sticky sm:top-20 sm:order-none lg:top-6">
-          <InterviewerFigurine status={session.status} working={submitting} streaming={Boolean(streamingPreview)} />
+        <aside aria-label="Quill interviewer" className="order-first space-y-3 self-start md:sticky md:top-22 md:order-none">
+          <Card className="p-3 sm:p-4">
+            <QuillMascot
+              mood={busy ? "thinking" : completed || strong ? "celebrating" : activeHint !== null ? "encouraging" : readyToBegin ? "greeting" : "idle"}
+              message={submitting ? "I’m reviewing your answer." : runningCode ? "Let’s see how your code handles the tests." : typing ? "Take your time." : completed ? "You made it through. Open your feedback to see what to work on next." : activeHint !== null ? HINTS[activeHint][1] : strong ? "Strong answer. Keep that level of detail in the next one." : readyToBegin ? "Ready to start? I’ll ask the first question." : "Pick a hint if you need a way into the question."}
+              className="[--quill-width:3.5rem] md:flex-col md:[--quill-width:5.75rem]"
+            />
+          </Card>
           <Card className="hidden xl:block">
             <CardHeader>
               <CardTitle>Competency Coverage</CardTitle>
               <CardDescription>
-                {assessedCount}/{session.competencyCoverage.length} competencies assessed ({coveragePct}
+                {assessedCount}/{session.competencyCoverage.length} competencies covered ({coveragePct}
                 %)
               </CardDescription>
             </CardHeader>
@@ -710,7 +823,9 @@ export default function InterviewRoomPage() {
                               : "outline"
                       }
                     >
-                      {item.assessedCount > 0 ? item.evidenceStrength : "not yet"}
+                      {item.assessedCount === 0 ? "not yet" : item.evidenceStrength === "none" && !enabledConfigs.length
+                        ? item.notes.length ? "skipped" : "covered"
+                        : item.evidenceStrength}
                     </Badge>
                   </div>
                 ))}
@@ -719,6 +834,6 @@ export default function InterviewRoomPage() {
           </Card>
         </aside>
       </div>
-    </AppShell>
+    </WorkspacePage>
   );
 }

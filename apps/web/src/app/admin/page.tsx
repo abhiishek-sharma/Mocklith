@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Activity, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { Alert } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,7 @@ export default function AdminPage() {
   }
 
   return (
-    <AppShell
+    <WorkspacePage guidance="Check the workspace status and recent operational activity."
       title="Private Admin Dashboard"
       subtitle="Environment-protected operational analytics. Zero candidate transcripts, resumes, or API keys are exposed."
       actions={
@@ -276,6 +276,6 @@ export default function AdminPage() {
           </div>
         </div>
       ) : null}
-    </AppShell>
+    </WorkspacePage>
   );
 }

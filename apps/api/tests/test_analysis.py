@@ -181,6 +181,7 @@ def test_resume_review_returns_evidence_links_and_escaped_latex(
     async def fake_complete(self, config, messages, **kwargs):
         calls.append(messages)
         assert "candidate/event-relay" in messages[1].content
+        assert json.loads(messages[1].content)["target_job"] == "Improve retries by 10%."
         response = json.loads(r"""{
           "edits": [
             {"section": "Projects", "change": "Describe retry handling.",
@@ -207,6 +208,7 @@ def test_resume_review_returns_evidence_links_and_escaped_latex(
             "/api/v1/analysis/resume/review",
             json={
                 "resume_text": "Built Event Relay, a service for delivering events.",
+                "job_description": "Improve retries by 10%.",
                 "provider_configs": [_sample_provider()],
                 "evidence": [{"repository": "candidate/event-relay", "authored_commits": 4}],
             },

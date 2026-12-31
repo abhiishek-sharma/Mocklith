@@ -9,7 +9,7 @@ function Table({ rows: [head, ...rows] }: { rows: string[][] }) {
   return (
     <div tabIndex={0} role="region" aria-label={`Table: ${head.join(", ").replaceAll("`", "")}`} className="overflow-x-auto rounded-xl border bg-white">
       <table className="w-full border-collapse text-left text-[15px] leading-normal">
-        <thead className="border-b bg-[#f1f0ed]">
+        <thead className="border-b bg-sand">
           <tr>{head.map((cell, index) => <th key={index} scope="col" className="px-3.5 py-2.5 font-semibold"><Inline text={cell} /></th>)}</tr>
         </thead>
         <tbody className="divide-y">

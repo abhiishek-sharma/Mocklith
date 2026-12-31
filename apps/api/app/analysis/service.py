@@ -1,5 +1,8 @@
 """JD analysis and candidate profile extraction domain logic."""
 
+import asyncio
+
+from app.analysis import compact
 from app.analysis.schemas import (
     AnalyzeJDRequest,
     AnalyzeJDResponse,
@@ -12,14 +15,34 @@ from app.analysis.schemas import (
     DiscoveryQuestionRequest,
     JDAnalysis,
 )
+from app.core.config import get_settings
 from app.core.security import sanitize_text
+from app.providers.errors import ProviderError
 from app.providers.resilience import generate_structured_output
 from app.providers.schemas import ChatMessage
 
 
 async def analyze_job_description(req: AnalyzeJDRequest) -> AnalyzeJDResponse:
     """Analyze a job description into structured explicit vs inferred requirements."""
+    # Bound the whole operation, including queueing, retries and JSON repair.
+    try:
+        async with asyncio.timeout(JD_TIMEOUT_SECONDS):
+            return await _model_jd(req)
+    except TimeoutError:
+        raise ProviderError(
+            "Job analysis timed out. Use the local extraction.",
+            category="timeout",
+            status_code=503,
+        ) from None
+
+
+JD_TIMEOUT_SECONDS = 2.5
+
+
+async def _model_jd(req: AnalyzeJDRequest) -> AnalyzeJDResponse:
     cleaned_jd = sanitize_text(req.jd_text, max_length=45000)
+    if not req.provider_configs and get_settings().mocklith_compact_inference:
+        return await compact.job(cleaned_jd)
 
     messages = [
         ChatMessage(
@@ -79,6 +102,9 @@ async def build_candidate_profile(req: AnalyzeProfileRequest) -> AnalyzeProfileR
             ),
             meta=None,
         )
+
+    if not req.provider_configs and get_settings().mocklith_compact_inference:
+        return await compact.profile(req)
 
     qa_text = "\n".join(
         f"Q: {item.get('question', '')}\nA: {item.get('answer', '')}"
@@ -167,8 +193,7 @@ async def generate_discovery_question(
 ) -> tuple[DiscoveryQuestionOutput, object]:
     """Generate one concise conversational discovery question to clarify candidate background."""
     qa_history = "\n".join(
-        f"Q: {item.get('question', '')}\nA: {item.get('answer', '')}"
-        for item in req.previous_qa
+        f"Q: {item.get('question', '')}\nA: {item.get('answer', '')}" for item in req.previous_qa
     )
     messages = [
         ChatMessage(

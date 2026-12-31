@@ -11,7 +11,7 @@ import {
   Trash2,
   Wifi,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { Alert, Switch } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,7 @@ export default function ProviderSettingsPage() {
     upsertProviderConfig,
     removeProviderConfig,
     makeDefaultProvider,
+    apiHealth,
   } = useAppStore();
 
   const [form, setForm] = useState<FormState>(() => emptyForm());
@@ -232,9 +233,10 @@ export default function ProviderSettingsPage() {
   }
 
   return (
-    <AppShell
+    <WorkspacePage guidance="Connect the model you want me to use for interviews and reviews."
       title="AI Providers"
       subtitle="Connect Mocklith to an AI service with your own API key, or to a model on your computer."
+      actions={<span className="editorial-pill gap-2"><span>Backend API</span><span>{apiHealth?.status === "ok" ? "Online" : apiHealth ? "Offline" : "Checking…"}</span></span>}
     >
       <div className="space-y-6">
         <Alert variant="info" className="flex items-start gap-3">
@@ -505,6 +507,6 @@ export default function ProviderSettingsPage() {
           </Card>
         </div>
       </div>
-    </AppShell>
+    </WorkspacePage>
   );
 }

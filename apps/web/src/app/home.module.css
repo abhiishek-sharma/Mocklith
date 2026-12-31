@@ -1,0 +1,280 @@
+.page {
+  max-width: 86rem;
+  margin: auto;
+  container-type: inline-size;
+  color: var(--color-ink);
+  letter-spacing: -.022em;
+}
+.page main { font-size: 1cqw; padding-bottom: 3.6em; }
+.page h1, .page h2, .page h3 { font-weight: 710; letter-spacing: -.046em; }
+.page h2 { color: #173f33; font-size: 2.7em; line-height: 1.2; }
+.page main a { letter-spacing: -.025em; }
+.actions a, .pitch a, .resume a, .cta a {
+  position: relative;
+  font-size: 1.2em;
+  padding: 0 1.54em;
+  border-radius: .9em;
+  min-height: 3.56em;
+  font-weight: 640;
+  gap: .74em;
+  box-shadow: 0 2px 0 var(--color-brand-lip), 0 6px 15px #163a2712;
+}
+.actions a:active, .pitch a:active, .cta a:active { box-shadow: none; }
+.actions a:last-child, .cta a, .resume a { box-shadow: 0 2px 0 #d8d2c5; color: var(--color-ink); }
+.actions svg, .pitch svg:first-child, .cta svg:first-child { width: 1.26em; height: 1.26em; }
+.hero {
+  width: 76.3%;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 48% 1fr;
+  align-items: center;
+  min-height: 31.25em;
+}
+.intro { padding-top: .25em; }
+.early {
+  display: inline-flex; align-items: center; gap: .55em;
+  color: var(--color-brand); background: #dce7df; font-weight: 700;
+  border-radius: 999px; padding: .36em .85em; margin-bottom: 1em;
+  font-size: max(1em, 12px); letter-spacing: -.01em;
+}
+.early::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: currentColor; }
+.workflow li:focus-within, .workflow li:hover { border-color: #83a38b; }
+.workflow h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.intro h1 { font-size: 5.19em; line-height: .99; letter-spacing: -.048em; font-weight: 745; color: #172c27; }
+.intro h1 span { display: block; position: relative; width: fit-content; color: #1d5343; letter-spacing: -.039em; }
+.intro h1 svg { position: absolute; width: 100%; left: 0; top: 100%; }
+.intro p { margin-top: 1.89em; font-size: 1.362em; line-height: 1.42; }
+.actions { display: flex; gap: 1.08em; margin-top: 1.65em; }
+
+.interviewScene { position: relative; width: 43em; height: 31.25em; isolation: isolate; }
+.mascot { position: absolute; inset: 0; display: block; --quill-width: 21.5em; }
+.mascot > button { position: absolute; top: 2.5em; left: -.3em; font-size: inherit; }
+.mascot > button > svg { top: 9%; left: 6%; transform: rotate(-24deg); color: #267c5d; width: 17%; }
+.mascot > p {
+  position: absolute;
+  top: .28em; left: 12.2em; z-index: 2;
+  width: 13.7em; padding: .92em 1.38em; font-size: 1.17em; font-weight: 700; line-height: 1.44;
+  background: #fffdfa; border-radius: 2.4em;
+  box-shadow: 0 .4em 1.2em #4f421523;
+}
+.mascot > p::before {
+  content: "";
+  position: absolute;
+  inset: auto auto -.78em 1.5em;
+  translate: none; rotate: none; width: 1.4em; height: 1em;
+  border: none; background: inherit; clip-path: polygon(20% 0,100% 0,0 100%);
+}
+.interviewCard {
+  position: absolute;
+  top: 10.72em; right: 0;
+  width: 30.55em;
+  background: #fffdfa;
+  border-radius: 1.34em;
+  border: 1px solid #e0dacb;
+  box-shadow: 0 1.05em 2.2em #483c162f, 0 .25em .55em #483c1610;
+}
+.interviewHeading { display: flex; align-items: baseline; gap: .83em; padding: 1.12em 1.32em .62em; border-bottom: 1px solid var(--color-edge); line-height: 1.3; }
+.interviewHeading strong { font-size: 1.37em; color: var(--color-brand); }
+.interviewHeading span { font-size: 1em; color: var(--color-body); }
+.interviewContent { padding: 1.1em 1.24em; }
+.interviewContent > p { font-size: 1.1em; font-weight: 640; line-height: 1.48; }
+.interviewContent pre {
+  padding: .77em .68em;
+  margin: .88em 0;
+  border: 1px solid var(--color-edge);
+  background: #f5f1e7; border-radius: .75em;
+  font-size: .925em; line-height: 1.53; letter-spacing: -.04em;
+}
+.interviewContent code > span { display: block; }
+.interviewContent code > span > span { margin-right: .65em; color: #63796a; user-select: none; }
+.followUp { display: flex; gap: .8em; align-items: center; font-size: .94em; line-height: 1.45; }
+.followUp span { padding: .2em .64em; font-weight: 670; border-radius: 2em; font-size: .9em; background: var(--color-pill); color: var(--color-brand); }
+
+.workflow, .roles { text-align: center; }
+.workflow { width: 78.6%; margin: 2.75em auto 2.83em; }
+.workflow > p, .roles > p { margin-top: .28em; font-size: 1.46em; line-height: 1.45; }
+.workflow ol { margin-top: 1.68em; display: grid; grid-template-columns: repeat(3,1fr); gap: 5.9em; text-align: left; }
+.workflow li {
+  position: relative;
+  padding: 1.36em 1em 1.1em 6.25em;
+  min-height: 11.95em;
+  border: 1px solid #dbe1d3;
+  border-radius: 1.28em;
+  background: linear-gradient(105deg, #f0f2e7,#ecf0e4);
+}
+.workflow li > span {
+  position: absolute; top: 1.05em; left: 1.18em;
+  display: grid; place-items: center; background: #c7dfcb;
+  width: 2em; aspect-ratio: 1; border-radius: 50%; font-weight: 780; font-size: 1.25em;
+}
+.workflow li > svg:first-of-type { width: 3.12em; height: 3.12em; color: #265646; }
+.workflow h3 { margin: .36em 0 .18em; font-size: 1.52em; line-height: 1.25; font-weight: 640; }
+.workflow li p { font-size: 1.15em; letter-spacing: -.018em; line-height: 1.45; max-width: 13em; text-wrap: pretty; color: #404541; }
+.workflow li:nth-child(2) p { max-width: 10.5em; }
+.stepArrow { position: absolute; top: 30%; left: calc(100% + 1.35em); width: 3.5em; color: #818b82; }
+
+.showcase, .resume, .cta { width: 92.5%; margin-inline: auto; border-radius: 2em; display: grid; align-items: center; }
+.showcase {
+  background: linear-gradient(115deg,#edefe0,#eef1e3 50%,#f2f2e5);
+  padding: 2.45em 3.6em 2.45em 4.8em;
+  grid-template-columns: 53.4em 1fr; gap: 5.6em;
+}
+.pitch h2 { font-size: 2.83em; line-height: 1.21; letter-spacing: -.05em; }
+.pitch p { font-size: 1.43em; margin: 1.16em 0 1.28em; line-height: 1.43; max-width: 16.3em; }
+.pitch a { margin-left: -.25em; min-height: 3.34em; padding-inline: 1.78em; }
+.burst { position: absolute; width: 2.5em; top: -1.2em; right: -2.4em; transform: rotate(78deg); color: #277259; }
+
+.roles { margin: 3.32em auto 2.86em; width: 84.5%; }
+.roles h2 { font-size: 2.78em; }
+.roles > p { font-size: 1.56em; color: #324238; }
+.roles ul { display: grid; grid-template-columns: 1.12fr 1.12fr 1.02fr 1.12fr 1fr .97fr; gap: 1.15em; margin-top: 1.12em; }
+.roles a {
+  display: flex; align-items: center; justify-content: center; text-align: left;
+  gap: 1.1em; height: 4.55em; border: 1px solid #d4daca; border-radius: 1.15em;
+  font-size: 1.12em; font-weight: 660; line-height: 1.48;
+  background: #fffdf83d; box-shadow: 0 .2em .4em #19331104;
+}
+.roles a:hover { background: #fff; border-color: var(--color-brand); }
+.roles small { display: block; font-size: .88em; font-weight: 480; }
+.roles svg { width: 2em; height: 2em; color: #255949; stroke-width: 2.8; }
+.roles li:first-child svg { color: #009ad4; stroke-width: 1.5; transform: rotate(15deg); }
+.roles li:last-child svg { border-radius: 50%; background: #eaeee1; }
+.resume {
+  position: relative; overflow: hidden;
+  grid-template-columns: 35% 1fr; min-height: 15.1em;
+  background: radial-gradient(circle at 96% 72%,#dfe8d6 0 5em,transparent 5.1em),
+    radial-gradient(circle at 87.5% 57%,#dbe5d1 0 1em,transparent 1.1em),
+    radial-gradient(ellipse 12em 7em at 93% 110%,#dfe8d6 0 90%, transparent 91%),
+    linear-gradient(110deg,#e7edde,#f0f1e5);
+}
+.resume > div:last-child { padding-block: 2.1em 1.2em; }
+.resume h2 { font-size: 2.36em; color: var(--color-ink); }
+.resume p { font-size: 1.3em; line-height: 1.43; max-width: 26em; margin: .36em 0 .7em; }
+.resume a { min-height: 3.25em; padding-inline: 1.23em; background: transparent; border-color: #598472; box-shadow: none; }
+.resume a:hover { background: white; }
+.presenter { position: relative; align-self: stretch; --quill-width: 21.5em; }
+.presenter > div { position: absolute; top: -2.9em; left: 3.05em; }
+.presenter button { font-size: inherit; }
+.spark, .heart { position: absolute; pointer-events: none; color: #83b696; width: 3.6em; left: 2.3em; top: 3em; transform: rotate(-13deg); }
+.heart { width: 2em; height: 2em; color: #266c52; left: 19.3em; top: 2.4em; transform: rotate(25deg); stroke-width: 4; }
+.cta {
+  grid-template-columns: 1fr auto;
+  min-height: 9.5em; padding: 1.4em 5.35em 1.4em 4.5em;
+  margin-top: 3em; color: white; border-radius: 1.7em;
+  background: radial-gradient(circle at 7% -30%,#ffffff0c 0 7.5em,transparent 7.6em),
+    radial-gradient(circle at 69% 123%,#ffffff0e 0 5.2em,transparent 5.3em),
+    linear-gradient(110deg,#214d3e,#234d40 70%,#265344);
+}
+.cta h2 { color: inherit; font-size: 2.26em; font-weight: 640; }
+.cta p { font-size: 1.28em; margin-top: .21em; }
+.cta a { min-height: 3.38em; }
+.cta .burst { color: white; }
+/* Keep the top glove in front of the card while the torso stays behind it. */
+.mascot::after {
+  content: ""; position: absolute; left: 4em; top: 22.4em; width: 17em; height: 6em;
+  background: radial-gradient(ellipse, #3d401a36, transparent 69%); transform: rotate(12deg); z-index: -1;
+}
+.mascot > button[data-quill-state=peeking] {
+  z-index: 1;
+  clip-path: polygon(0 0,100% 0,100% 39%,82% 39%,82% 31.8%,63% 31.8%,60% 35%,60% 100%,0 100%);
+}
+
+
+
+/* Keep feedback below the fold, letting taller windows share the extra space. */
+@media (min-width: 55.01rem) {
+  .opening {
+    /* On short laptops scale the opening together so the steps fit above the fold. */
+    font-size: clamp(.93em, 1.65svh, 1em);
+    width: min(100%, 100em);
+    margin-inline: auto;
+    min-height: calc(100svh - var(--app-nav-height));
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    padding-bottom: 4.75em;
+  }
+  .hero { margin-block: 0; }
+  .workflow {
+    width: 75.4%;
+    font-size: .96em;
+    margin-block: clamp(.65em, 100svh - 60cqw, 3.1em) 0;
+  }
+  .workflow ol { margin-top: 2.12em; }
+}
+
+@media (max-width: 63.99rem) and (min-width: 55.01rem) {
+  .page main { font-size: 1.045cqw; }
+  .hero { width: 81%; }
+  .workflow { width: 82.5%; }
+  .workflow li { padding-left: 5.2em; }
+  .showcase { grid-template-columns: 53em 1fr; gap: 3em; padding-inline: 3em; }
+  .roles { width: 92.5%; }
+}
+@media (max-width: 55rem) {
+  .page main { font-size: clamp(.58rem, 1.5cqw, .75rem); }
+  .hero { width: 91%; grid-template-columns: 48% 1fr; min-height: 29em; }
+  .intro { padding: 0; }
+  .intro h1 { font-size: 4.02em; }
+  .intro p { margin-top: 1.5em; font-size: 1.3em; }
+  .interviewScene { font-size: 1.12cqw; }
+  .actions { gap: .7em; }
+  .actions a { font-size: 1.1em; padding: 0 1em; min-height: 44px; }
+  .workflow { width: 91%; margin-top: 1em; }
+  .workflow ol { gap: 2em; }
+  .workflow li { padding: 1.5em; }
+  .workflow li > svg:first-of-type { margin-left: 3.1em; }
+  .workflow li p { font-size: 1.26em; }
+  .stepArrow { width: 1.9em; left: 100%; }
+  .showcase { display: flex; flex-direction: column-reverse; gap: 2em; padding: 2.5em; }
+  .showcase > section { width: 100%; }
+  .pitch { text-align: center; }
+  .pitch h2 { font-size: 2.4em; text-wrap: balance; }
+  .pitch p { margin: .7em auto 1.1em; max-width: 36em; }
+  .roles { width: 92.5%; }
+  .roles ul { grid-template-columns: repeat(3, 1fr); }
+  .roles a { font-size: 1.28em; }
+  .resume { grid-template-columns: 40% 1fr; }
+  .presenter { margin-left: -1.6em; }
+  .resume p { padding-right: 1em; }
+  .cta { gap: 2em; padding-left: 2em; }
+}
+@media (max-width: 42rem) {
+  .page main { font-size: clamp(.59rem, 2.7cqw, .72rem); }
+  .hero { display: flex; flex-direction: column; align-items: center; padding-block: 3em; gap: 2em; }
+  .intro { text-align: center; }
+  .intro h1 { font-size: min(11.65cqw, 4.75em); }
+  .intro h1 span { margin: auto; }
+  .intro p { font-size: 1.43em; max-width: 28em; margin: 1.55em auto 0; text-wrap: pretty; }
+  .actions { justify-content: center; }
+  .actions a { font-size: 1.26em; padding: 0 .98em; }
+  .interviewScene { font-size: min(2.16cqw, .75rem); height: 35em; }
+  .mascot > p { font-size: 1.4em; left: 10em; width: 14em; padding: .79em 1.25em; }
+
+  .interviewContent > p { font-size: 1.34em; }
+  .interviewContent pre { font-size: 1.12em; }
+  .followUp, .interviewHeading span { font-size: 1.15em; }
+  .followUp span { flex-shrink: 0; }
+
+  .workflow { margin-top: .8em; }
+  .workflow h2, .roles h2 { font-size: 2.46em; text-wrap: balance; }
+  .workflow > p, .roles > p { font-size: 1.36em; margin-top: .55em; text-wrap: balance; }
+  .workflow ol { grid-template-columns: 1fr; gap: 1em; }
+  .workflow li { min-height: auto; display: grid; align-items: center; padding: 1.6em 1.4em; grid-template-columns: 2.5em 3em 1fr; column-gap: 1em; }
+  .workflow li > span { position: static; grid-row: span 2; }
+  .workflow li > svg:first-of-type { margin: 0; grid-row: span 2; }
+  .workflow h3 { margin-top: 0; }
+  .workflow li:nth-child(n) p { max-width: none; }
+  .stepArrow { display: none; }
+  .showcase { padding: 2.25em 1.15em 1.15em; }
+  .roles ul { grid-template-columns: 1fr 1fr; gap: .8em; }
+  .roles a { gap: .7em; height: 4.45em; justify-content: start; padding-left: 1.15em; }
+  .resume, .cta { display: flex; text-align: center; flex-direction: column; padding: 2.4em 1.25em; }
+  .resume { flex-direction: column-reverse; padding-bottom: 0; }
+  .resume > div:last-child { padding: 0 0 1.6em; }
+  .presenter { margin: auto; width: 27em; height: 15em; }
+  .pitch a, .resume a, .cta a { font-size: 1.34em; min-height: 44px; }
+  .resume p, .cta p { padding: 0; font-size: 1.4em; margin: .6em auto; text-wrap: balance; }
+  .resume p { margin-bottom: 1.2em; }
+  .cta { gap: 1em; }
+}

@@ -5,3 +5,10 @@
 **/__pycache__
 **/*.db
 .env
+
+**/private-descriptions/
+**/.env*
+**/weights/
+**/*.sqlite*
+**/test-results/
+**/playwright-report/

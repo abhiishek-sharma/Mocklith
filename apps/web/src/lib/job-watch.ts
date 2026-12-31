@@ -1,3 +1,5 @@
+import { readJobMail } from "./job-mail";
+import { assessJobs } from "./shortlist-score";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -5,8 +7,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import { discoverJobs } from "@/lib/job-feeds";
 import { openDescription } from "@/lib/employer-jobs";
+import { companyStages, meetsShortlistPreferences, shortlistOrder } from "@/lib/job-shortlist";
 import { countryName } from "@/lib/job-eligibility";
-import { jobRoleQueries, jobWatchHours, jobWorkModes, matchesJobFilters, rankJob, type JobPosting, type JobSearchResult, type JobWatchStatus } from "@/lib/job-search";
+import { jobRoleQueries, jobWatchHours, jobWorkModes, matchesJobFilters, mergePlaces, rankJob, type JobPosting, type JobSearchResult, type JobWatchStatus } from "@/lib/job-search";
 
 export const jobFiltersSchema = z.object({
   keywords: z.string().trim().max(100),
@@ -20,6 +23,12 @@ export const jobFiltersSchema = z.object({
   employerOnly: z.boolean().optional(),
   appliedAI: z.boolean().optional(),
   linkedIn: z.boolean().optional(),
+  shortlist: z.object({
+    morning: z.boolean().optional(), semantic: z.boolean().optional(), web: z.boolean().optional(),
+    sponsorship: z.boolean(),
+    companyStage: z.enum(companyStages).optional(),
+    exclude: z.array(z.string().trim().min(1).max(60)).max(8).optional(),
+  }).optional(),
   roles: z.array(z.string().max(40)).max(20).optional(),
   workFromCountry: z.string().trim().max(100).refine((country) => !!countryName(country)).optional(),
   resumeFit: z.object({
@@ -85,6 +94,12 @@ async function readWatch(owner: string) {
 }
 
 function nextAttempt(settings: Settings, scan: ScanState) {
+  if (settings.filters.shortlist?.morning && !scan.error) {
+    const next = new Date(scan.attemptedAt);
+    next.setHours(8, 0, 0, 0);
+    if (next.getTime() <= scan.attemptedAt) next.setDate(next.getDate() + 1);
+    return next.getTime();
+  }
   const interval = settings.hours * 60 * 60_000;
   return scan.attemptedAt + (scan.error ? Math.min(retryInterval, interval) : interval);
 }
@@ -164,10 +179,22 @@ async function checkWatch(owner: string) {
   let latest = scan?.latest ?? null;
   let error: string | null = null;
   try {
-    const { keywords, locations, workFromCountry, resumeFit, employerOnly, appliedAI, linkedIn } = settings.filters;
+    const { keywords, locations, workFromCountry, resumeFit, employerOnly, appliedAI, linkedIn, shortlist } = settings.filters;
     const found: JobSearchResult = await discoverJobs(
-      keywords, locations, workFromCountry, jobRoleQueries(settings.filters), employerOnly, true, linkedIn,
+      keywords, locations, workFromCountry, jobRoleQueries(settings.filters), employerOnly, !shortlist || !!shortlist.web, linkedIn,
     );
+    const mailOwner = process.env.MOCKLITH_GMAIL_WATCH_ID;
+    let decisions;
+    if (owner && owner === mailOwner && shortlist && !employerOnly) {
+      try {
+        const mail = await readJobMail();
+        decisions = mail.decisions;
+        found.jobs = found.jobs.concat(mail.jobs);
+        found.sources = [...found.sources, "Job alerts"];
+      } catch {
+        found.unavailable = [...found.unavailable, "Job alerts"];
+      }
+    }
     if (!found.sources.length) throw new Error("No sources available");
     const previous = latest?.jobs ?? [];
     const previousIds = new Set(previous.map(({ id }) => id));
@@ -175,14 +202,19 @@ async function checkWatch(owner: string) {
     const discoveredIds = new Set<string>();
     for (const job of found.jobs) {
       if (matchesJobFilters(job, settings.filters, attemptedAt)) {
-        current.set(job.id, rankJob(job, resumeFit, appliedAI));
+        const candidate = shortlist ? openDescription(job) : job;
+        if (shortlist && !meetsShortlistPreferences(candidate, shortlist)) continue;
+        current.set(job.id, rankJob(candidate, resumeFit, appliedAI));
         if (!previousIds.has(job.id)) discoveredIds.add(job.id);
       }
     }
-    const jobs = [...current.values()].sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0) ||
-      (b.publishedAt ?? 0) - (a.publishedAt ?? 0)).slice(0, 200).map(openDescription);
+    const jobs = shortlist
+      ? mergePlaces([...current.values()]).sort(shortlistOrder(settings.filters)).slice(0, 200)
+      : [...current.values()].sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0) ||
+        (b.publishedAt ?? 0) - (a.publishedAt ?? 0)).slice(0, 200).map(openDescription);
+    if (shortlist) await assessJobs(jobs, settings.filters);
     latest = {
-      ...found,
+      ...found, decisions,
       jobs,
       newJobIds: jobs.flatMap(({ id }) => discoveredIds.has(id) ? [id] : []),
       checkedAt: new Date().toISOString(),

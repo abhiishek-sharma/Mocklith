@@ -1,8 +1,17 @@
+import { readFileSync, statSync } from "node:fs";
+import { z } from "zod";
+
+export const jobBoardSystems = ["greenhouse", "ashby", "lever", "workable", "smartrecruiters", "recruitee"] as const;
+
 /** Employers whose own career pages publish a public job list, with the hiring system that serves it. */
 export interface JobBoard {
-  system: "greenhouse" | "ashby" | "lever" | "workable" | "smartrecruiters";
+  system: typeof jobBoardSystems[number];
   slug: string;
   employer: string;
+  /** Refresh this board every four hours. */
+  priority?: boolean;
+  /** Index job facts and links without retaining the description. */
+  metadataOnly?: boolean;
   /** Ask only for jobs in India, for employers with thousands of jobs elsewhere. */
   indiaOnly?: boolean;
 }
@@ -137,7 +146,66 @@ const smartRecruitersIndia = {
 const list = (system: JobBoard["system"], boards: Record<string, string>, indiaOnly?: boolean): JobBoard[] =>
   Object.entries(boards).map(([slug, employer]) => ({ system, slug, employer, ...(indiaOnly && { indiaOnly }) }));
 
+// Employer-provided Recruitee careers feeds are configured by their public subdomain.
+const defaultRecruitee: Record<string, string> = { jumpseller: "Jumpseller", make: "Make", aidigital: "AI Digital", epilot: "epilot" };
+const recruitee = [...new Set((process.env.MOCKLITH_RECRUITEE_BOARDS ?? Object.keys(defaultRecruitee).join(",")).split(",").map((slug) => slug.trim().toLowerCase()))]
+  .filter((slug) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug))
+  .slice(0, 50)
+  .map((slug): JobBoard => ({ system: "recruitee", slug, employer: defaultRecruitee[slug] ?? slug }));
+
 export const jobBoards: JobBoard[] = [
   ...list("greenhouse", greenhouse), ...list("ashby", ashby), ...list("lever", lever), ...list("workable", workable),
-  ...list("smartrecruiters", smartRecruiters), ...list("smartrecruiters", smartRecruitersIndia, true),
+  ...recruitee, ...list("smartrecruiters", smartRecruiters), ...list("smartrecruiters", smartRecruitersIndia, true),
 ];
+
+const priorityBoards = new Set([
+  "ashby:sarvam", "ashby:smallest", "ashby:bolna", "ashby:metaforms", "ashby:level-ai",
+  "ashby:uptimeai", "lever:drivetrain", "lever:shyftlabs", "workable:lokal-app",
+]);
+
+const registrySchema = z.array(z.strictObject({
+  system: z.enum(jobBoardSystems),
+  slug: z.string().regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,98}[a-zA-Z0-9])?$/),
+  employer: z.string().trim().min(1).max(200),
+  priority: z.boolean().optional(),
+  metadataOnly: z.boolean().optional(),
+  indiaOnly: z.boolean().optional(),
+}).superRefine(({ system, slug, indiaOnly }, context) => {
+  if (system === "recruitee" && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) {
+    context.addIssue({ code: "custom", path: ["slug"], message: "Use a lowercase Recruitee subdomain" });
+  }
+  if (indiaOnly && system !== "smartrecruiters") {
+    context.addIssue({ code: "custom", path: ["indiaOnly"], message: "Only SmartRecruiters supports this feed setting" });
+  }
+})).max(30_000);
+
+export const boardKey = ({ system, slug }: JobBoard) => `${system}:${slug.toLowerCase()}`;
+
+export function mergeEmployerRegistry(entries: unknown, builtIn = jobBoards): JobBoard[] {
+  const boards = new Map(builtIn.map((board) => {
+    const key = boardKey(board);
+    return [key, priorityBoards.has(key) ? { ...board, priority: true } : board];
+  }));
+  const imported = new Set<string>();
+  for (const board of registrySchema.parse(entries)) {
+    const key = boardKey(board);
+    if (imported.has(key)) throw new Error(`Duplicate employer board: ${key}`);
+    imported.add(key);
+    boards.set(key, { ...boards.get(key), ...board });
+  }
+  return [...boards.values()];
+}
+
+export function loadEmployerRegistry(path = process.env.MOCKLITH_EMPLOYER_REGISTRY): JobBoard[] {
+  if (!path) return mergeEmployerRegistry([]);
+  try {
+    if (statSync(path).size > 10_000_000) throw new Error("Registry exceeds 10 MB");
+    return mergeEmployerRegistry(JSON.parse(readFileSync(path, "utf8")));
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const issue = error.issues[0];
+      throw new Error(`Invalid employer registry ${path}: ${issue.path.join(".")} ${issue.message}`, { cause: error });
+    }
+    throw new Error(`Could not load employer registry ${path}: ${(error as Error).message}`, { cause: error });
+  }
+}

@@ -1,0 +1,425 @@
+{
+  "topic-recall-dev": {
+    "before": {
+      "model": "qwen3.5:4b-q4_K_M",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "jobs": 24,
+      "employers": 22,
+      "overall": {
+        "D": 316,
+        "G": 27,
+        "X": 17
+      },
+      "direct_rate": 0.8777777777777778,
+      "employer_bootstrap_95": [
+        0.8388888888888889,
+        0.9159420289855073
+      ],
+      "by_family": {
+        "quality-security": {
+          "D": 54,
+          "G": 3,
+          "X": 3
+        },
+        "software": {
+          "D": 51,
+          "G": 6,
+          "X": 3
+        },
+        "business": {
+          "D": 53,
+          "G": 4,
+          "X": 3
+        },
+        "data-ai": {
+          "D": 55,
+          "G": 3,
+          "X": 2
+        },
+        "commercial": {
+          "D": 51,
+          "G": 5,
+          "X": 4
+        },
+        "engineering": {
+          "D": 52,
+          "G": 6,
+          "X": 2
+        }
+      },
+      "controls_expected_to_actual": {
+        "G": {
+          "G": 14,
+          "D": 7,
+          "X": 3
+        },
+        "X": {
+          "X": 18,
+          "D": 6
+        }
+      },
+      "plans_with_at_least_14_direct": 11,
+      "all_direct_plans": 5,
+      "plans_with_off_topic": 12,
+      "duplicate_questions": 0,
+      "controls_marked_direct": 13,
+      "controls_correct": 32
+    },
+    "after": {
+      "model": "qwen3.5:4b-q4_K_M",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "jobs": 24,
+      "employers": 22,
+      "overall": {
+        "D": 322,
+        "X": 15,
+        "G": 23
+      },
+      "direct_rate": 0.8944444444444445,
+      "employer_bootstrap_95": [
+        0.8583333333333333,
+        0.927536231884058
+      ],
+      "by_family": {
+        "quality-security": {
+          "D": 56,
+          "X": 2,
+          "G": 2
+        },
+        "software": {
+          "G": 6,
+          "D": 52,
+          "X": 2
+        },
+        "business": {
+          "D": 53,
+          "X": 2,
+          "G": 5
+        },
+        "data-ai": {
+          "D": 56,
+          "G": 2,
+          "X": 2
+        },
+        "commercial": {
+          "D": 52,
+          "G": 4,
+          "X": 4
+        },
+        "engineering": {
+          "D": 53,
+          "G": 4,
+          "X": 3
+        }
+      },
+      "controls_expected_to_actual": {
+        "G": {
+          "G": 15,
+          "D": 7,
+          "X": 2
+        },
+        "X": {
+          "X": 19,
+          "G": 1,
+          "D": 4
+        }
+      },
+      "plans_with_at_least_14_direct": 12,
+      "all_direct_plans": 6,
+      "plans_with_off_topic": 12,
+      "duplicate_questions": 0,
+      "controls_marked_direct": 11,
+      "controls_correct": 34
+    },
+    "paired": {
+      "repeated_questions": {
+        "count": 203,
+        "different": 23,
+        "transitions": {
+          "DD": 173,
+          "DG": 7,
+          "DX": 6,
+          "GD": 6,
+          "GG": 5,
+          "XD": 4,
+          "XX": 2
+        }
+      },
+      "direct_rate_delta": 0.016666666666666666,
+      "employer_bootstrap_95": [
+        -0.015151515151515152,
+        0.044444444444444446
+      ],
+      "improved": 11,
+      "tied": 7,
+      "regressed": 6
+    }
+  },
+  "topic-recall-holdout": {
+    "before": {
+      "model": "qwen3.5:4b-q4_K_M",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "jobs": 24,
+      "employers": 23,
+      "overall": {
+        "D": 288,
+        "X": 29,
+        "G": 43
+      },
+      "direct_rate": 0.8,
+      "employer_bootstrap_95": [
+        0.7416666666666667,
+        0.8521739130434782
+      ],
+      "by_family": {
+        "business": {
+          "D": 50,
+          "X": 2,
+          "G": 8
+        },
+        "software": {
+          "D": 44,
+          "X": 8,
+          "G": 8
+        },
+        "data-ai": {
+          "D": 45,
+          "G": 12,
+          "X": 3
+        },
+        "commercial": {
+          "D": 44,
+          "X": 6,
+          "G": 10
+        },
+        "engineering": {
+          "D": 52,
+          "G": 3,
+          "X": 5
+        },
+        "quality-security": {
+          "D": 53,
+          "X": 5,
+          "G": 2
+        }
+      },
+      "controls_expected_to_actual": {
+        "G": {
+          "G": 17,
+          "D": 5,
+          "X": 2
+        },
+        "X": {
+          "X": 16,
+          "D": 7,
+          "G": 1
+        }
+      },
+      "plans_with_at_least_14_direct": 8,
+      "all_direct_plans": 1,
+      "plans_with_off_topic": 17,
+      "duplicate_questions": 0,
+      "controls_marked_direct": 12,
+      "controls_correct": 33
+    },
+    "after": {
+      "model": "qwen3.5:4b-q4_K_M",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "jobs": 24,
+      "employers": 23,
+      "overall": {
+        "D": 303,
+        "G": 31,
+        "X": 26
+      },
+      "direct_rate": 0.8416666666666667,
+      "employer_bootstrap_95": [
+        0.782608695652174,
+        0.9
+      ],
+      "by_family": {
+        "business": {
+          "D": 57,
+          "G": 3
+        },
+        "software": {
+          "D": 43,
+          "X": 9,
+          "G": 8
+        },
+        "data-ai": {
+          "D": 45,
+          "G": 11,
+          "X": 4
+        },
+        "commercial": {
+          "D": 55,
+          "X": 2,
+          "G": 3
+        },
+        "engineering": {
+          "G": 5,
+          "D": 48,
+          "X": 7
+        },
+        "quality-security": {
+          "D": 55,
+          "X": 4,
+          "G": 1
+        }
+      },
+      "controls_expected_to_actual": {
+        "G": {
+          "G": 17,
+          "D": 5,
+          "X": 2
+        },
+        "X": {
+          "X": 16,
+          "D": 6,
+          "G": 2
+        }
+      },
+      "plans_with_at_least_14_direct": 11,
+      "all_direct_plans": 6,
+      "plans_with_off_topic": 14,
+      "duplicate_questions": 0,
+      "controls_marked_direct": 11,
+      "controls_correct": 33
+    },
+    "paired": {
+      "repeated_questions": {
+        "count": 220,
+        "different": 31,
+        "transitions": {
+          "DD": 161,
+          "DG": 3,
+          "DX": 5,
+          "GD": 8,
+          "GG": 18,
+          "GX": 3,
+          "XD": 11,
+          "XG": 1,
+          "XX": 10
+        }
+      },
+      "direct_rate_delta": 0.041666666666666664,
+      "employer_bootstrap_95": [
+        -0.005555555555555556,
+        0.09444444444444444
+      ],
+      "improved": 11,
+      "tied": 9,
+      "regressed": 4
+    }
+  },
+  "encoders": {
+    "MiniLM": {
+      "top1": 82,
+      "top3": 96,
+      "top5": 96,
+      "ms_per_query": 3.53
+    },
+    "MiniLM+tiny": {
+      "top1": 63,
+      "top3": 90,
+      "top5": 96,
+      "ms_per_query": 5.43
+    },
+    "MiniLM+mini": {
+      "top1": 70,
+      "top3": 92,
+      "top5": 96,
+      "ms_per_query": 26.81
+    },
+    "bge": {
+      "top1": 70,
+      "top3": 90,
+      "top5": 95,
+      "ms_per_query": 5.77
+    },
+    "e5": {
+      "top1": 69,
+      "top3": 87,
+      "top5": 93,
+      "ms_per_query": 7.12
+    }
+  },
+  "retrieval": {
+    "variants": {
+      "original": {
+        "duties": 97,
+        "offered": 43,
+        "top_one": 29,
+        "total_offered": 152,
+        "mean_topics": 1.57
+      },
+      "lexical_and_guards": {
+        "duties": 97,
+        "offered": 80,
+        "top_one": 74,
+        "total_offered": 197,
+        "mean_topics": 2.03
+      },
+      "without_semantic_table": {
+        "duties": 97,
+        "offered": 92,
+        "top_one": 88,
+        "total_offered": 218,
+        "mean_topics": 2.25
+      },
+      "without_learned_weights": {
+        "duties": 97,
+        "offered": 85,
+        "top_one": 80,
+        "total_offered": 203,
+        "mean_topics": 2.09
+      },
+      "combined": {
+        "duties": 97,
+        "offered": 95,
+        "top_one": 91,
+        "total_offered": 219,
+        "mean_topics": 2.26
+      }
+    },
+    "warm_candidate_latency": {
+      "original": {
+        "calls": 970,
+        "median_ms": 0.732,
+        "p95_ms": 2.244
+      },
+      "combined": {
+        "calls": 970,
+        "median_ms": 1.701,
+        "p95_ms": 5.058
+      }
+    },
+    "index_bytes": 52342,
+    "index_sha256": "622572b09641167a3a20306a1d1c1ddc82e3f3cbc476a74c02ce601ced1ac743"
+  },
+  "recall-replay": {
+    "jobs": 2137,
+    "plans": 8548,
+    "valid_plans": 8548,
+    "jobs_with_duties": 2121,
+    "failures": {}
+  },
+  "recall-distractors": {
+    "jobs": 2137,
+    "sections": {
+      "interview_process": {
+        "same_analysis": 2137,
+        "same_plan": 2137
+      },
+      "perks": {
+        "same_analysis": 2137,
+        "same_plan": 2137
+      },
+      "employer": {
+        "same_analysis": 2137,
+        "same_plan": 2137
+      }
+    }
+  }
+}

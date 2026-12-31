@@ -102,26 +102,37 @@ mocklith/
 
 ---
 
+## Desktop app
+
+Open the desktop build for your operating system and processor. On macOS, extract the zip and move Mocklith.app to Applications. On Windows, extract the entire folder and open Mocklith.exe. On Linux, extract the tarball and launch Mocklith. Keep the accompanying files together.
+
+The desktop build bundles Electron, a standalone Next.js server and the Python API with the lesson library. It needs no separate Node.js or Python installation. It uses local ports 3416 and 8416, stores your profile in the operating system's app data directory and stops both services when you quit. Browser and desktop profiles are separate. Use **Settings** to export and import a backup when switching. Keys are excluded. Live jobs and hosted AI services need internet access. Auto Apply uses an installed copy of Chrome. The isolated code runner is a separate optional service.
+
+For development, see [desktop packaging and release checks](desktop/README.md).
+
 ## Install from an npm tarball
 
-On macOS, Windows, or Linux, install Node.js 20+ and Python 3.11+ first.
+On macOS, Windows, or Linux, install Node.js 22.13+ and Python 3.11+ first.
 Download the `.tgz` file from the [latest GitHub release](https://github.com/abhiishek-sharma/Mocklith/releases/latest), then run these commands from the download directory. The same commands update an older version.
 
 ```bash
-npm install -g ./mocklith-*.tgz
-mocklith setup
-mocklith start
+npm install -g ./mocklith-0.1.16.tgz
+mocklith
 ```
 
 To build the same tarball from source, clone this repository and run `npm pack` from its root.
 
-Open http://127.0.0.1:3100 and configure a model in **AI Providers**. Setup downloads dependencies and builds the app in `~/.mocklith` (under your user profile on Windows). Set `MOCKLITH_PYTHON` to select a specific Python interpreter or `MOCKLITH_DATA_DIR` to choose the install and data directory. The launcher runs the web and API services. Code execution requires the separate sandbox service described below.
+Use the filename of the release you downloaded. The first time you run `mocklith`, it installs the app and opens a dedicated desktop window. Use `mocklith --browser` to open http://127.0.0.1:3100 in the default browser instead. Run `mocklith` again for subsequent launches. Use `mocklith setup` to prepare the app without starting it or `mocklith start --no-open` to start only the local services. Close the desktop window or press Ctrl+C to stop. For key-free AI on a standalone install, run Ollama with the [Quill models](docs/free-pilot.md). Setup downloads dependencies and builds the app in `~/.mocklith` (under your user profile on Windows). Set `MOCKLITH_PYTHON` to select a specific Python interpreter or `MOCKLITH_DATA_DIR` to choose the install and data directory. The launcher runs the web and API services. Code execution requires the separate sandbox service described below.
+
+## Free early access
+
+[Run Quill on the API host](docs/free-pilot.md) to provide interviews, feedback, lesson grading and resume reviews without asking users for provider keys. Saved roles and application outcomes appear on the Dashboard. In Jobs, open Saved and choose **Review resume for this role**. After review, **Practice this role** loads both the job and original resume. Only local document IDs pass between screens.
 
 ## Start a practice interview
 
 The homepage includes interactive examples of interview feedback, a practice plan, and a resume edit. Drag across each 3D model for a full turn, or focus it and use the arrow keys. Select a part or a detail to highlight it.
 
-In **New Interview**, choose **Job description** or **Resume**, then paste your text or upload a PDF, DOCX, or TXT file. Review the analysis, choose an interview type, and generate a plan. Select **Begin Interview** and type your answer to each question. **Skip question** or a standalone **I don’t know** moves the interview forward and records the gap for practice. Quill remains beside the transcript, follows your device’s reduced-motion setting, and uses a still illustration when WebGL is unavailable.
+In **New Interview**, choose **Job description** or **Resume**, then paste your text or upload a PDF, DOCX, or TXT file. Review the analysis, choose an interview type, and generate a plan. Select **Begin Interview** and type your answer to each question. For hosted interviews, **Open feedback** and choose **Review this answer** to request a score while you practice. **Skip question** or a standalone **I don’t know** moves the interview forward and records the gap for practice. Quill remains beside the transcript, follows your device’s reduced-motion setting, and uses a still illustration when WebGL is unavailable.
 
 Use **Save resume** or **Save job description** to reuse the source later on the same browser. Job descriptions are also saved after analysis when local history is enabled. Choose a saved document and press the bin to delete it from this browser. Saved resumes can be loaded from New Interview, Resume Review, and Learn. If you saved the original file, you can also load it as your application resume in Jobs.
 
@@ -153,22 +164,55 @@ Problems are in `apps/api/app/curriculum/problems`, with one file per topic. The
 
 Open **Jobs** to see openings in India, and remote ones you can do from India. No resume or key is needed.
 
-Mocklith reads the public job lists on the career pages of more than 450 companies, such as Razorpay, Groww, Meesho, Swiggy, Stripe and Databricks. `apps/web/src/lib/job-boards.ts` holds the list, and you can add a company whose page runs on Greenhouse, Ashby, Lever, Workable or SmartRecruiters with one line. Searches also include [Arbeitnow](https://www.arbeitnow.com/), [Jobicy](https://jobicy.com/), [Himalayas](https://himalayas.app/), [Remote OK](https://www.remoteok.com/faq), [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed), [Working Nomads](https://www.workingnomads.com/), [Remotive](https://github.com/remotive-com/remote-jobs-api) and, for India, [Youth4work](https://mcp.youth4work.com/docs).
+Mocklith reads the public job lists on the career pages of more than 450 companies, such as Razorpay, Groww, Meesho, Swiggy, Stripe and Databricks. `apps/web/src/lib/job-boards.ts` holds the list, and you can add a company whose page runs on Greenhouse, Ashby, Lever, Workable or SmartRecruiters with one line. Recruitee employer subdomains can be set with `MOCKLITH_RECRUITEE_BOARDS` as a comma-separated list. Searches also include [Hacker News jobs](https://github.com/HackerNews/API#ask-show-and-job-stories), [Arbeitnow](https://www.arbeitnow.com/), [Jobicy](https://jobicy.com/), [Himalayas](https://himalayas.app/), [Remote OK](https://www.remoteok.com/faq), [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed), [Working Nomads](https://www.workingnomads.com/), [Remotive](https://github.com/remotive-com/remote-jobs-api) and, for India, [Youth4work](https://mcp.youth4work.com/docs).
 
 - **Search** by job title, skill or company, in one or more places separated by commas. **Remote** finds jobs you can do from the country you work from, and **UK remote** limits those to one market.
 - **Filter** by kind of work, experience, remote or office, and posting date. **More filters** has pay, the country you work from, and career pages only. Each choice searches at once. When a posting states no years, Mocklith goes by a title such as Senior or Intern.
-- **Match my resume** keeps jobs that share a role and skills with your resume, best match first. The file stays in your browser, and only the roles and skills found in it are sent to your Mocklith server.
+- **Match my resume** keeps jobs that share a role and skills with your resume, best match first. The résumé is saved in the browser. PDF and DOCX extraction uses the Mocklith API. Job matching uses only the derived roles and skills.
 - **Practice an interview for this job**, under **Details**, saves the description and opens the interview setup.
+- **Daily shortlist** uses a résumé and five groups of preferences to update a ranked list every 24 hours. It shows matched skills, a relevant résumé excerpt when available, and missing details such as pay or sponsorship. The shortlist runs on the Mocklith web server while it is running, and has its own settings separate from job alerts.
 - **Saved** holds the jobs you keep, with a status and notes for each.
 - **Alerts** repeats your search while the Mocklith server runs, even with the page closed, and marks what is new. Each browser has its own alert, and one that nobody opens for 30 days ends.
 
-The first search after the server starts takes up to a minute or two to read every career page, and jobs appear as they come in. After that each page is checked again every 30 minutes while someone is searching.
+The web server indexes career pages in the background, even with no one searching. Each page refreshes about once every 24 hours. Priority pages refresh about every four hours. Results survive restarts in `employer-jobs.sqlite` under `MOCKLITH_DATA_DIR` (default `~/.mocklith`). The job card shows the first indexed date when the employer omits a posting date. Posting-date filters use the employer's date.
+
+### Manual applications and Auto Apply
+
+**Screen matches before applying** is optional. It uses a [private Qwen model](services/job-fit/APPLICATION-BENCHMARK.md) to rank relevant roles and separates listings needing verification from the selectable batch. Confirm the skills, work authorization and location preferences before previewing. The model receives job excerpts, role terms and skills. A missing scorer leaves jobs for manual review. No selection is submitted until you choose it and authorize the batch.
+
+On **Jobs**, choose any combination of roles. A listing can match any selected category. Use **Apply** on a job card to apply yourself. This works independently of Auto Apply.
+
+**Jobs → Auto Apply** runs with the local Mocklith CLI or local development server and installed desktop Chrome. Hosted and container deployments do not control a visitor’s browser. No extension, job export, API key or listing import is required.
+
+1. Choose only sources where you have permission to automate. For Naukri, Instahyre, Hirist and iimjobs, connect and sign in or create an account in the separate Chrome window. Leave a results page open. Mocklith reads visible job cards with individual links in that tab. If no jobs match, it tries one search using the first keyword or role. Modal-only listings and unrecognized layouts require manual applications.
+2. Choose roles, experience, titles or keywords, cities and remote eligibility. Preview up to 40 automated and 40 manual matches per selected source group. Select the jobs you want and authorize the batch. You can stop after the current job.
+3. Career pages support simple hosted forms on Greenhouse, Lever, Ashby, Workable and Recruitee. **Job boards** adds the public job feeds to the preview without requiring another login. Only recognized hosted application links can join the batch. Other matches appear under **Manual applications**. Simple supported forms use your contact details and a PDF résumé. Check the selected file before submitting. Extra questions, consent and verification require your attention in Chrome.
+4. Check **Saved** for confirmed submissions. If the outcome is unclear, verify it directly on the site. Mocklith blocks automatic retries of uncertain attempts in this browser. Disconnect to close the temporary Chrome session, or it expires after 30 minutes without a request. Mocklith does not ask for your portal passwords.
+
+#### Search more portals
+
+Open **Jobs → Auto Apply → Search more portals**, paste your own JSearch key and choose **Use key**. The key stays in memory for this page unless you choose to remember it in the browser. Saved keys are omitted from backups. **Remove key** deletes the saved key. The public job feeds work without one. An administrator can also set `JSEARCH_API_KEY` on the local server. **Search more portals** can request LinkedIn, Indeed, Foundit, TimesJobs, Wellfound, Cutshort, Shine, Internshala and Y Combinator listings through [JSearch](https://www.openwebninja.com/help/api/jsearch). These searches use your first term and location, request one page per selected publisher and reuse responses for an hour. Coverage varies by query. Only actual publisher domains count. If the provider supplies a direct employer form for that listing, Mocklith checks it against its supported hosts. Other listings open manually. This does not sign into those nine sites or submit applications on them.
+
+### Import an employer registry
+
+Set `MOCKLITH_EMPLOYER_REGISTRY` to the path of an approved JSON export and restart the web server. For Docker, use an absolute path visible inside the web container. The importer accepts up to 30,000 entries and merges them with the built-in boards by hiring system and slug. The six supported systems are `greenhouse`, `ashby`, `lever`, `workable`, `smartrecruiters`, and `recruitee`.
+
+```json
+[
+  { "system": "ashby", "slug": "sarvam", "employer": "Sarvam AI", "priority": true },
+  { "system": "smartrecruiters", "slug": "BoschGroup", "employer": "Bosch", "indiaOnly": true }
+]
+```
+
+`priority` and `indiaOnly` are optional. Use `indiaOnly` only for SmartRecruiters accounts, and use a Recruitee subdomain as its slug. Set `metadataOnly` to index job facts and links without storing the description. Apply opens the individual application URL supplied by the feed, which may be hosted by the employer’s hiring platform. Duplicate and invalid entries produce a startup error. New boards enter the refresh queue immediately. The worker starts up to four boards per hiring platform and 16 overall in each ten-second batch. Slow feeds, rate limits, and retries can extend the first pass. Future refreshes are scheduled from each board’s last successful check, so the daily work is spread out.
 
 ### Closed jobs
 
-A job that is no longer on its employer's page leaves the list at the next check. If a page can't be reached for two hours, its jobs are dropped too, because they may have closed. Listings from other job boards go when they expire or after 45 days. In **Saved**, jobs that closed are marked, and you can remove them together.
+A job that is no longer on its employer's page leaves the list at the next check. If a page cannot be confirmed for 48 hours, its jobs stop appearing until a successful refresh. Listings from other job boards go when they expire or after 45 days. In **Saved**, jobs that closed are marked, and you can remove them together.
 
 ### More job sources
+
+The Hacker News feed includes the latest monthly Who is hiring thread. It reads only top-level posts with a recognizable role. If a post has a single supported ATS link it opens directly, otherwise the link opens the hiring comment.
 
 **Search more job sites** opens a web-wide job search with your words and place. To bring wider results into Mocklith itself, set any of these in the server environment, or in `apps/web/.env.local` in a source checkout, and restart the server. Each sends your search words and place to that service and uses your account's quota there.
 
@@ -189,12 +233,12 @@ ADMIN_PASSWORD=...          # choose your own
 ADMIN_SESSION_SECRET=...    # a long random string
 ```
 
-The admin page stays closed until you set your own `ADMIN_PASSWORD`. Each student adds their own AI provider, and their interviews stay in their own browser. Once `API_CORS_ORIGINS` holds an address other than your own computer, Mocklith connects only to AI services on the public internet. To let students use one on your network, such as a shared Ollama server, set `ALLOWED_PRIVATE_AI_HOSTS=ollama.example.lan:11434`. See [the code runner's settings](docs/code-runner-sandbox.md#many-candidates-at-once) for coding rounds with a large group.
+The admin page stays closed until you set your own `ADMIN_PASSWORD`. Student history stays in the browser. The API processes submissions using Quill by default. A student can optionally choose a different provider. Once `API_CORS_ORIGINS` holds an address other than your own computer, user-configured connections are restricted to public AI services unless explicitly allowed. The server-managed Quill connection is separate. To let students use one on your network, such as a shared Ollama server, set `ALLOWED_PRIVATE_AI_HOSTS=ollama.example.lan:11434`. See [the code runner's settings](docs/code-runner-sandbox.md#many-candidates-at-once) for coding rounds with a large group.
 
 ## Quick Start (Local Development)
 
 ### Prerequisites
-- **Node.js** 20+ (tested on v26)
+- **Node.js** 22.13+ (tested on v26)
 - **Python** 3.11+ and [`uv`](https://docs.astral.sh/uv/) (or `pip`)
 - Optional: **Docker & Docker Compose** for containerized PostgreSQL + multi-language code-runner
 

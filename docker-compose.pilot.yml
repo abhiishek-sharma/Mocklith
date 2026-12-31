@@ -1,0 +1,60 @@
+# Add after docker-compose.yml and docker-compose.quill.yml.
+# Only the TLS gateway on this host may access the pilot's web and API ports.
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique database password}
+  code-runner:
+    ports: !reset []
+    environment:
+      CODE_RUNNER_INTERNAL_TOKEN: ${CODE_RUNNER_INTERNAL_TOKEN:?Set a runner token}
+  api:
+    ports: !override
+      - "127.0.0.1:${API_PORT:-8100}:8100"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set an admin password}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:?Set a session secret}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CLOUDFLARE_AI_MODEL: ${CLOUDFLARE_AI_MODEL:-}
+      MOCKLITH_LOCAL_FIRST: ${MOCKLITH_LOCAL_FIRST:-false}
+      MOCKLITH_GRADING_URL: ${MOCKLITH_GRADING_URL:-}
+      MOCKLITH_COMPACT_INFERENCE: ${MOCKLITH_COMPACT_INFERENCE:-false}
+      MOCKLITH_INCREMENTAL_GRADING: ${MOCKLITH_INCREMENTAL_GRADING:-false}
+      MOCKLITH_COMPACT_LESSON_SCORES: ${MOCKLITH_COMPACT_LESSON_SCORES:-false}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:?Set the web origin}
+  web:
+    ports: !override
+      - "127.0.0.1:${WEB_PORT:-3100}:3100"
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set the browser-facing API URL}
+    environment:
+      MOCKLITH_FIT_URL: http://127.0.0.1:8090
+      MOCKLITH_FIT_TOKEN: ${MOCKLITH_FIT_TOKEN:?Set a private scoring token}
+  job-fit:
+    build:
+      context: ./services/job-fit
+    restart: unless-stopped
+    # Share web's loopback interface only. Never expose the model to the browser.
+    network_mode: service:web
+    command: ["uvicorn","api:app","--host","127.0.0.1","--port","8090","--no-access-log"]
+    environment:
+      MOCKLITH_FIT_TOKEN: ${MOCKLITH_FIT_TOKEN:?Set a private scoring token}
+      FIT_REQUIRE_APPLICATION: "1"
+      # Leave CPU time for interactive requests on a shared host.
+      FIT_THREADS: ${FIT_THREADS:-1}
+    volumes:
+      - type: bind
+        source: ./services/job-fit/weights/v7-q4
+        target: /app/weights/v7-q4
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD","python3","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      start_period: 60s
+      interval: 20s
+      timeout: 5s
+      retries: 3

@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { CodingWorkspace } from "@/components/interview/coding-workspace";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { BackLink, Loading, MarkIcon, Prose } from "@/components/learn/parts";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert } from "@/components/ui/feedback";
@@ -101,7 +101,7 @@ function ProblemView({ problem, next }: { problem: Problem; next?: { id: string;
         <details className="py-3">
           <summary className="cursor-pointer text-sm font-medium text-brand">Show the solution</summary>
           <Prose text={problem.approach} className="mt-3 leading-relaxed" />
-          <pre tabIndex={0} aria-label="Solution in Python" className="mt-4 overflow-x-auto rounded-xl bg-[#202020] p-4 font-mono text-[13px] leading-relaxed text-neutral-100"><code>{problem.solution}</code></pre>
+          <pre tabIndex={0} aria-label="Solution in Python" className="mt-4 overflow-x-auto rounded-xl bg-sand p-4 font-mono text-[13px] leading-relaxed text-ink"><code>{problem.solution}</code></pre>
         </details>
       </section>
     </div>
@@ -115,8 +115,8 @@ export default function ProblemPage() {
   const all = catalog?.topics.flatMap((topic) => topic.problems) ?? [];
   const next = all[all.findIndex((problem) => problem.id === id) + 1];
   return (
-    <AppShell title={data?.title ?? "DSA problem"} back={<BackLink href="/learn/problems">All problems</BackLink>}>
+    <WorkspacePage guidance="Run your solution against the tests, then use the hints if you get stuck." title={data?.title ?? "DSA problem"} back={<BackLink href="/learn/problems">All problems</BackLink>}>
       {data ? <ProblemView key={data.id} problem={data} next={all.length ? next : undefined} /> : <Loading error={error} retry={retry} />}
-    </AppShell>
+    </WorkspacePage>
   );
 }

@@ -1,7 +1,8 @@
+import profiles from "./fit-profiles.json";
 import { describe, expect, it } from "vitest";
 import { remoteEligibility, remoteMarket } from "./job-eligibility";
-import { buildJobFitProfile } from "./job-fit";
-import { addJobLocation, compareJobListings, defaultJobSearchFilters, getMinimumYears, matchesJobFilters, mergePlaces, rankJob, restoreJobFilters, type JobPosting } from "./job-search";
+import { buildJobFitProfile, hasAIDuties } from "./job-fit";
+import { jobRoleQueries, addJobLocation, compareJobListings, defaultJobSearchFilters, getMinimumYears, matchesJobFilters, mergePlaces, rankJob, restoreJobFilters, type JobPosting } from "./job-search";
 
 const job: JobPosting = {
   id: "example",
@@ -17,9 +18,36 @@ const job: JobPosting = {
 };
 
 describe("job search filters", () => {
+  it("allows browsing across markets until the candidate specifies where they work", () => {
+    const remote = { ...defaultJobSearchFilters, locations: ["Remote"] };
+    expect(defaultJobSearchFilters.workFromCountry).toBeUndefined();
+    expect(matchesJobFilters(job, remote)).toBe(true);
+    expect(matchesJobFilters(job, { ...remote, workFromCountry: "Canada" })).toBe(false);
+    expect(matchesJobFilters(job, { ...remote, workFromCountry: "India" })).toBe(true);
+  });
+
+  it("finds junior AI titles and related technical postings with the reported three filters", () => {
+    const now = Date.parse("2026-12-28T12:00:00Z");
+    const filters = { ...defaultJobSearchFilters, roles: ["ai"], experience: "3", postedWithinDays: 7 } as const;
+    const listing = { ...job, publishedAt: now - 86_400_000 };
+    const matches = (title: string, skills: string[] = [], aiDuties = false) =>
+      matchesJobFilters({ ...listing, title, skills, aiDuties }, { ...filters, roles: [...filters.roles] }, now);
+    expect(matches("AI Research Associate Intern")).toBe(true);
+    expect(matches("Gen-AI Intern")).toBe(true);
+    expect(matches("Computer Vision Engineer")).toBe(true);
+    expect(matches("Software Engineer", [], hasAIDuties("Responsibilities\nBuild and deploy LLMs for the product."))).toBe(true);
+    expect(matches("Software Engineer", ["LLMs", "RAG"], hasAIDuties("About us\nWe build LLMs and machine learning tools."))).toBe(false);
+    expect(matches("Sr. Threat Researcher", ["LLMs", "RAG"])).toBe(false);
+    expect(matches("Chemical Engineer, AI Expert", ["LLMs"])).toBe(false);
+    expect(matches("Software Engineer", ["Python", "LLMs"])).toBe(false);
+    expect(matches("Account Executive, AI", ["LLMs", "RAG"])).toBe(false);
+    expect(matchesJobFilters({ ...listing, title: "AI Research Intern", publishedAt: undefined }, { ...filters, roles: ["ai"] }, now)).toBe(false);
+    expect(matchesJobFilters({ ...listing, title: "Computer Vision Engineer", minimumYears: 5 }, { ...filters, roles: ["ai"] }, now)).toBe(false);
+  });
+
   it("finds adjacent AI and deployment titles without showing unrelated or geographically restricted roles", () => {
     const resumeFit = buildJobFitProfile("Software Engineer. Built Python LLM workflows, model evaluation, and post-training pipelines.");
-    const filters = { ...defaultJobSearchFilters, resumeFit, appliedAI: true, locations: ["India", "Remote"] };
+    const filters = { ...defaultJobSearchFilters, workFromCountry: "India", resumeFit, appliedAI: true, locations: ["India", "Remote"] };
     const fde = { ...job, title: "Forward-Deployed Software Engineer", locations: ["London, United Kingdom"] };
     const solutions = { ...job, title: "Solutions Architect", workplaceType: "Hybrid", skills: ["LLMs", "RAG"] };
     expect(matchesJobFilters(fde, filters)).toBe(true);
@@ -35,7 +63,7 @@ describe("job search filters", () => {
   it("combines employer source, work mode, and known publication date with remote eligibility", () => {
     const now = Date.parse("2026-12-22T11:00:00Z");
     const listing = { ...job, source: "Employer career sites", publishedAt: now - 3_600_000 };
-    const filters = { ...defaultJobSearchFilters, employerOnly: true, workplace: "Remote", postedWithinDays: 1 } as const;
+    const filters = { ...defaultJobSearchFilters, workFromCountry: "India", employerOnly: true, workplace: "Remote", postedWithinDays: 1 } as const;
     expect(matchesJobFilters(listing, filters, now)).toBe(true);
     for (const change of [
       { publishedAt: undefined },
@@ -49,7 +77,7 @@ describe("job search filters", () => {
   });
 
   it("separates where a job is listed from where someone can work remotely", () => {
-    const filters = { ...defaultJobSearchFilters, locations: ["UK remote", "Japan remote"] };
+    const filters = { ...defaultJobSearchFilters, workFromCountry: "India", locations: ["UK remote", "Japan remote"] };
     const london = { ...job, locations: ["London, UK"] };
     expect(remoteMarket("remote Japan")).toBe("Japan");
     expect(matchesJobFilters(london, filters)).toBe(true);
@@ -163,7 +191,25 @@ describe("job search filters", () => {
 
   it("reads a range of years as its lower end", () => {
     expect(getMinimumYears("3–5 years of experience in Python")).toBe(3);
+    expect(getMinimumYears("Data Scientist – 6 years of experience")).toBe(6);
+    expect(getMinimumYears("2 - 6 years of experience")).toBe(2);
+    expect(getMinimumYears("At least 2.5 years of hands-on experience.")).toBe(3);
     expect(getMinimumYears("Experience: 2 to 4 yrs")).toBe(2);
     expect(getMinimumYears("We have grown 3-5 years in a row")).toBeNull();
   });
+});
+
+it("keeps QA specialization when matching engineering roles", () => {
+  const resumeFit = buildJobFitProfile("QA Engineer working with Selenium and Playwright");
+  expect(jobRoleQueries({ roles: ["software"], resumeFit })).toContain("QA engineer");
+  expect(matchesJobFilters({ ...job, title: "SDET", skills: ["Playwright"] },
+    { ...defaultJobSearchFilters, resumeFit, roles: ["software"] })).toBe(true);
+  expect(matchesJobFilters(job, { ...defaultJobSearchFilters, resumeFit })).toBe(false);
+});
+
+it("reproduces the profile inputs for the job-fit benchmark", () => {
+  for (const { text, query, expandedQuery } of profiles) {
+    const resumeFit = buildJobFitProfile(text);
+    expect([...jobRoleQueries({ resumeFit }), ...resumeFit.skills].join(", ")).toBe(expandedQuery ?? query);
+  }
 });

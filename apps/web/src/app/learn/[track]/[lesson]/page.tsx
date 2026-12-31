@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, List, RotateCcw, X } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { exerciseLanguage, PracticePad } from "@/components/learn/code-pad";
 import { ChapterFold } from "@/components/learn/contents";
 import { BackLink, Inline, Loading, MarkIcon } from "@/components/learn/parts";
@@ -85,7 +85,7 @@ function LessonView({ track, lesson, outline }: { track: string; lesson: Lesson;
           <h2 id="questions" className="text-lg font-semibold">Interview questions</h2>
           <p className="mt-1 text-sm leading-relaxed text-slate-600">
             Answer in your own words before you look.
-            {grader.ready && !grader.available && <> Add a model in <Link href="/settings/providers" className="font-medium text-brand underline">AI Providers</Link> to have your answers graded.</>}
+            {grader.ready && !grader.available && <> Grading is temporarily unavailable. You can still compare your answer below.</>}
           </p>
           <div className="mt-3 divide-y border-y">
             {lesson.questions.map((item, index) => (
@@ -159,8 +159,8 @@ function LessonView({ track, lesson, outline }: { track: string; lesson: Lesson;
       </aside>
 
       <dialog ref={contents} aria-label="Contents" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-        className="fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[#f7f6f3] p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/40 sm:top-0 sm:my-auto sm:h-fit sm:rounded-3xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-[#f7f6f3] py-3 pr-3 pl-5">
+        className="fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/40 sm:top-0 sm:my-auto sm:h-fit sm:rounded-3xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-surface py-3 pr-3 pl-5">
           <h2 className="text-lg font-semibold">{lesson.track_title}</h2>
           <Button variant="ghost" size="icon" aria-label="Close contents" onClick={() => contents.current?.close()}><X className="size-5" /></Button>
         </div>
@@ -181,8 +181,8 @@ export default function LessonPage() {
   const { data, error, retry } = useCurriculum<Lesson>(`${course}/${encodeURIComponent(params.lesson)}`);
   const { data: outline } = useCurriculum<Outline>(course);
   return (
-    <AppShell title={data?.title ?? "Learn"} back={<BackLink href={`/learn/${params.track}`}>{data?.track_title ?? outline?.title ?? "Back"}</BackLink>}>
+    <WorkspacePage guidance="Read the worked example, then try explaining the idea in your own words." title={data?.title ?? "Learn"} back={<BackLink href={`/learn/${params.track}`}>{data?.track_title ?? outline?.title ?? "Back"}</BackLink>}>
       {data ? <LessonView key={data.id} track={params.track} lesson={data} outline={outline} /> : <Loading error={error} retry={retry} />}
-    </AppShell>
+    </WorkspacePage>
   );
 }

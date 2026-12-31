@@ -21,14 +21,14 @@ const QUESTION = {
   createdAt: NOW,
 };
 
-async function openRoom(page: Page, session: object) {
+async function openRoom(page: Page, session: object, hosted = false) {
   await page.route("**/health", (route) =>
     route.fulfill({ json: { status: "ok", dependencies: { database: "ok", code_runner: "ok" } } }),
   );
   // The editor comes from a CDN. Without it the room falls back to a plain text box.
   await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
   await page.goto("/dashboard");
-  await expect(page.getByRole("link", { name: "Connect provider" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your job search" })).toBeVisible();
   await page.evaluate(
     ([sessionRecord, providerRecord]) =>
       new Promise<void>((resolve, reject) => {
@@ -122,7 +122,7 @@ async function openRoom(page: Page, session: object) {
         selectedModel: "m",
         availableModels: ["m"],
         isDefault: true,
-        enabled: true,
+        enabled: !hosted,
         createdAt: NOW,
         updatedAt: NOW,
       },
@@ -209,3 +209,181 @@ test("ending without an answer is refused and long answers are named", async ({ 
   await page.getByRole("button", { name: "Submit Answer" }).click();
   await expect(page.getByText(/25,001 characters long/)).toBeVisible();
 });
+
+test("hosted answer review is optional and leaves the follow-up active", async ({ page }, info) => {
+  let reviews = 0;
+  await page.route("**/api/v1/interview/assessment", async (route) => {
+    reviews++;
+    const payload = route.request().postDataJSON();
+    expect(payload.state.turns[1].content).toBe("I used a running total.");
+    if (reviews === 1) return route.fulfill({ status: 503, json: { detail: "Try again shortly." } });
+    await route.fulfill({ json: {
+      evidence_summary: "You described a running total.",
+      gaps_detected: ["Explain the space complexity."],
+      incorrect_claims: [], score_hint: 80,
+    } });
+  });
+  const follow = "How much memory does your running total require?";
+  await openRoom(page, {
+    status: "in_progress", currentQuestion: follow, currentCompetency: "Coding",
+    competencyCoverage: [
+      { competency: "Coding", targetDepth: 2, assessedCount: 1, evidenceStrength: "none", notes: [] },
+    ],
+    turns: [QUESTION,
+      { ...QUESTION, id: "answer", role: "candidate", turnIndex: 2, content: "I used a running total." },
+      { ...QUESTION, id: "probe", turnIndex: 3, content: follow, questionType: "follow_up" },
+    ],
+  }, true);
+  await expect(page.getByText("covered", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open feedback" }).click();
+  const drawer = page.getByRole("dialog", { name: "Interview feedback" });
+  await expect(drawer.getByText(/Review your latest answer/)).toBeVisible();
+  expect(reviews).toBe(0);
+  await drawer.getByRole("button", { name: "Review this answer" }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await drawer.getByText("Review your answers now").click();
+  await drawer.locator("details details summary").first().click();
+  await expect(drawer.getByText("I used a running total.", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(/What action did you choose/)).toBeVisible();
+  console.log(await drawer.locator("details details").first().innerText());
+  expect(reviews).toBe(1);
+  await drawer.getByRole("button", { name: "Review this answer" }).click();
+  await expect(drawer.getByText("You described a running total.")).toBeVisible();
+  await expect(drawer.getByText("Explain the space complexity.")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("live-review.png") });
+  await drawer.getByRole("button", { name: "Close feedback" }).click();
+  await expect(drawer).not.toBeVisible();
+  await expect(page.getByText(follow).first()).toBeVisible();
+  await page.getByRole("button", { name: "Open feedback" }).click();
+  await expect(drawer.getByText("You described a running total.")).toBeVisible();
+  expect(reviews).toBe(2);
+});
+
+test("pilot feedback sends only an explicit choice and survives a retry", async ({ page }, info) => {
+  const received: unknown[] = [];
+  const keys: string[] = [];
+  await page.route("**/api/v1/pilot/feedback", route => {
+    keys.push(route.request().headers()["idempotency-key"]);
+    received.push(route.request().postDataJSON());
+    return route.fulfill({ status: received.length === 1 ? 503 : 202, json: { recorded: received.length > 1 } });
+  });
+  await openRoom(page, { status: "completed", turns: [QUESTION,
+    { ...QUESTION, role:"candidate", turnIndex:2, id:"answer", content:"Private answer" },
+    { ...QUESTION, turnIndex:3, id:"end", content:"Interview finished." },
+  ]}, true);
+  const panel=page.getByRole("region",{name:"Optional interview rating"});
+  const send=panel.getByRole("button",{name:"Send rating"});
+  await expect(send).toBeDisabled();
+  for (const name of ["Useful practice","Off-topic questions","Unclear feedback","Long waits"]) {
+    const button=panel.getByRole("button",{name});
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed","true");
+    await expect(panel.locator('[aria-pressed="true"]')).toHaveCount(1);
+    await expect(send).toBeEnabled();
+  }
+  expect(received).toEqual([]);
+  await panel.screenshot({path:info.outputPath("pilot-rating.png")});
+  await send.click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await send.click();
+  await expect(page.getByText(/Thanks for helping us improve interviews/)).toBeVisible();
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(received).toEqual(Array(2).fill({choice:"slow",consent:true}));
+});
+
+test("Granite follow-ups need consent on this session and reset after reload", async ({ page }, info) => {
+  await page.route("**/api/v1/interview/capabilities", (route) =>
+    route.fulfill({ json: { cloud_followups: true } }));
+  const submitted: boolean[] = [];
+  await page.route("**/api/v1/interview/turn/stream", (route) => {
+    submitted.push(route.request().postDataJSON().cloud_followups);
+    return route.fulfill({ status: 503, json: { detail: "Test interruption" } });
+  });
+  await openRoom(page, {
+    status: "in_progress", currentQuestion: QUESTION.content, currentCompetency: "Coding", turns: [QUESTION],
+  }, true);
+  const consent = page.getByRole("checkbox", { name: /Use Granite for follow-ups/ });
+  await expect(consent).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await page.getByLabel("Your Response").fill("I used a running total.");
+  const submit = page.getByRole("button", { name: "Submit Answer" });
+  await submit.click();
+  await expect.poll(() => submitted.length).toBe(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await consent.check();
+  await expect(consent).toBeChecked();
+  await expect(page.getByText(/900 characters/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("granite-mobile.png") });
+  await submit.click();
+  await expect.poll(() => submitted.length).toBe(2);
+  await consent.uncheck();
+  await expect(consent).not.toBeChecked();
+  await submit.click();
+  await expect.poll(() => submitted).toEqual([false, true, false]);
+  await consent.check();
+  await page.reload();
+  await expect(consent).toBeVisible();
+  await expect(consent).not.toBeChecked();
+});
+
+test("opt-in synthetic Granite smoke test through the live interview stream", async ({ page }) => {
+  test.skip(process.env.MOCKLITH_TEST_GRANITE !== "1", "Requires a configured local API and a Workers AI request");
+  await openRoom(page, {
+    status: "in_progress", currentQuestion: QUESTION.content, currentCompetency: "Coding", turns: [QUESTION],
+  }, true);
+  const consent = page.getByRole("checkbox", { name: /Use Granite for follow-ups/ });
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await page.getByLabel("Your Response").fill("I used a running total to sum each incoming number in a single pass.");
+  const stream = page.waitForResponse((res) => res.url().endsWith("/api/v1/interview/turn/stream") && res.request().method() === "POST");
+  await page.getByRole("button", { name: "Submit Answer" }).click();
+  const events = await (await stream).text();
+  const result = JSON.parse(events.split("event: state\ndata: ")[1].split("\n")[0]);
+  await expect(page.getByText(result.interviewer_message, { exact: true }).first()).toBeVisible();
+  console.log("Synthetic interview", result.meta?.provider_id ?? "local fallback", result.interviewer_message);
+  expect(result.meta?.provider_id).toBe("cloudflare");
+});
+
+for (const long of [false, true]) {
+  test(long ? "long feedback scrolls below a fixed header on phones" : "skipped feedback fits a short laptop viewport", async ({ page }, info) => {
+    const follow = "What would you try next?";
+    const evaluationSnapshot = {
+      evidenceSummary: long ? "You described a running total." : "Question skipped. No answer to assess.",
+      gapsDetected: long ? ["x".repeat(120), ...Array(20).fill("Explain the space complexity.")] : ["Python"],
+      incorrectClaims: [],
+      scoreHint: long ? 70 : 0,
+    };
+    await openRoom(page, {
+      status: "in_progress", currentQuestion: follow, currentCompetency: "Coding",
+      turns: [QUESTION,
+        { ...QUESTION, id: "answer", role: "candidate", turnIndex: 2, content: long ? "A running total." : "Skip", evaluationSnapshot },
+        { ...QUESTION, id: "probe", turnIndex: 3, content: follow, questionType: "follow_up" },
+      ],
+    }, true);
+    const drawer = page.getByRole("dialog", { name: "Interview feedback" });
+    const close = drawer.getByRole("button", { name: "Close feedback" });
+    const details = drawer.getByRole("region", { name: "Feedback details" });
+    for (const [width, height] of long ? [[390, 600], [844, 340]] : [[1048, 359]]) {
+      await page.setViewportSize({ width, height });
+      await page.getByRole("button", { name: "Open feedback" }).click();
+      await expect(details.getByText(evaluationSnapshot.evidenceSummary)).toBeVisible();
+      await drawer.evaluate(async el => { await Promise.all(el.getAnimations().map(a => a.finished)); });
+      const box = await drawer.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(15);
+      expect(box!.y).toBeGreaterThanOrEqual(15);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width - 15);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(height - 15);
+      expect(await details.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await details.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(long);
+      const initial = await close.boundingBox();
+      if (long) await details.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect(details.getByText(/Stronger answer examples/)).toBeInViewport({ ratio: 1 });
+      expect(await close.boundingBox()).toEqual(initial);
+      await page.screenshot({ path: info.outputPath(`feedback-${width}.png`) });
+      if (width === 390) await page.keyboard.press("Escape");
+      else await close.click();
+      await expect(drawer).toBeHidden();
+    }
+  });
+}

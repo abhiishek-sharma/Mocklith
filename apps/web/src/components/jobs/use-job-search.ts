@@ -4,7 +4,8 @@ import type { JobSearchFilters, JobSearchPage } from "@/lib/job-search";
 
 export type JobSort = "best" | "newest";
 
-const whileReadingMs = 4_000;
+const whileReadingMs = 15_000;
+const bulkReadingMs = 60_000;
 const refreshMs = 5 * 60_000;
 
 /** Search as the filters change, and keep adding jobs while career pages are still being read. */
@@ -31,7 +32,7 @@ export function useJobSearch(filters: JobSearchFilters | undefined, sort: JobSor
         if (controller.signal.aborted) return;
         setResults(page);
         setError("");
-        if (page.employers?.loading) next = whileReadingMs;
+        if (page.employers?.loading) next = page.employers.total > 500 ? bulkReadingMs : whileReadingMs;
       } catch (cause) {
         if (controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : "Could not load jobs.");

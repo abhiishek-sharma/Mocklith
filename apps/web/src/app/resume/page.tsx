@@ -1,16 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, FileUp, Github, Loader2 } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { QuillMascot } from "@/components/QuillMascot";
+import { ScoreRing } from "@/components/ui/score";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { SavedDocuments } from "@/components/saved-documents";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/feedback";
 import { Input, Textarea } from "@/components/ui/input";
 import { postJson } from "@/lib/api-client";
-import type { SavedDocument } from "@/lib/db/dexie";
+import { db, saveDocument, type SavedDocument } from "@/lib/db/dexie";
 import { extractDocument } from "@/lib/document-upload";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { downloadFile } from "@/lib/utils";
@@ -45,12 +47,32 @@ export default function ResumePage() {
   const [profileInput, setProfileInput] = useState<string | null>(null);
   const profile = profileInput ?? preferences.githubProfile ?? "";
   const [token, setToken] = useState("");
+  const [target, setTarget] = useState("");
   const [resumeText, setResumeText] = useState("");
   const [resumeSource, setResumeSource] = useState<Pick<SavedDocument, "sourceType" | "file">>({ sourceType: "text" });
   const [snapshot, setSnapshot] = useState<GitHubSnapshot | null>(null);
   const [review, setReview] = useState<ResumeReview | null>(null);
   const [busy, setBusy] = useState<"import" | "upload" | "review" | "profile" | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("jd");
+    if (!id) return;
+    let active = true;
+    void db.documents.get(id).then(doc => {
+      if (!active) return;
+      if (doc?.kind === "jd") setTarget(doc.text);
+      else setError("That job is unavailable here. Paste the job description below.");
+    }).catch(() => { if (active) setError("Could not open the saved job."); });
+    return () => { active = false; };
+  }, []);
+
+  async function practice() {
+    const jd = await saveDocument({ kind: "jd", sourceType: "text", text: target });
+    const resume = await saveDocument({ kind: "resume", ...resumeSource, text: resumeText });
+    router.push(`/practice?${new URLSearchParams({ jd: jd.id, resume: resume.id })}`);
+  }
 
   async function run(operation: NonNullable<typeof busy>, action: () => Promise<void>) {
     setError("");
@@ -62,6 +84,16 @@ export default function ResumePage() {
     } finally {
       setBusy(null);
     }
+  }
+
+  function uploadResume(file: File) {
+    if (busy) return;
+    void run("upload", async () => {
+      const { text, source_type } = await extractDocument(file);
+      setResumeText(text);
+      setResumeSource({ file, sourceType: source_type });
+      setReview(null);
+    });
   }
 
   async function importProfile() {
@@ -78,13 +110,13 @@ export default function ResumePage() {
 
   async function generateReview() {
     const configs = providerConfigs.filter((config) => config.enabled);
-    if (!configs.length) throw new Error("Add an enabled model in AI Providers first.");
     const text = resumeText.trim();
     if (text.length < 20 || text.length > 50000) {
       throw new Error("Enter 20 to 50,000 characters of resume text.");
     }
     const result = await postJson<ResumeReview>("/api/v1/analysis/resume/review", {
       resume_text: text,
+      job_description: target.trim(),
       evidence: snapshot?.review_evidence ?? [],
       provider_configs: configs.map(toRuntimeProviderPayload),
       allow_fallback: preferences.allowProviderFallback,
@@ -93,8 +125,11 @@ export default function ResumePage() {
   }
 
   return (
-    <AppShell title="Resume Review" subtitle="Find changes backed by your work and export an sb2nov resume for Overleaf.">
+    <WorkspacePage title="Resume Review" subtitle="Check your resume against a role, then practice with the same job description.">
       <div className="space-y-6">
+        <QuillMascot scene="resume" mood={busy === "review" ? "thinking" : review ? "encouraging" : "greeting"}
+          message={busy === "review" ? "I’m checking which edits your resume and project evidence can support." : review ? "Start with the changes you can back up with a concrete example." : "Drop in a resume or paste the text. Add GitHub if you want me to cite your work."} />
+
         {error && <Alert variant="error">{error}</Alert>}
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <Card>
@@ -183,27 +218,33 @@ export default function ResumePage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><FileUp className="size-4 text-brand" /> Your Resume</CardTitle>
               <CardDescription>
-                Review sends your resume and a short summary of up to ten imported repositories to your AI provider.
+                Review sends your resume, target job and any imported project evidence to {providerConfigs.some(c => c.enabled) ? "your selected AI provider" : "Quill on the Mocklith server"}.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-neutral-100 px-4 py-2 text-sm font-medium text-brand hover:bg-neutral-200 focus-within:ring-2 focus-within:ring-brand">
-                {busy === "upload" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
-                Upload PDF, DOCX, or TXT
-                <input
-                  type="file"
-                  className="sr-only"
-                  accept=".pdf,.docx,.txt"
-                  disabled={busy !== null}
+              <label className={`flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 text-center text-sm font-bold text-brand focus-within:ring-2 focus-within:ring-brand ${dragging ? "border-brand bg-sage" : "border-brand/30 bg-canvas hover:bg-sand"}`}
+                onDragOver={(event) => {
+                  if (!event.dataTransfer.types.includes("Files")) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = busy ? "none" : "copy";
+                  setDragging(!busy);
+                }}
+                onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragging(false);
+                  const file = event.dataTransfer.files[0];
+                  if (file) uploadResume(file);
+                }}>
+                {busy === "upload" ? <Loader2 className="size-5 animate-spin" /> : <FileUp className="size-5" />}
+                <span>Upload PDF, DOCX, or TXT</span>
+                <span className="font-normal text-body">Drag a file here or choose one</span>
+                <input type="file" className="sr-only" accept=".pdf,.docx,.txt" disabled={busy !== null}
+                  aria-label="Upload PDF, DOCX, or TXT"
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
-                    if (file) void run("upload", async () => {
-                      const { text, source_type } = await extractDocument(file);
-                      setResumeText(text);
-                      setResumeSource({ file, sourceType: source_type });
-                      setReview(null);
-                    });
+                    if (file) uploadResume(file);
                   }}
                 />
               </label>
@@ -222,6 +263,11 @@ export default function ResumePage() {
                   disabled={busy !== null}
                 />
               </div>
+              <label className="block text-sm font-semibold">Target job description (optional)
+                <Textarea className="mt-1 font-normal" rows={4} maxLength={50000} disabled={!!busy}
+                  placeholder="Paste a job description, or choose a saved role from Jobs."
+                  value={target} onChange={event => { setTarget(event.target.value); setReview(null); }} />
+              </label>
               <SavedDocuments kind="resume" draft={{ text: resumeText, ...resumeSource }}
                 disabled={busy !== null} onLoad={(document) => {
                   setResumeText(document.text);
@@ -255,20 +301,43 @@ export default function ResumePage() {
         {review && (
           <Card>
             <CardHeader>
-              <CardTitle>Suggested Updates</CardTitle>
+              <CardTitle>Areas to Improve</CardTitle>
+              <CardDescription>Compare your original wording with each suggested change.</CardDescription>
+              {target.trim().length >= 20 && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl bg-sage p-4">
+                  <p className="flex-1 basis-60 text-sm">Save the job and original resume in this browser to use both in your mock interview.</p>
+                  <Button disabled={!!busy} onClick={() => void run("profile", practice)}>Practice this role</Button>
+                </div>
+              )}
             </CardHeader>
             <CardContent className="space-y-4">
+              {review.edits.length ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[
+                    ["With a resume excerpt", review.edits.filter((edit) => edit.source_excerpt).length],
+                    ["With GitHub evidence", review.edits.filter((edit) => edit.repository).length],
+                  ].map(([label, count]) => (
+                    <div key={label} className="flex items-center gap-3 rounded-2xl border border-edge bg-sage p-3">
+                      <ScoreRing label={String(label)} value={100 * Number(count) / review.edits.length} />
+                      <div><p className="text-sm font-bold">{label}</p><p className="mt-1 text-sm text-body">{count} of {review.edits.length} suggested edits</p></div>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="text-sm text-body">No edits were suggested for this draft.</p>}
               <ul className="grid gap-3 lg:grid-cols-2">
                 {review.edits.map((edit, index) => (
                   <li key={index} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                     <p className="text-sm font-semibold">{edit.section}</p>
-                    {edit.source_excerpt && (
-                      <blockquote className="mt-2 border-l-2 pl-3 text-sm text-slate-600">
-                        <span className="font-medium">Original</span>
-                        <p>{edit.source_excerpt}</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <blockquote className="rounded-xl border border-edge bg-sand p-3 text-sm text-body">
+                        <span className="font-bold text-ink">Original</span>
+                        <p className="mt-1">{edit.source_excerpt || "No specific excerpt cited."}</p>
                       </blockquote>
-                    )}
-                    <p className="mt-1 text-sm">{edit.change}</p>
+                      <div className="rounded-xl border border-edge bg-sage p-3 text-sm">
+                        <span className="font-bold text-brand">Suggested wording</span>
+                        <p className="mt-1">{edit.change}</p>
+                      </div>
+                    </div>
                     <p className="mt-1 text-sm text-slate-600">{edit.reason}</p>
                     {!!edit.unsupported_figures?.length && (
                       <p className="mt-1 text-sm font-medium text-amber-800">
@@ -340,6 +409,6 @@ export default function ResumePage() {
           </Card>
         )}
       </div>
-    </AppShell>
+    </WorkspacePage>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, HardDrive, Settings2, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { Alert, Switch } from "@/components/ui/feedback";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,7 +63,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <AppShell
+    <WorkspacePage guidance="Choose what Mocklith keeps in this browser and how interviews start."
       title="Application Settings"
       subtitle="Choose what is saved, set interview defaults, and back up or delete your data."
     >
@@ -249,6 +249,10 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       </div>
-    </AppShell>
+      <footer className="mt-8 flex justify-center gap-4 text-sm text-body">
+        <a className="hover:underline" href="https://github.com/abhiishek-sharma">Abhishek Sharma</a>
+        <a className="hover:underline" href="mailto:abhisheksharmaa1404@gmail.com">Email developer</a>
+      </footer>
+    </WorkspacePage>
   );
 }

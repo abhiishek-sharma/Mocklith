@@ -6,6 +6,6 @@ export async function extractDocument(file: File): Promise<{
 }> {
   const body = new FormData();
   body.append("file", file);
-  const response = await apiFetch("/api/v1/analysis/extract-document", { method: "POST", body });
+  const response = await apiFetch("/api/v1/analysis/extract-document", { method: "POST", body, signal: AbortSignal.timeout(15000) });
   return readApiResult(response, "Document extraction failed");
 }

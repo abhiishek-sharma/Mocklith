@@ -3,6 +3,8 @@ import { countryCode, remoteMarket } from "@/lib/job-eligibility";
 import { getEmployerJobs } from "@/lib/employer-jobs";
 import { employerSource, type JobPosting, type JobSearchResult } from "@/lib/job-search";
 import { annualSalary, dateValue, normalizePosting, secureListingLink } from "./job-posting";
+import { loadHiringThread } from "./hn-hiring";
+import { loadHackerNewsJobs } from "./startup-job-feeds";
 import { indiaJobPortals } from "./job-source-catalog";
 import {
   loadJSearch, loadJoobleIndia, loadRemotive, loadRemoteOK, loadWeWorkRemotely, loadWorkingNomads, loadYouth4work, refreshJobPortal,
@@ -169,7 +171,7 @@ async function getWebJobs(key: string, keywords: string, location: string, workF
   const remote = !!market || /^remote$/i.test(location);
   const options = new URLSearchParams({
     engine: "google_jobs",
-    q: [keywords || "jobs", remote ? `remote hiring from ${workFromCountry}` : ""].filter(Boolean).join(" "),
+    q: [keywords || "jobs", remote && workFromCountry ? `remote hiring from ${workFromCountry}` : ""].filter(Boolean).join(" "),
     api_key: key,
   });
   if (market) {
@@ -245,11 +247,50 @@ async function getLinkedInSearch(key: string, keywords: string, locations: strin
   return { jobs: successful.flat(), partial: successful.length < targets.length };
 }
 
+// The full monthly thread can be slow. Keep its cached request running for
+// subsequent searches without making the first results wait on the whole post.
+async function hiringThreadResults() {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      refreshJobPortal("HN Who is hiring", "", loadHiringThread),
+      new Promise<{ jobs: JobPosting[]; partial: boolean }>(resolve => {
+        timeout = setTimeout(() => resolve({ jobs: [], partial: true }), 2500);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function publicBoards(keywords: string) {
+  return [
+    { source: "HN Who is hiring", request: hiringThreadResults() },
+    { source: "Hacker News", request: refreshJobPortal("Hacker News", "", loadHackerNewsJobs) },
+    { source: "Arbeitnow", request: refreshJobPortal("Arbeitnow", "", () => collectPages(getArbeitnow)) },
+    { source: "Jobicy", request: refreshJobPortal("Jobicy", "", () => collectPages(getJobicy, 1100)) },
+    { source: "Himalayas", request: refreshJobPortal("Himalayas", keywords, () => collectPages((cursor, signal) => getHimalayas(keywords, cursor, signal))) },
+    { source: "Remote OK", request: refreshJobPortal("Remote OK", "", loadRemoteOK) },
+    { source: "We Work Remotely", request: refreshJobPortal("We Work Remotely", "", loadWeWorkRemotely) },
+    { source: "Working Nomads", request: refreshJobPortal("Working Nomads", "", loadWorkingNomads) },
+    { source: "Remotive", request: refreshJobPortal("Remotive", "", loadRemotive) },
+  ];
+}
+
+export async function searchPublicBoards(keywords: string, country: string) {
+  const feeds = publicBoards(keywords);
+  if (countryCode(country) === "IN") {
+    feeds.push({ source: "Youth4work", request: refreshJobPortal("Youth4work", JSON.stringify([keywords, undefined]), () => loadYouth4work(keywords)) });
+  }
+  const { jobs, sources, unavailable } = await collectFeeds(feeds);
+  return { jobs: openJobs(jobs), sources, unavailable };
+}
+
 export async function discoverJobs(
-  keywords: string, locations: string[] = [], workFromCountry = "India", resumeQueries: string[] = [],
-  employerOnly = false, includeWeb = true, linkedIn = false, waitForEmployers = Infinity,
+  keywords: string, locations: string[] = [], workFromCountry = "", resumeQueries: string[] = [],
+  employerOnly = false, includeWeb = true, linkedIn = false, waitForEmployers = Infinity, postedAfter?: number,
 ): Promise<JobSearchResult> {
-  const employerRequest = getEmployerJobs(waitForEmployers);
+  const employerRequest = getEmployerJobs(waitForEmployers, postedAfter);
   const feeds = [
     { source: employerSource, request: employerRequest.then(({ jobs, read, loading }) => {
       if (!read && !loading) throw new Error("No career page answered");
@@ -263,28 +304,20 @@ export async function discoverJobs(
     const searchKey = JSON.stringify([webKeywords, locations, workFromCountry]);
     const market = locations.find((location) => !/\bremote\b/i.test(location)) ||
       locations.map(remoteMarket).find(Boolean) || workFromCountry;
-    const country = (countryCode(market) ?? countryCode(workFromCountry) ?? "IN").toLowerCase();
+    const country = (countryCode(market) ?? countryCode(workFromCountry) ?? "").toLowerCase();
     const joobleKey = process.env.JOOBLE_INDIA_API_KEY?.trim();
     const jsearchKey = process.env.JSEARCH_API_KEY?.trim();
-    feeds.push(
-      { source: "Arbeitnow", request: refreshJobPortal("Arbeitnow", "", () => collectPages(getArbeitnow)) },
-      { source: "Jobicy", request: refreshJobPortal("Jobicy", "", () => collectPages(getJobicy, 1100)) },
-      { source: "Himalayas", request: refreshJobPortal("Himalayas", keywords, () => collectPages((cursor, signal) => getHimalayas(keywords, cursor, signal))) },
-      { source: "Remote OK", request: refreshJobPortal("Remote OK", "", loadRemoteOK) },
-      { source: "We Work Remotely", request: refreshJobPortal("We Work Remotely", "", loadWeWorkRemotely) },
-      { source: "Working Nomads", request: refreshJobPortal("Working Nomads", "", loadWorkingNomads) },
-      { source: "Remotive", request: refreshJobPortal("Remotive", "", loadRemotive) },
-    );
-    if (includeWeb && serpKey) {
+    feeds.push(...publicBoards(keywords));
+    if (includeWeb && serpKey && market) {
       feeds.push({ source: "Google Jobs", request: refreshJobPortal("Google Jobs", searchKey, () =>
         getWebSearch(serpKey, webKeywords, locations.slice(0, 3), workFromCountry)) });
     }
-    if (linkedIn && serpKey) {
+    if (linkedIn && serpKey && market) {
       const linkedinKeywords = keywords || resumeQueries.map((term) => `"${term}"`).join(" OR ");
       feeds.push({ source: "LinkedIn", request: refreshJobPortal("LinkedIn", searchKey, () =>
         getLinkedInSearch(serpKey, linkedinKeywords, locations, workFromCountry)) });
     }
-    if (country === "in" && joobleKey) {
+    if (includeWeb && country === "in" && joobleKey) {
       const query = keywords || resumeQueries.join(", ");
       feeds.push({ source: "Jooble India", request: refreshJobPortal("Jooble India", JSON.stringify([query, market]), () =>
         loadJoobleIndia(joobleKey, query, market)) });
@@ -295,7 +328,7 @@ export async function discoverJobs(
       feeds.push({ source: "Youth4work", request: refreshJobPortal("Youth4work", JSON.stringify([query, city]), () =>
         loadYouth4work(query, city)) });
     }
-    if (jsearchKey) {
+    if (includeWeb && jsearchKey && country) {
       const publishers = country === "in" ? indiaJobPortals.filter((portal) => portal !== "LinkedIn" || !linkedIn || !serpKey) : [];
       feeds.push({ source: "JSearch", request: refreshJobPortal("JSearch", JSON.stringify([webKeywords, market, country, publishers]), async () => {
         const outcomes = await Promise.allSettled([undefined, ...publishers].map((publisher) =>
@@ -307,6 +340,15 @@ export async function discoverJobs(
       }) });
     }
   }
+  const { jobs: found, sources, unavailable } = await collectFeeds(feeds);
+  const employers = await employerRequest.catch(() => undefined);
+  return {
+    jobs: openJobs(found), sources, unavailable,
+    employers: employers && { read: employers.read, total: employers.total, loading: employers.loading },
+  };
+}
+
+async function collectFeeds(feeds: { source: string; request: Promise<{ jobs: JobPosting[]; partial: boolean }> }[]) {
   const responses = await Promise.allSettled(feeds.map(({ request }) => request));
   const sources: string[] = [];
   const unavailable: string[] = [];
@@ -321,25 +363,33 @@ export async function discoverJobs(
     if (response.value.partial) unavailable.push(source);
     found.push(...response.value.jobs);
   }
-  const employers = await employerRequest.catch(() => undefined);
-  return {
-    jobs: openJobs(found), sources, unavailable,
-    employers: employers && { read: employers.read, total: employers.total, loading: employers.loading },
-  };
+  return { jobs: found, sources, unavailable };
 }
 
 const listingKey = ({ board, title }: JobPosting) => `${board}\n${title}`.toLowerCase().replace(/[^\p{L}\p{N}\n]+/gu, " ");
+function canonicalJobLink(link: string) {
+  const url = new URL(link);
+  url.hash = "";
+  for (const key of [...url.searchParams.keys()]) {
+    if (key.startsWith("utm_") || ["source", "gh_src", "ref"].includes(key)) url.searchParams.delete(key);
+  }
+  url.searchParams.sort();
+  return url.toString().replace(/\/$/, "");
+}
+
 const longestListing = 45 * 86_400_000;
 
 /** Leave out repeats, and listings on job boards that are too old to still be open. */
 function openJobs(found: JobPosting[]): JobPosting[] {
   const jobs = new Map<string, JobPosting>();
-  const onCareerPages = new Set(found.flatMap((job) => job.source === employerSource ? [listingKey(job)] : []));
+  const employers = found.filter((job) => job.source === employerSource);
+  const onCareerPages = new Set(employers.map(listingKey));
+  const employerLinks = new Set(employers.flatMap(({ jobUrl, applyUrl }) => [canonicalJobLink(jobUrl), canonicalJobLink(applyUrl)]));
   const oldest = Date.now() - longestListing;
   for (const job of found) {
     if (jobs.has(job.id)) continue;
     if (job.source !== employerSource) {
-      if (onCareerPages.has(listingKey(job))) continue;
+      if (onCareerPages.has(listingKey(job)) || employerLinks.has(canonicalJobLink(job.applyUrl))) continue;
       if (!job.expiresAt && job.publishedAt && job.publishedAt < oldest) continue;
     }
     jobs.set(job.id, job);

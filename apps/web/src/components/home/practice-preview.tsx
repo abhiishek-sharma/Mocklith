@@ -1,13 +1,14 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { ListChecks } from "lucide-react";
-import { cn } from "@/lib/utils";
-import type { PreviewKind } from "./preview-sculpture";
+import { ChartNoAxesCombined, History, Lightbulb, Settings } from "lucide-react";
+import Link from "next/link";
+import { BrandLink } from "@/components/layout/brand-link";
+import styles from "./practice-preview.module.css";
+import { ScoreRing, ScoreTrend } from "@/components/ui/score";
 
-const PreviewSculpture = dynamic(() => import("./preview-sculpture"), { ssr: false });
+type PreviewKind = "feedback" | "plan" | "resume";
 
 interface ExampleRow {
   title: string;
@@ -29,11 +30,12 @@ const EXAMPLES: Example[] = [
     kind: "feedback",
     tab: "Feedback",
     title: "Interview feedback",
-    summary: <><strong className="text-4xl font-bold tracking-tight text-brand tabular-nums">84</strong> out of 100 overall</>,
+    summary: "Example score and skill breakdown",
     rows: [
-      { title: "System design", score: 91, tip: "Explain how you verified retries wouldn’t process a payment twice." },
-      { title: "Technical reasoning", score: 86, tip: "Compare two retry strategies and explain the failure mode that drove your decision." },
-      { title: "Written communication", score: 75, tip: "Lead with your decision, then give one concrete example that supports it." },
+      { title: "Technical Skills", score: 92, tip: "Explain how you verified retries wouldn’t process a payment twice." },
+      { title: "Technical reasoning", score: 86, tip: "“I would reuse one request ID on retries, so a timeout can’t create a second order.” Compare two retry strategies and explain the trade-off." },
+      { title: "Communication", score: 85, tip: "Lead with your decision, then give one concrete example that supports it." },
+      { title: "Problem Solving", score: 90, tip: "Name a failure case and walk through how you would test it." },
     ],
   },
   {
@@ -60,58 +62,12 @@ const EXAMPLES: Example[] = [
   },
 ];
 
-const scoreValues = EXAMPLES[0].rows.map(({ score }) => score ?? 0);
-
-function Sculpture({ kind, selected, onSelect }: {
-  kind: PreviewKind;
-  selected: number | null;
-  onSelect: (index: number) => void;
-}) {
-  const [rotation, setRotation] = useState(0);
-  const move = (degrees: number) => setRotation((current) => {
-    const next = ((current + degrees) % 360 + 360) % 360;
-    return Math.min(next, 360 - next) < 1e-6 ? 0 : next;
-  });
-
-  return (
-    <div className="relative h-56 min-w-0 bg-blue-50 sm:h-72 lg:h-full lg:min-h-[26rem]">
-      <PreviewSculpture
-        kind={kind}
-        scores={scoreValues}
-        selected={selected}
-        rotation={rotation}
-        onRotate={move}
-        onSelect={onSelect}
-      />
-      {kind === "resume" ? (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 m-auto size-44 peer-data-[score-renderer=webgl]:invisible">
-          <span className="absolute top-[8%] left-[4%] h-[80%] w-[52%] -rotate-9 rounded-sm border border-slate-300 bg-white" />
-          <span className="absolute top-[4%] right-[4%] h-[80%] w-[52%] rotate-9 rounded-sm border border-slate-300 bg-white">
-            <span className="mx-auto mt-[23%] block h-1 w-3/5 bg-brand" />
-            <span className="mx-auto mt-2 block h-1 w-3/5 bg-slate-300" />
-          </span>
-        </div>
-      ) : (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 m-auto grid h-3/5 w-56 grid-cols-3 items-end gap-4 border-b-4 border-neutral-400 px-3 pb-1 peer-data-[score-renderer=webgl]:invisible">
-          {scoreValues.map((score, index) => (
-            <span
-              key={index}
-              className={cn("block rounded-t-sm bg-brand", selected === index && "opacity-70")}
-              style={{ height: `${kind === "feedback" ? score : 31 + index * 23}%` }}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function PracticePreview() {
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const example = EXAMPLES[index];
-  const tip = example.rows[selected ?? 0].tip;
+  const tip = selected === null ? null : example.rows[selected].tip;
   const select = (row: number) => setSelected((current) => current === row ? null : row);
 
   function show(next: number) {
@@ -129,8 +85,14 @@ export function PracticePreview() {
   }
 
   return (
-    <section aria-label="Product preview" className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white lg:mt-10">
-      <div role="tablist" aria-label="Examples" className="grid grid-cols-3 border-b border-slate-200" onKeyDown={handleKeyDown}>
+    <section aria-label="Product preview" className={styles.preview}>
+      <aside>
+        <BrandLink className={styles.logo} />
+        <Link href="/dashboard"><ChartNoAxesCombined aria-hidden />Overview</Link>
+        <Link href="/history"><History aria-hidden />History</Link>
+        <Link href="/settings"><Settings aria-hidden />Settings</Link>
+      </aside>
+      <div role="tablist" aria-label="Examples" onKeyDown={handleKeyDown}>
         {EXAMPLES.map(({ tab }, position) => (
           <button
             key={tab}
@@ -142,56 +104,52 @@ export function PracticePreview() {
             aria-controls="practice-example"
             tabIndex={position === index ? 0 : -1}
             onClick={() => show(position)}
-            className={cn(
-              "min-h-13 cursor-pointer border-b-3 border-transparent px-2 text-[15px] font-semibold text-slate-600 hover:text-brand focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand sm:text-base",
-              position === index && "border-brand text-brand",
-            )}
           >
             {tab}
           </button>
         ))}
       </div>
-      <div id="practice-example" role="tabpanel" aria-labelledby={`example-tab-${index}`} className="lg:grid lg:grid-cols-2">
-        <Sculpture key={example.kind} kind={example.kind} selected={selected} onSelect={select} />
-        <div className="flex flex-col p-5 sm:p-8 lg:p-10">
-          <h3 className="text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">{example.title}</h3>
-          <p className="mt-1 text-base text-slate-600">{example.summary}</p>
-          <ul className="-mx-3 mt-4 divide-y divide-slate-200">
-            {example.rows.map(({ title, text, score }, row) => (
-              <li key={title}>
-                <button
-                  type="button"
-                  aria-pressed={selected === row}
-                  onClick={() => select(row)}
-                  className={cn(
-                    "w-full cursor-pointer px-3 py-3 text-left hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand",
-                    selected === row && "bg-blue-50",
-                  )}
-                >
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="text-base font-semibold text-slate-900">{title}</span>
-                    {score && <span className="text-xl font-bold text-slate-950 tabular-nums">{score}</span>}
-                  </span>
-                  {score && (
-                    <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-200">
-                      <span className="block h-full rounded-full bg-brand" style={{ width: `${score}%` }} />
-                    </span>
-                  )}
-                  {text && <span className="mt-0.5 block text-base leading-snug text-slate-600">{text}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {tip && (
-            <div className="mt-4 flex items-start gap-3 border-t border-slate-200 pt-4" aria-live="polite">
-              <ListChecks className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden="true" />
-              <div>
-                <p className="text-base font-semibold text-slate-900">Next practice point</p>
-                <p className="mt-0.5 text-base leading-relaxed text-slate-600">{tip}</p>
-              </div>
+      <div id="practice-example" role="tabpanel" aria-labelledby={`example-tab-${index}`}>
+        {example.kind === "feedback" ? (
+          <div className={styles.report}>
+            <h3 className="sr-only">{example.title}</h3>
+            <div className={styles.score}>
+              <ScoreRing value={87} label="Example interview score" />
+              <div><strong>Interview Score</strong><p>Great job! 🎉</p></div>
             </div>
-          )}
-        </div>
+            <div className={styles.trend}>
+              <ScoreTrend values={[22, 38, 64, 77, 72, 65, 79, 100]} />
+            </div>
+            <div className={styles.skills}>
+              <h4>Skill Breakdown</h4>
+              {example.rows.map(({ title, score }, row) => row !== 1 && (
+                <button type="button" key={title} aria-pressed={selected === row} onClick={() => select(row)}>
+                  {title}<span><span style={{ width: score + "%" }} /></span>{score}%
+                </button>
+              ))}
+            </div>
+            <div className={styles.notes}>
+              <h4>Areas to Improve</h4>
+              <ul><li>Be more specific with examples</li><li>Clarify edge cases</li></ul>
+              <button type="button" aria-pressed={selected === 1} onClick={() => select(1)} aria-live="polite">
+                <Lightbulb aria-hidden />
+                <span><b>Example of a stronger answer<span className="sr-only"> – Technical reasoning</span></b>
+                  {tip ?? "“I would handle this by…”"}
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.detail}>
+            <h3>{example.title}</h3>
+            <p>{example.summary}</p>
+            {example.rows.map(({ title, text }, row) => (
+              <button key={title} type="button" aria-pressed={selected === row} onClick={() => select(row)}>
+                <b>{title}</b>{text}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

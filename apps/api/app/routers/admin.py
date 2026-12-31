@@ -1,10 +1,10 @@
 """Routes for opt-in operational telemetry and protected admin dashboard analytics."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from pydantic import UUID4, BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.admin.auth import (
@@ -52,6 +52,28 @@ def ingest_telemetry_event(
     """Record anonymous operational event ONLY if candidate explicitly consented."""
     recorded = record_operational_event(db, payload)
     return {"recorded": recorded}
+
+
+class PilotRating(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    consent: Literal[True]
+    choice: Literal["helpful", "slow", "irrelevant", "unclear"]
+
+
+@router.post("/api/v1/pilot/feedback", status_code=202, dependencies=[Depends(enforce_rate_limit)])
+def pilot_feedback(
+    payload: PilotRating,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[UUID4 | None, Header()] = None,
+) -> dict[str, bool]:
+    """A single explicit choice, separate from any background telemetry preference."""
+    event = TelemetryEventInput(
+        consent=True, event_type="pilot_feedback", feature=f"interview_{payload.choice}"
+    )
+    key = str(idempotency_key) if idempotency_key else None
+    if not record_operational_event(db, event, receipt=key):
+        raise HTTPException(409, detail="A different rating was already recorded.")
+    return {"recorded": True}
 
 
 @router.post("/api/v1/admin/login", response_model=AdminLoginResponse)

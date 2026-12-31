@@ -102,6 +102,7 @@ export function mapProfileToApi(profile: CandidateProfile) {
 export function mapPlanFromApi(raw: any): InterviewPlan {
   return {
     id: raw.id ?? newId(),
+    openingQuestion: raw.opening_question ?? "",
     roleTitle: raw.role_title ?? "Target Role",
     interviewType: raw.interview_type ?? "mixed",
     intensity: raw.intensity ?? "standard",
@@ -116,6 +117,7 @@ export function mapPlanFromApi(raw: any): InterviewPlan {
       assessmentObjectives: s.assessment_objectives ?? [],
       questionCategories: s.question_categories ?? [],
       estimatedMinutes: s.estimated_minutes ?? 10,
+      primaryQuestions: s.primary_questions ?? [],
       expectedDifficulty: s.expected_difficulty ?? "intermediate",
       evaluationCriteria: s.evaluation_criteria ?? [],
       requiresCoding: Boolean(s.requires_coding),
@@ -127,6 +129,7 @@ export function mapPlanFromApi(raw: any): InterviewPlan {
 export function mapPlanToApi(plan: InterviewPlan) {
   return {
     id: plan.id,
+    opening_question: plan.openingQuestion ?? "",
     role_title: plan.roleTitle,
     interview_type: plan.interviewType,
     intensity: plan.intensity,
@@ -140,6 +143,7 @@ export function mapPlanToApi(plan: InterviewPlan) {
       assessment_objectives: s.assessmentObjectives,
       question_categories: s.questionCategories,
       estimated_minutes: s.estimatedMinutes,
+      primary_questions: s.primaryQuestions ?? [],
       expected_difficulty: s.expectedDifficulty,
       evaluation_criteria: s.evaluationCriteria,
       requires_coding: s.requiresCoding,

@@ -28,7 +28,7 @@ afterEach(async () => {
 
 describe("background job watch", () => {
   it("searches with persisted filters on schedule without overlapping runs", async () => {
-    const filters = { ...defaultJobSearchFilters, keywords: "Backend", locations: ["India"], linkedIn: true };
+    const filters = { ...defaultJobSearchFilters, keywords: "Backend", workFromCountry: "India", locations: ["India"], linkedIn: true };
     search.mockResolvedValue({ jobs: [], sources: ["Sample feed"], unavailable: [] });
     await saveWatch({ filters, hours: quickWatchHours });
     await Promise.all([runJobWatch(), runJobWatch()]);
@@ -72,7 +72,7 @@ describe("background job watch", () => {
     await saveWatch({
       filters: {
         ...defaultJobSearchFilters,
-        locations: ["UK remote"],
+        workFromCountry: "India", locations: ["UK remote"],
         resumeFit: buildJobFitProfile("Software Engineer. Built Python and FastAPI services."),
       },
       hours: 3,
@@ -123,4 +123,45 @@ describe("background job watch", () => {
     expect(search).not.toHaveBeenCalled();
     expect((await getWatchStatus(owner)).settings).toBeNull();
   });
+});
+
+it("curates a separate daily shortlist with unknown pay and removes jobs that disappear", async () => {
+  const owner = "daily-shortlist-verification";
+  const listing: JobPosting = {
+    id: "fits", title: "Backend Software Engineer", board: "Example", locations: ["India"],
+    workplaceType: "Remote", remoteEligibility: remoteEligibility("Work remotely from India."),
+    minimumYears: 2, annualSalaries: [], skills: ["Python"], description: "Build Python APIs.",
+    jobUrl: "https://example.com/jobs/1", applyUrl: "https://example.com/jobs/1",
+  };
+  search.mockResolvedValue({
+    jobs: [listing, { ...listing, id: "no-visa", description: "Visa sponsorship is not available." },
+      { ...listing, id: "under-floor", annualSalaries: [{ currency: "INR", minimum: 50_000, maximum: 90_000 }] }],
+    sources: ["Employer career sites"], unavailable: [],
+  });
+  await saveWatch({
+    hours: 24,
+    filters: {
+      ...defaultJobSearchFilters, salary: "100000", currency: "INR",
+      resumeFit: buildJobFitProfile("Software Engineer. Built Python APIs."),
+      shortlist: { sponsorship: true }, postedWithinDays: 7,
+    },
+  }, owner);
+  await runJobWatch();
+  const first = await getWatchStatus(owner);
+  expect(first.latest?.jobs.map(({ id }) => id)).toEqual(["fits"]);
+  expect(first.nextCheckAt).toBe("2026-12-22T06:00:00.000Z");
+  expect(search.mock.calls[0][5]).toBe(false);
+  search.mockResolvedValue({ jobs: [], sources: ["Employer career sites"], unavailable: [] });
+  vi.setSystemTime(new Date("2026-12-22T06:00:00Z"));
+  await runJobWatch();
+  expect((await getWatchStatus(owner)).latest?.jobs).toEqual([]);
+});
+
+it("runs the next morning at eight and applies rules after filtering", async () => {
+  vi.setSystemTime(new Date(2026, 11, 21, 19));
+  search.mockResolvedValue({ jobs: [], sources: ["test"], unavailable: [] });
+  await saveWatch({ hours: 24, filters: { ...defaultJobSearchFilters, shortlist: { morning: true, web: true, sponsorship: false } } });
+  await runJobWatch();
+  expect(search.mock.calls[0][5]).toBe(true);
+  expect((await getWatchStatus()).nextCheckAt).toBe(new Date(2026, 11, 22, 8).toISOString());
 });

@@ -1,8 +1,8 @@
 import { SaxesParser } from "saxes";
 import { z } from "zod";
 import { countryCode } from "./job-eligibility";
-import { dateValue, normalizePosting } from "./job-posting";
-import { jobPortalFromHost, portalRefreshMinutes, type IndiaJobPortal, type JobPortal } from "./job-source-catalog";
+import { dateValue, normalizePosting, secureListingLink } from "./job-posting";
+import { jobPortalFromHost, portalRefreshMinutes, type SearchPublisher, type JobPortal } from "./job-source-catalog";
 import type { JobPosting } from "./job-search";
 
 const minute = 60_000;
@@ -34,6 +34,7 @@ export function refreshJobPortal(portal: JobPortal, queryKey: string, load: () =
       for (const job of result.jobs) jobs.set(job.id, job);
       return { jobs: [...jobs.values()], partial: true };
     }, (error) => {
+      if (portal === "HN Who is hiring") entry.checkAfter = Date.now() + 5 * minute;
       const last = entry.successful;
       if (last && Date.now() - last.checkedAt < interval * 2) return { jobs: last.jobs, partial: true };
       throw error;
@@ -213,12 +214,12 @@ export async function loadJoobleIndia(key: string, keywords: string, location: s
 
 const jsearchJob = z.object({
   job_title: z.string(), employer_name: z.string(), job_apply_link: z.string().url(),
-  apply_options: z.array(z.object({ publisher: z.string().nullish(), apply_link: z.string().url() })).nullish(),
+  apply_options: z.array(z.object({ publisher: z.string().nullish(), apply_link: z.string().url(), is_direct: z.boolean().nullish() })).nullish(),
   job_location: z.string().nullish(), job_city: z.string().nullish(), job_country: z.string().nullish(),
   job_description: z.string().nullish(), job_is_remote: z.boolean().nullish(),
   job_posted_at_datetime_utc: z.string().nullish(), job_publisher: z.string().nullish(),
 });
-export async function loadJSearch(key: string, keywords: string, location: string, country: string, publisher?: IndiaJobPortal): Promise<PortalResult> {
+export async function loadJSearch(key: string, keywords: string, location: string, country: string, publisher?: SearchPublisher, preferEmployer = false): Promise<PortalResult> {
   const query = [keywords || "jobs", location].filter(Boolean).join(" in ") + (publisher ? ` via ${publisher}` : "");
   const params = new URLSearchParams({ query, country, num_pages: "1", date_posted: "week" });
   const response = await fetchPortal(`https://api.openwebninja.com/jsearch/search-v2?${params}`, { headers: { "x-api-key": key } });
@@ -232,12 +233,16 @@ export async function loadJSearch(key: string, keywords: string, location: strin
     const option = publisher ? [primary, ...(job.apply_options ?? [])].find(({ apply_link }) =>
       jobPortalFromHost(new URL(apply_link).hostname) === publisher,
     ) : primary;
-    if (!option) return [];
+    if (!option || !secureListingLink(option.apply_link)) return [];
+    // A publisher match must be backed by its actual domain. Only follow
+    // employer alternatives attached to the very same listing by JSearch.
+    const direct = preferEmployer ? job.apply_options?.find(item =>
+      item.is_direct && secureListingLink(item.apply_link) && !jobPortalFromHost(new URL(item.apply_link).hostname)) : undefined;
     return normalizePosting("JSearch", null, option.apply_link, {
       title: job.job_title, board: job.employer_name, locations: place ? [place] : [],
       workplaceType: job.job_is_remote ? "Remote" : "",
       publishedAt: dateValue(job.job_posted_at_datetime_utc), annualSalaries: [],
-    }, job.job_description).map((posting) => ({ ...posting, platform: publisher ?? posting.platform ?? (option.publisher?.trim() || "JSearch") }));
+    }, job.job_description, undefined, direct?.apply_link).map((posting) => ({ ...posting, platform: publisher ?? posting.platform ?? (option.publisher?.trim() || "JSearch") }));
   });
   return { jobs, partial: false };
 }

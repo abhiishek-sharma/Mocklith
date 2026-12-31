@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Code2, FileText } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
+import { WorkspacePage } from "@/components/layout/workspace-page";
 import { HubSearch } from "@/components/learn/hub-search";
 import { Loading, MarkIcon } from "@/components/learn/parts";
 import { Stage, Stairs } from "@/components/learn/stage";
@@ -38,6 +39,7 @@ function SubjectRow({ subject, marks }: { subject: Subject; marks?: Record<strin
 }
 
 function Learn({ catalog }: { catalog: Catalog }) {
+  const pathname = usePathname();
   const hydrated = useAppStore((state) => state.hydrated);
   const { coach, marks, save } = useProgress();
   const [group, setGroup] = useState<SubjectGroup>("languages");
@@ -67,6 +69,16 @@ function Learn({ catalog }: { catalog: Catalog }) {
     setNotice({ text: `${found.length} ${found.length === 1 ? "subject" : "subjects"} from your resume ${found.length === 1 ? "is" : "are"} in your plan now.` });
   }
 
+  useEffect(() => {
+    if (!hydrated) return;
+    const url = new URL(window.location.href);
+    const goal = url.searchParams.get("goal");
+    if (!goal || !Object.hasOwn(GOALS, goal)) return;
+    url.searchParams.delete("goal");
+    window.history.replaceState(null, "", url);
+    void save((current) => ({ ...current, goal }));
+  }, [hydrated, pathname, save]);
+
   // Resume Review can hand over the resume that is open there.
   useEffect(() => {
     if (!hydrated) return;
@@ -83,15 +95,15 @@ function Learn({ catalog }: { catalog: Catalog }) {
     <div className="space-y-8 sm:space-y-10">
       {notice && <Alert variant={notice.error ? "warning" : "success"}>{notice.text}</Alert>}
 
-      <section aria-labelledby="plan" className="overflow-hidden rounded-2xl bg-brand text-white">
+      <section aria-labelledby="plan" className="overflow-hidden rounded-2xl border border-edge bg-sage text-ink shadow-tactile">
         <div className="grid gap-6 p-5 sm:p-8 lg:grid-cols-2 lg:items-center lg:gap-10">
           <div className="min-w-0 space-y-5">
-            <h2 id="plan" className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 id="plan" className="display-title text-3xl sm:text-4xl">
               {started ? lesson ? "Keep climbing" : "You finished your plan" : "What job do you want?"}
             </h2>
             <label className="block max-w-sm space-y-1.5 text-sm font-medium">
               <span className={started ? undefined : "sr-only"}>Job you are preparing for</span>
-              <Select value={coach?.goal ?? ""} className="h-12 border-white/40 bg-white text-base sm:text-base"
+              <Select value={coach?.goal ?? ""} className="h-12 border-brand/25 bg-white text-base sm:text-base"
                 onChange={(event) => { const goal = event.target.value; void save((current) => ({ ...current, goal: goal || undefined })); }}>
                 <option value="">Choose a job</option>
                 {Object.entries(GOALS).map(([id, goal]) => <option key={id} value={id}>{goal.title}</option>)}
@@ -101,7 +113,7 @@ function Learn({ catalog }: { catalog: Catalog }) {
               <div className="flex max-w-sm flex-col gap-3">
                 {lesson ? (
                   <Link href={`/learn/${lesson.subject.id}/${lesson.lesson.id}`}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-lg bg-white px-4 py-2 text-brand hover:bg-neutral-100 focus-visible:outline-white">
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-lg bg-white px-4 py-2 text-brand hover:bg-neutral-100 focus-visible:outline-brand">
                     <span className="min-w-0"><span className="block text-xs text-slate-600">Next in {lesson.subject.title}</span>
                       <span className="block font-semibold break-words">{lesson.lesson.title}</span></span>
                     <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
@@ -109,15 +121,15 @@ function Learn({ catalog }: { catalog: Catalog }) {
                 ) : <Link href="/interview/new" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-white px-4 font-semibold text-brand">Try a mock interview <ArrowRight className="size-4" /></Link>}
                 {problem && (
                   <Link href={`/learn/problems/${problem.problem.id}`}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-lg border border-white/40 px-4 py-2 hover:bg-white/10 focus-visible:outline-white">
-                    <span className="min-w-0"><span className="block text-xs text-white/85">Next problem</span>
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-lg border border-brand/25 px-4 py-2 hover:bg-white/70 focus-visible:outline-brand">
+                    <span className="min-w-0"><span className="block text-xs text-body">Next problem</span>
                       <span className="block font-semibold break-words">{problem.problem.title}</span></span>
                     <Code2 className="size-5 shrink-0" aria-hidden="true" />
                   </Link>
                 )}
               </div>
             ) : (
-              <p className="max-w-md text-base leading-relaxed text-white/90">
+              <p className="max-w-md text-base leading-relaxed text-body">
                 You get a plan of full courses, from the first line of code to the questions interviewers ask.
               </p>
             )}
@@ -218,8 +230,8 @@ function Learn({ catalog }: { catalog: Catalog }) {
 export default function LearnPage() {
   const { data, error, retry } = useCurriculum<Catalog>("curriculum");
   return (
-    <AppShell title="Learn" subtitle="Full courses, code you can run and interview problems.">
+    <WorkspacePage title="Learn" subtitle="Full courses, code you can run and interview problems.">
       <div className="mx-auto max-w-6xl">{data ? <Learn catalog={data} /> : <Loading error={error} retry={retry} />}</div>
-    </AppShell>
+    </WorkspacePage>
   );
 }

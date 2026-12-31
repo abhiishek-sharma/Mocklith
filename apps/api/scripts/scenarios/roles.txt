@@ -1,0 +1,10 @@
+Backend Engineer|REST APIs|rest-apis|Build backend services for order processing. Handle retries and recover from service failures. Monitor latency after releases.
+Frontend Developer|React|react|Build accessible React search interfaces. Improve web performance and verify user flows with automated tests.
+Data Analyst|SQL|sql|Reconcile revenue dashboards with finance. Analyze experiments and query customer activity using SQL.
+Machine Learning Engineer|Model validation|machine-learning|Train machine learning models for fraud detection. Evaluate predictions and monitor data drift after deployment.
+Site Reliability Engineer|Incident response|sre|Operate Kubernetes infrastructure and maintain service reliability. Monitor availability, respond to incidents and coordinate deployments.
+QA Engineer|Playwright|playwright|Design automated tests for a checkout flow with Playwright. Investigate failures in CI and prioritize regression tests.
+AI Engineer|Retrieval-augmented generation|llm-apps|Build retrieval-augmented generation over customer documents using embeddings and vector search. Evaluate retrieval quality.
+Customer Success Manager|Onboarding|behavioral-interviews|Lead onboarding and renewals for business accounts. Track customer adoption and resolve rollout issues.
+Product Manager|Product discovery|system-design|Own product strategy and the roadmap. Interview customers, prioritize features and run experiments to measure adoption.
+Operations Manager|Inventory planning|python|Coordinate inventory and fulfilment for a retail warehouse. Forecast demand, reduce late deliveries and manage suppliers.

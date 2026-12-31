@@ -1,0 +1,84 @@
+{
+  "queries": 20,
+  "jobs": 50,
+  "pairs": 1000,
+  "direct": 52,
+  "adjacent": 62,
+  "models": [
+    {
+      "model": "v4",
+      "seconds": 1.751,
+      "process_peak_mib": 202.2,
+      "ndcg5": 0.8707,
+      "direct_first": 14,
+      "relevant_top5": 88,
+      "recall10": 0.975
+    },
+    {
+      "model": "tiny",
+      "seconds": 3.262,
+      "process_peak_mib": 163.4,
+      "ndcg5": 0.835,
+      "direct_first": 17,
+      "relevant_top5": 79,
+      "recall10": 0.9708
+    },
+    {
+      "model": "mini",
+      "seconds": 50.987,
+      "process_peak_mib": 314.4,
+      "ndcg5": 0.8707,
+      "direct_first": 18,
+      "relevant_top5": 80,
+      "recall10": 0.9833
+    },
+    {
+      "model": "bge",
+      "seconds": 4.239,
+      "process_peak_mib": 235.4,
+      "ndcg5": 0.8972,
+      "direct_first": 18,
+      "relevant_top5": 85,
+      "recall10": 1.0
+    },
+    {
+      "model": "e5",
+      "seconds": 3.899,
+      "process_peak_mib": 272.0,
+      "ndcg5": 0.8667,
+      "direct_first": 18,
+      "relevant_top5": 79,
+      "recall10": 0.9833
+    }
+  ],
+  "tiny": {
+    "weight": 0.028958733332666405,
+    "full": {
+      "ndcg5": 0.8679,
+      "direct_first": 16,
+      "relevant_top5": 87,
+      "recall10": 0.975
+    },
+    "top30": {
+      "ndcg5": 0.8679,
+      "direct_first": 16,
+      "relevant_top5": 87,
+      "recall10": 0.975
+    }
+  },
+  "mini": {
+    "weight": 0.038094708626981416,
+    "full": {
+      "ndcg5": 0.8851,
+      "direct_first": 17,
+      "relevant_top5": 87,
+      "recall10": 1.0
+    },
+    "top30": {
+      "ndcg5": 0.8851,
+      "direct_first": 17,
+      "relevant_top5": 87,
+      "recall10": 1.0
+    }
+  }
+}

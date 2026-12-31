@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app.core.config import get_settings
@@ -15,6 +15,7 @@ router = APIRouter(tags=["health"])
 class DependencyStatus(BaseModel):
     database: str
     code_runner: str
+    live_preload: str
 
 
 class HealthResponse(BaseModel):
@@ -27,7 +28,7 @@ class HealthResponse(BaseModel):
 
 
 @router.get("/health", response_model=HealthResponse)
-async def health_check() -> HealthResponse:
+async def health_check(request: Request) -> HealthResponse:
     """Return service health and downstream dependency readiness."""
     settings = get_settings()
     db_ok = check_db_health()
@@ -50,5 +51,6 @@ async def health_check() -> HealthResponse:
         dependencies=DependencyStatus(
             database="ok" if db_ok else "error",
             code_runner=code_runner_status,
+            live_preload=getattr(request.app.state, "live_preload", "disabled"),
         ),
     )

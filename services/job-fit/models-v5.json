@@ -1,0 +1,30 @@
+{
+  "tiny": {
+    "repo": "cross-encoder/ms-marco-TinyBERT-L2-v2",
+    "revision": "81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc",
+    "model": "onnx/model_qint8_arm64.onnx",
+    "sha256": "7497b40504d425ef6482693039690106dca4f1f8d88fb5c4aedd63e73ed6ef68",
+    "tokenizer": "688882a79f44442ddc1f60d70334a7ff5df0fb47"
+  },
+  "mini": {
+    "repo": "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+    "model": "onnx/model_qint8_arm64.onnx",
+    "sha256": "3573b6b9593cb2f75987a31815d409ca3dd8808629118fd20451bb1a5d90cec7",
+    "tokenizer": "688882a79f44442ddc1f60d70334a7ff5df0fb47"
+  },
+  "bge": {
+    "repo": "BAAI/bge-small-en-v1.5",
+    "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+    "model": "onnx/model.onnx",
+    "sha256": "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35",
+    "tokenizer": "688882a79f44442ddc1f60d70334a7ff5df0fb47"
+  },
+  "e5": {
+    "repo": "intfloat/e5-small-v2",
+    "revision": "ffb93f3bd4047442299a41ebb6fa998a38507c52",
+    "model": "onnx/model_qint8_avx512_vnni.onnx",
+    "sha256": "ac5f66639a9975db4cbf37f0bc9322eb1459920cc3c8f854caef822a9a652997",
+    "tokenizer": "688882a79f44442ddc1f60d70334a7ff5df0fb47"
+  }
+}

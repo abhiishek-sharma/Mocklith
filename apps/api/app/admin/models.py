@@ -27,3 +27,12 @@ class OperationalEvent(Base):
         default=lambda: datetime.now(UTC),
         index=True,
     )
+
+
+class PilotReceipt(Base):
+    """One random key per submission, with no candidate or session identifiers."""
+
+    __tablename__ = "pilot_receipts"
+
+    key: Mapped[str] = mapped_column(String(36), primary_key=True)
+    event_id: Mapped[int] = mapped_column(Integer, unique=True)

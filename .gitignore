@@ -37,3 +37,9 @@ logs/
 # OS
 .DS_Store
 Thumbs.db
+
+# Desktop staging
+/desktop/build/
+
+# Reproducible synthetic interview training data
+/apps/api/.interview-data/

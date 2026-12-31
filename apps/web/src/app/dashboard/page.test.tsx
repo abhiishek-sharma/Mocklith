@@ -56,9 +56,11 @@ vi.mock("@/stores/app-store", () => ({
 }));
 
 describe("DashboardPage", () => {
-  it("shows interrupted session recovery workflow and provider warning", () => {
+  it("shows session recovery and free access without a provider warning", () => {
     render(<DashboardPage />);
-    expect(screen.getByText(/No active AI provider configured yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No active AI provider/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Free early access")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Manage saved roles and outcomes" })).toHaveAttribute("href", "/jobs?view=saved");
     expect(screen.getByText(/Resume Interrupted Sessions/i)).toBeInTheDocument();
     const resumeLink = screen.getByRole("link", { name: /^Resume$/i });
     expect(resumeLink).toHaveAttribute("href", "/interview/sess-interrupted");

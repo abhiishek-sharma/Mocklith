@@ -1,0 +1,64 @@
+{
+  "prefs": {
+    "sources": [
+      "Career pages"
+    ],
+    "roles": [
+      "ai",
+      "science",
+      "data",
+      "software"
+    ],
+    "country": "India",
+    "locations": [
+      "India"
+    ],
+    "remote": true,
+    "keywords": [],
+    "years": 3,
+    "screen": {
+      "workRights": "authorized",
+      "minimum": 0,
+      "currency": "INR",
+      "fullTime": false,
+      "skills": [
+        "Python",
+        "Machine learning",
+        "PyTorch",
+        "TensorFlow",
+        "NLP",
+        "SQL",
+        "Pandas",
+        "FastAPI",
+        "Docker",
+        "REST APIs"
+      ]
+    }
+  },
+  "jobs": 1000,
+  "modelCalls": 53,
+  "funnel": {
+    "roles": 231,
+    "location": 109,
+    "experienceFilter": 53,
+    "readyForScoring": 53
+  },
+  "candidate": 0,
+  "skip": 947,
+  "review": 53,
+  "reasons": {
+    "Outside your search preferences.": 947,
+    "Verify": 47,
+    "Check role relevance.": 1,
+    "Priority review": 5
+  },
+  "checks": {
+    "experience": 18,
+    "work mode": 46,
+    "skill overlap": 21,
+    "seniority": 18,
+    "transferable skills": 1
+  },
+  "submitted": 0,
+  "verifiedPrecision": null
+}

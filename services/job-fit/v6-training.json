@@ -1,0 +1,28 @@
+{
+  "replay": 1972,
+  "added": 774,
+  "employers": 493,
+  "anchors": 145,
+  "added_by_role": {
+    "DevOps": 288,
+    "QA": 135,
+    "Frontend": 201,
+    "Backend": 104,
+    "Machine learning": 22,
+    "Security": 18,
+    "Data analysis": 6
+  },
+  "validation_n": 493,
+  "v4_validation": 0.6056976143767894,
+  "v6_validation": 0.6072423461286988,
+  "selected": {
+    "epoch": 20,
+    "blend": 1.5,
+    "exponent": 0.5,
+    "importance": 0.5
+  },
+  "features": 221,
+  "bytes": 14192,
+  "supplement": "e3045d5840d28461ffa67c914e384f491a1fc7f93bca1a8d1a2dba4d12a45fb2",
+  "base": "82f04ad7db3e7dde98d418358f891fda60b55a15087ba8f91cc4d10ffc162321"
+}

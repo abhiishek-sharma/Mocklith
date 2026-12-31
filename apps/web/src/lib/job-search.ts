@@ -1,5 +1,6 @@
 import { canWorkRemotelyFrom, countryName, isInMarket, remoteMarket, type RemoteEligibility } from "./job-eligibility";
-import { appliedAIRelevance, jobFit, jobInRole, resumeRoleQueries, type JobFitProfile } from "./job-fit";
+import type { ShortlistPreferences } from "./job-shortlist";
+import { appliedAIRelevance, isAIJob, jobFit, jobInRole, resumeRoleQueries, type JobFitProfile } from "./job-fit";
 
 /** The source of every job that was read from an employer's own career page. */
 export const employerSource = "Employer career sites";
@@ -36,17 +37,18 @@ export interface JobSearchFilters {
   employerOnly?: boolean;
   appliedAI?: boolean;
   linkedIn?: boolean;
+  shortlist?: ShortlistPreferences;
   /** Kinds of work, such as "software" or "data". */
   roles?: string[];
 }
 
 export const defaultJobSearchFilters: JobSearchFilters = {
   locations: [], keywords: "", experience: "", includeUnknownExperience: true, salary: "", currency: "",
-  workFromCountry: "India",
+  workFromCountry: undefined,
 };
 
 /** What a person sees before they choose filters of their own. */
-export const startingJobFilters: JobSearchFilters = { ...defaultJobSearchFilters, locations: ["India", "Remote"], linkedIn: true };
+export const startingJobFilters: JobSearchFilters = { ...defaultJobSearchFilters, linkedIn: true };
 
 export interface JobPosting {
   id: string;
@@ -55,8 +57,8 @@ export interface JobPosting {
   source?: string;
   platform?: string;
   description?: string;
-  /** The description in packed form, on the server only. */
-  packedDescription?: Uint8Array;
+  /** Index reference for loading the description on the server. */
+  employerBoardKey?: string;
   locations: string[];
   workplaceType: string;
   minimumYears: number | null;
@@ -64,11 +66,18 @@ export interface JobPosting {
   jobUrl: string;
   applyUrl: string;
   publishedAt?: number;
+  firstSeenAt?: number;
   expiresAt?: number;
   remoteEligibility?: RemoteEligibility;
   marketLocations?: string[];
   skills?: string[];
+  aiDuties?: boolean;
   fitScore?: number;
+  skillAffinity?: number;
+  requiredSkills?: string[];
+  relatedSkills?: string[];
+  rankingScore?: number;
+  assessment?: { label: "Strong fit" | "Stretch" | "Skip"; reason: string; method: "Rules" | "Semantic" };
   matchedSkills?: string[];
 }
 
@@ -87,14 +96,14 @@ export interface JobSearchPage extends JobSearchResult {
 
 export interface JobWatchStatus {
   settings: { filters: JobSearchFilters; hours: number } | null;
-  latest: (JobSearchResult & { checkedAt: string; newJobIds?: string[] }) | null;
+  latest: (JobSearchResult & { decisions?: { company: string; received: number }[]; checkedAt: string; newJobIds?: string[] }) | null;
   nextCheckAt: string | null;
   error: string | null;
 }
 
-export function webJobSearchUrl(keywords: string, location?: string, workFromCountry = "India"): string {
+export function webJobSearchUrl(keywords: string, location?: string, workFromCountry = ""): string {
   const market = location && remoteMarket(location);
-  const query = [keywords || "jobs", market || location, market || /^remote$/i.test(location ?? "") ? `remote hiring from ${workFromCountry}` : ""].filter(Boolean).join(" ");
+  const query = [keywords || "jobs", market || location, workFromCountry && (market || /^remote$/i.test(location ?? "")) ? `remote hiring from ${workFromCountry}` : ""].filter(Boolean).join(" ");
   return `https://www.google.com/search?${new URLSearchParams({ q: query, ibp: "htl;jobs" })}`;
 }
 
@@ -105,19 +114,31 @@ export interface JobApplication {
   id: string;
   job: JobPosting;
   status: JobApplicationStatus;
+  reachedInterview?: boolean;
   recruiterFeedback?: string;
   updatedAt: string;
 }
 
 export function getMinimumYears(description: string): number | null {
+  // Profiles use completed years. Do not parse the "5" in "2.5 years" as five years.
+  description = description.replace(/\b(\d{1,2}\.\d+)\s*(?=\+?\s*(?:years?|yrs?)\b)/gi,
+    (_, value: string) => Math.ceil(Number(value)) + " ");
   const matches = description.matchAll(
     /(?:\bat least\s+|\bminimum(?:\s+of)?\s+)(\d{1,2})\s*\+?\s*years?\s+(?:of\s+)?[^.!?\n]{0,55}?\bexperience\b|\b(\d{1,2})\s*\+\s*years?\s+(?:of\s+)?[^.!?\n]{0,55}?\bexperience\b/gi,
   );
+  const direct = description.matchAll(/\b(\d{1,2})\s*(?:\+\s*|or more\s+)?(?:yrs?|years?)(?:['’]s?)?\s+(?:of\s+)?(?:relevant\s+|professional\s+|hands-on\s+)?(?:experience|exp)\b/gi);
   // "3–5 years" and "3 to 5 years" ask for at least the lower number.
   const ranges = description.matchAll(
     /\b(\d{1,2})\s*(?:[-–—]|to)\s*\d{1,2}\s*\+?\s*(?:years?|yrs?)\b[^.!?\n]{0,55}?\b(?:experience|exp)\b|\bexperience\s*[:–-]?\s*(\d{1,2})\s*(?:[-–—]|to)\s*\d{1,2}\s*(?:years?|yrs?)\b/gi,
   );
   const minimums = Array.from([...matches, ...ranges], (match) => Number(match[1] ?? match[2]));
+  for (const match of direct) {
+    const before = description.slice(Math.max(0, match.index - 32), match.index);
+    const after = description.slice(match.index + match[0].length, match.index + match[0].length + 32);
+    if (/(?:\d\s*(?:[-–—]|to)|\bup to|\bat most|\bmaximum(?: of)?|\bpreferred:?|\bless than)\s*$/i.test(before)
+      || /^\s*(?:is )?(?:preferred|desirable|optional|a plus)/i.test(after)) continue;
+    minimums.push(Number(match[1]));
+  }
   return minimums.length ? Math.max(...minimums) : null;
 }
 
@@ -170,13 +191,13 @@ export function restoreJobFilters(filters: Partial<JobSearchFilters> & { locatio
   };
 }
 
-function preferredLocation(job: JobPosting, locations: string[], workFromCountry = "India"): number {
+function preferredLocation(job: JobPosting, locations: string[], workFromCountry = ""): number {
   return locations.findIndex((place) => {
     const wanted = locationWords(place);
     if (wanted.includes("remote")) {
       const market = remoteMarket(place);
       const remote = /\bremote\b/i.test(job.workplaceType);
-      if (!remote || !canWorkRemotelyFrom(job.remoteEligibility, workFromCountry)) return false;
+      if (!remote || (workFromCountry && !canWorkRemotelyFrom(job.remoteEligibility, workFromCountry))) return false;
       if (market) return isInMarket(job.marketLocations ?? job.locations, market);
       if (wanted.length === 1) return true;
     }
@@ -198,14 +219,16 @@ function preferredLocation(job: JobPosting, locations: string[], workFromCountry
 export function matchesJobFilters(job: JobPosting, filters: JobSearchFilters, now = Date.now()): boolean {
   if (job.expiresAt !== undefined && job.expiresAt <= now) return false;
   if (filters.employerOnly && job.source !== employerSource) return false;
-  if (filters.roles?.length && !filters.roles.some((role) => jobInRole(job.title, role))) return false;
-  if (filters.postedWithinDays && (!job.publishedAt || job.publishedAt > now ||
-    job.publishedAt < now - filters.postedWithinDays * 86_400_000)) return false;
+  if (filters.roles?.length && !filters.roles.some((role) => role === "ai" ? isAIJob(job.title, job.skills, job.aiDuties) : jobInRole(job.title, role))) return false;
+  if (filters.postedWithinDays) {
+    if (!job.publishedAt && !filters.shortlist) return false;
+    if (job.publishedAt && (job.publishedAt > now || job.publishedAt < now - filters.postedWithinDays * 86_400_000)) return false;
+  }
   if (filters.workplace && jobWorkMode(job.workplaceType) !== filters.workplace) return false;
-  if (filters.workplace === "Remote" && !canWorkRemotelyFrom(job.remoteEligibility, filters.workFromCountry ?? "India")) return false;
+  if (filters.workplace === "Remote" && filters.workFromCountry && !canWorkRemotelyFrom(job.remoteEligibility, filters.workFromCountry)) return false;
   if (filters.appliedAI && !appliedAIRelevance(job.title, job.skills)) return false;
   if (filters.appliedAI && job.workplaceType === "Remote" &&
-    !canWorkRemotelyFrom(job.remoteEligibility, filters.workFromCountry ?? "India")) return false;
+    filters.workFromCountry && !canWorkRemotelyFrom(job.remoteEligibility, filters.workFromCountry)) return false;
   if (filters.locations.length && preferredLocation(job, filters.locations, filters.workFromCountry) === -1) return false;
   const wanted = titleWords(filters.keywords);
   if (wanted.length) {
@@ -218,26 +241,33 @@ export function matchesJobFilters(job: JobPosting, filters: JobSearchFilters, no
     if (needed === null && !filters.includeUnknownExperience) return false;
     if (needed !== null && needed > Number(filters.experience)) return false;
   }
-  return filters.salary === "" || job.annualSalaries.some(({ currency, minimum, maximum }) =>
-    currency === filters.currency.toUpperCase() && (maximum ?? minimum ?? -1) >= Number(filters.salary),
+  if (!filters.salary) return true;
+  const salaryRanges = job.annualSalaries.filter(({ currency }) => currency === filters.currency.toUpperCase());
+  return (
+    (!!filters.shortlist && !salaryRanges.length) ||
+    salaryRanges.some(({ minimum, maximum }) => (maximum ?? minimum ?? -1) >= Number(filters.salary))
   );
 }
 
 export function jobRoleQueries(filters: Pick<JobSearchFilters, "appliedAI" | "resumeFit" | "roles">): string[] {
   if (filters.appliedAI) return ["AI engineer", "forward deployed engineer", "AI solutions architect"];
-  if (filters.roles?.length) return resumeRoleQueries({ roles: filters.roles, skills: [] });
+  if (filters.roles?.length === 1 && filters.roles[0] === "ai") return ["AI engineer", "machine learning engineer", "AI intern"];
+  if (filters.roles?.length === 1 && filters.roles[0] === "software" && filters.resumeFit?.roles.includes("qa")) return ["QA engineer", "software engineer"];
+  if (filters.roles?.length) return resumeRoleQueries({ roles: filters.roles, skills: [] }, filters.roles.length);
   return filters.resumeFit ? resumeRoleQueries(filters.resumeFit) : [];
 }
 
 export function rankJob(job: JobPosting, profile: JobFitProfile | undefined, appliedAI = false): JobPosting {
   if (!profile && !appliedAI) return job;
-  const fit = profile ? jobFit(profile, job.title, job.skills) : { score: 0, skills: [] };
+  const fit: ReturnType<typeof jobFit> = profile ? jobFit(profile, job.title, job.skills) : { score: 0, skills: [] };
   const focusScore = appliedAI ? appliedAIRelevance(job.title, job.skills) * 5 : 0;
-  return { ...job, fitScore: fit.score + focusScore, matchedSkills: fit.skills };
+  return { ...job, fitScore: fit.score + focusScore, matchedSkills: fit.skills,
+    relatedSkills: fit.related };
 }
 
 export function compareJobListings(left: JobPosting, right: JobPosting): number {
   return (right.fitScore ?? 0) - (left.fitScore ?? 0) ||
+    (right.skillAffinity ?? 0) - (left.skillAffinity ?? 0) ||
     (right.publishedAt ?? 0) - (left.publishedAt ?? 0) || left.title.localeCompare(right.title);
 }
 

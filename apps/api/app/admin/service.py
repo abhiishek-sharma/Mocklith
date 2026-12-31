@@ -5,9 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import case, delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.admin.models import OperationalEvent
+from app.admin.models import OperationalEvent, PilotReceipt
 from app.core.config import get_settings
 from app.core.database import check_db_health
 
@@ -18,6 +19,7 @@ TelemetryEventType = Literal[
     "provider_call",
     "coding_executed",
     "report_generated",
+    "pilot_feedback",
 ]
 
 
@@ -54,7 +56,9 @@ class AdminAnalyticsResponse(BaseModel):
     system_health: dict[str, str]
 
 
-def record_operational_event(db: Session, payload: TelemetryEventInput) -> bool:
+def record_operational_event(
+    db: Session, payload: TelemetryEventInput, *, receipt: str | None = None
+) -> bool:
     """Persist an operational event ONLY when telemetry consent is true.
 
     The write endpoint is open (no sign-in) so that any candidate can opt in, so the table is
@@ -74,7 +78,18 @@ def record_operational_event(db: Session, payload: TelemetryEventInput) -> bool:
         duration_seconds=payload.duration_seconds,
     )
     db.add(event)
-    db.commit()
+    if receipt:
+        # Persist the event and the idempotency key atomically across workers.
+        db.flush()
+        db.add(PilotReceipt(key=receipt, event_id=event.id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if receipt and (prior := db.get(PilotReceipt, receipt)):
+            original = db.get(OperationalEvent, prior.event_id)
+            return bool(original and original.feature == payload.feature)
+        raise
     _trim_old_events(db, event.id)
     return True
 
@@ -86,11 +101,10 @@ def _trim_old_events(db: Session, latest_id: int) -> None:
     settings = get_settings()
     cutoff = datetime.now(UTC) - timedelta(days=settings.telemetry_retention_days)
     floor_id = latest_id - settings.telemetry_max_rows
-    db.execute(
-        delete(OperationalEvent).where(
-            (OperationalEvent.created_at < cutoff) | (OperationalEvent.id <= floor_id)
-        )
-    )
+    expired = (OperationalEvent.created_at < cutoff) | (OperationalEvent.id <= floor_id)
+    ids = select(OperationalEvent.id).where(expired)
+    db.execute(delete(PilotReceipt).where(PilotReceipt.event_id.in_(ids)))
+    db.execute(delete(OperationalEvent).where(expired))
     db.commit()
 
 

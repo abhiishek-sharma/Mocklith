@@ -29,7 +29,13 @@ export class MocklithDatabase extends Dexie {
   candidateProfiles!: Table<CandidateProfile, string>;
   sessions!: Table<InterviewSessionState, string>;
   reports!: Table<InterviewReport, string>;
-  jobSearch!: Table<{ id: "filters"; filters: JobSearchFilters } | { id: "resume"; file: File; matchProfile?: JobFitProfile }, "filters" | "resume">;
+  jobSearch!: Table<
+    | { id: "filters"; filters: JobSearchFilters }
+    | { id: "resume"; file: File; matchProfile?: JobFitProfile; evidence?: string[]; originalText?: string }
+    | { id: "portalKey"; key: string }
+    | { id: "autoApply"; attempts: Record<string, string> },
+    "filters" | "resume" | "autoApply" | "portalKey"
+  >;
   jobApplications!: Table<JobApplication, string>;
   documents!: Table<SavedDocument, string>;
 

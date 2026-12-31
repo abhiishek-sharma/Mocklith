@@ -15,20 +15,21 @@ const savedSchema = z.object({ saved: z.array(z.object({ id: z.string().max(2000
 const invalid = (error: z.ZodError) =>
   NextResponse.json({ detail: error.issues.find(({ code }) => code === "custom")?.message ?? "Check the filters and search again." }, { status: 400 });
 
-// Career pages that answer within this time are in the first results. The rest follow as they are read.
+// Give the active batch a moment on initial startup.
 const firstWait = 2_500;
 
 export async function POST(request: NextRequest) {
   const parsed = searchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalid(parsed.error);
   const { filters, sort, limit } = parsed.data;
+  const now = Date.now();
+  const postedAfter = filters.postedWithinDays && !filters.shortlist ? now - filters.postedWithinDays * 86_400_000 : undefined;
   const { jobs, ...found } = await discoverJobs(
-    filters.keywords, filters.locations, filters.workFromCountry, jobRoleQueries(filters), filters.employerOnly, true, filters.linkedIn, firstWait,
+    filters.keywords, filters.locations, filters.workFromCountry, jobRoleQueries(filters), filters.employerOnly, true, filters.linkedIn, firstWait, postedAfter,
   );
   if (!found.sources.length) {
     return NextResponse.json({ detail: "No career page or job board could be reached. Check your connection and try again." }, { status: 502 });
   }
-  const now = Date.now();
   const matches = mergePlaces(jobs.filter((job) => matchesJobFilters(job, filters, now))
     .map((job) => rankJob(job, filters.resumeFit, filters.appliedAI))
     .sort(sort === "newest" ? (left, right) => (right.publishedAt ?? 0) - (left.publishedAt ?? 0) : compareJobListings));
