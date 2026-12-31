@@ -36,6 +36,8 @@ PYTHONPATH=. MOCKLITH_COMPACT_INFERENCE=true python scripts/pilot_contrasts.py
 PYTHONPATH=. MOCKLITH_COMPACT_INFERENCE=true python scripts/pilot_contrasts.py --challenge
 ```
 
+To see how well the installed model tells sound answers from weak ones, run `scripts/check-accuracy.sh` from the repository root with Ollama running. It grades the same invented, labelled answers and resumes with the code of an earlier commit and with the current code, and prints both side by side. `REPEATS=3` gives a steadier result and takes three times as long.
+
 To compare the smaller grader, set `MOCKLITH_INTERVIEW_MODEL=llama3.2:1b` for the contrast command. From `services/job-fit`, run `python -m unittest test_screen_queue` for the queue and `python check_screen_load.py` for a loopback load test with the application weights installed. Two scoring workers share the model when `FIT_THREADS=1`. The web client sends up to two distinct pairs per request within its existing 150-second preview deadline. An unavailable or invalid score still requires review.
 
 ## Interview latency
