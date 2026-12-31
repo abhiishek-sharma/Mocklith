@@ -257,16 +257,18 @@ export default function NewInterviewPage() {
     if (!enabledConfigs.length) return;
     const skip = new AbortController();
     skipProvider.current = skip;
+    const limit = setTimeout(() => skip.abort(new DOMException("Timed out", "TimeoutError")), providerWait(enabledConfigs));
     setWaitingOnProvider(true);
     try {
       return await postJson<ApiResult>(`/api/v1/${path}`, {
         ...input, provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
         preferred_config_id: selectedConfigId || undefined,
         allow_fallback: preferences.allowProviderFallback,
-      }, "Interview setup failed", undefined, AbortSignal.any([skip.signal, AbortSignal.timeout(providerWait(enabledConfigs))]));
+      }, "Interview setup failed", undefined, skip.signal);
     } catch (error) {
       setJdNotice(providerNotice(error, instead));
     } finally {
+      clearTimeout(limit);
       setWaitingOnProvider(false);
     }
   }
