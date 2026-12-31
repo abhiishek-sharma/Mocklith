@@ -256,6 +256,19 @@ def context_probe(prompt: str, answer: str, asked: list[str]) -> str:
     return ""
 
 
+def stock_probe(answer: str, asked: list[str]) -> str:
+    """A ready question for the subject an answer names, if it wasn't asked yet."""
+    # The last two match "we" and any number, which says nothing about the subject.
+    if _UNCERTAIN.search(answer):
+        return ""
+    for pattern, first, second in PROBES[:-2]:
+        if pattern.search(answer[:1800]):
+            for question in (first, second):
+                if not any(question in prior for prior in asked):
+                    return question
+    return ""
+
+
 def adaptive_question(
     req: SubmitTurnRequest, topic: str, probe: bool, *, neutral: bool = False
 ) -> str:

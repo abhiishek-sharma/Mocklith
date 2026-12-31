@@ -805,7 +805,7 @@ def test_local_first_busy_does_not_probe_a_rejected_approach(monkeypatch):
         provider_configs=[],
         candidate_answer="We rejected Redis because expiry was unacceptable.",
     ).json()
-    assert "API Design" in response["interviewer_message"]
+    assert "in its place" in response["interviewer_message"]
     assert response["meta"] is None and response["assessment"] is None
 
 
@@ -864,7 +864,8 @@ async def test_twenty_distinct_local_turns_when_model_is_offline(monkeypatch):
         assert data["state"]["id"] == state.id
         assert data["state"]["turns"][-2]["content"] == answer
         assert data["meta"] is None and data["assessment"] is None
-        assert (expected or skill) in data["interviewer_message"]
+        # Without a ready question for the subject, the follow-up says the answer back.
+        assert (expected or answer.split()[-1]) in data["interviewer_message"]
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://testserver"
@@ -894,7 +895,7 @@ def test_cloud_consent_is_required_and_failures_stay_local(monkeypatch):
     assert attempts == ["local"]
     assert _post("turn", _sample_state(), **inputs, cloud_followups="true").status_code == 422
     result = _post("turn", _sample_state(), **inputs, cloud_followups=True).json()
-    assert result["meta"] is None and "API Design" in result["interviewer_message"]
+    assert result["meta"] is None and "nonce" in result["interviewer_message"]
     assert attempts == ["local", "cloud"]
     _post(
         "turn",

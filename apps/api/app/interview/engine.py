@@ -10,10 +10,12 @@ from app.interview.adaptive import (
     context_probe,
     evidence_delta,
     focused_probe,
+    stock_probe,
     work_probe,
 )
 from app.interview.live import coding_question, live_turn
 from app.interview.outline import BUDGET
+from app.interview.reply import next_probe, shares_subject
 from app.interview.schemas import (
     SKIPPED_SUMMARY,
     AnswerAssessmentOutput,
@@ -653,7 +655,14 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
             probe = action == "follow_up"
             local_first = get_settings().mocklith_local_first
             question = ""
-            if (local_first or req.cloud_followups) and probe and req.code_submission is None:
+            prompt = state.current_question or ""
+            if probe and req.code_submission is None:
+                # An answer that says nothing, or talks about something else, comes first.
+                question = next_probe(
+                    prompt, answer, next_comp, previous_questions, reset_only=True
+                )
+            guided = local_first or req.cloud_followups
+            if not question and guided and probe and req.code_submission is None:
                 if local_first and get_settings().mocklith_local_probes_only:
                     question = context_probe(
                         state.current_question or "", req.candidate_answer, previous_questions
@@ -666,9 +675,9 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
                 ):
                     question = ""
             if planned and probe and not question and req.code_submission is None:
-                question = work_probe(
-                    answer, state.current_difficulty, next_comp, previous_questions
-                )
+                question = work_probe(answer, "intermediate", next_comp, previous_questions)
+                if question and not shares_subject(question, prompt, next_comp):
+                    question = ""
             if not question and not (
                 local_first
                 and get_settings().mocklith_local_probes_only
@@ -687,9 +696,13 @@ async def submit_candidate_turn(req: SubmitTurnRequest) -> InterviewTurnResponse
                     pass
             if not question:
                 gen_meta = None
-                question = adaptive_question(
-                    req, next_comp, probe, neutral=local_first or req.cloud_followups
-                )
+                if probe and req.code_submission is None:
+                    # Only in a one-line answer is the subject sure to be the point.
+                    if len(answer.split()) < 12 and not guided:
+                        question = stock_probe(answer, previous_questions)
+                    question = question or next_probe(prompt, answer, next_comp, previous_questions)
+            if not question:
+                question = adaptive_question(req, next_comp, probe, neutral=guided)
             generated = GeneratedQuestionOutput(question=question, competency=next_comp)
     else:
         assert assessment is not None
