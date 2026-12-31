@@ -17,6 +17,8 @@ const negated = /\b(?:not (?:be )?(?:needed|required|necessary|expected|essentia
 // What the company runs or who sits where, said without asking for it.
 const theirs = /^(?:our|the|we) (?:\w+ ){0,3}(?:product|platform|app|apps|website|site|stack|system|front ?end|back ?end|service|software|tool|company|group|team|office|client|store|portal|[\w-]+ team) (?:is|are|was|runs?|uses?|sits?|lives?|works?|handles?)\b|\b(?:is|are) (?:built|written|made|developed) (?:in|on|with)\b/i;
 const logistic = /\b(?:office|based|join (?:us|our)|our team|remote|hybrid|on[- ]site|relocat\w+|location|salary|days? (?:a|per) week|interview|apply|send|call|founded|headquarter\w*|clients? (?:include|such))\b/i;
+// "Our jobs run on Ray, and we want someone who has used it": the demand points back.
+const pointsBack = /\b(?:both|these|those|them|either|it|there|this before|the newer tools)\b/i;
 // "You keep Salesforce tidy" describes the person they want. "You join a team of six" does not.
 const portrait = /^(?:and )?you (?:also |already )?(?:keep|plan|run|write|speak|read|build|design|test|manage|understand|think|love|like|enjoy|track|measure|code|script|automate|debug|model|analy[sz]e|qualify|sell|teach|treat|hold)\b/i;
 const money = /[₹$€£]\s?\d|\b(?:ctc|lpa|lakhs?|stipend|salary|p\.a\.|per (?:month|annum|year|hour|day)|k-\d+k)\b/i;
@@ -25,13 +27,13 @@ const optional = /\b(?:nice|good|great|lovely|helpful|useful) (?:to have|if|but)
 const demanded = /\b(?:must|required|requires?|mandatory|essential|is a (?:given|must)|are a must|non-negotiable|need(?:s|ed)? (?:someone|a person|people|you)|you(?:['’]ll| will)? (?:also |already |really |still )?(?:need|have (?!the|a chance|access|to (?:work|report))|know|bring|write|use|hold|also know)|you(?:['’]ve| have) (?:used|worked|built|shipped|trained|run|written|led|managed|deployed|been|done|got|carried|designed|spent|\d|at least|solid|strong|good|experience|hands)|you(?:['’]re| are) (?:confident|comfortable|fluent|good|strong|skilled|experienced|able|certified|fast|proficient)|you (?:are|should)\b|good (?:[\w-]+ ){0,3}(?:skills|knowledge|understanding|command|grasp)|(?:strong|solid|excellent|deep|advanced|proven|practical|sound|confident|fluent|proficien\w+|expertise|expert|hands[- ]on|skilled|certified|competent|experienced|comfortable)\b[^.;]{0,30}\b(?:in|with|of|using|on|at|skills?|knowledge|experience|command|grasp|understanding)|(?:working|good|solid|practical|sound) knowledge|(?:very )?particular about|experience (?:with|in|using|of|running|building|on)|(?:they|who|he or she|the candidate|candidates?|applicants?|someone) (?:has|have|should|must|write|know|is|are|need)\b|(?:is|are) expected|we (?:expect|need|want|require|ask for)\b|looking for (?:someone|a|an|people)|at least \d|\d+\+? ?(?:years?|yrs?)|minimum (?:of )?\d|fluency in|daily use of|knows?\b|good at|who['’]s\b|(?:who|and) has (?:built|run|used|put|led|worked)|got to know|compulsory|to do this well|have (?:also )?(?:built|used|worked|written|run|spent|led|shipped)|(?:is|are) second nature|in(?:side)? and out|we (?:will|do) expect|(?:is|are) what we (?:use|schedule|work|build))\b/i;
 
 // Words that look like a name or a list item, but aren't a skill to practise.
-const soft = /\b(?:communicat\w*|team ?work|team player|attention to|interpersonal|written|verbal|spoken|self[- ](?:starter|motivated)|motivat\w*|passion\w*|attitude|ability|willing\w*|curio\w*|problem[- ]solving|organi[sz]\w*|leadership|mentor\w*|empathy|visa|relocat\w*|resume|cv|references|etc|you|your|we|our|us|they|who|someone|people|everyone|mindset|personality|judg(?:e)?ment|time management|multitask\w*|deadlines?|street|road|page|openings?|licen[cs]e|car|passport|graduation|internship|security clearance)\b/i;
+const soft = /\b(?:something|anything|follow|communicat\w*|team ?work|team player|attention to|interpersonal|written|verbal|spoken|self[- ](?:starter|motivated)|motivat\w*|passion\w*|attitude|ability|willing\w*|curio\w*|problem[- ]solving|organi[sz]\w*|leadership|mentor\w*|empathy|visa|relocat\w*|resume|cv|references|etc|you|your|we|our|us|they|who|someone|people|everyone|mindset|personality|judg(?:e)?ment|time management|multitask\w*|deadlines?|street|road|page|openings?|licen[cs]e|car|passport|graduation|internship|security clearance)\b/i;
 const degree = /\b(?:degree|bachelor\w*|master['’]?s|diploma|pgdm|institute|graduat\w*|ph\.?d|b\.?\s?(?:e\.|tech|sc|com)\b|m\.?\s?(?:tech|sc|com)\b|mba|enrol\w*|related field)/i;
 const generic = /\b(?:detail|years?|yrs?|months?|weeks?|days?|experience|background|registration|licen[cs]e|travel|shift|weekend|salary|notice|portfolio|check|equivalent|similar|others?|candidates?|applicants?|customers?|clients?|colleagues?|stakeholders?|teams?|company|business(?:es)?|job|role|office|hybrid|remote|full[- ]time|things?|start[- ]?ups?|environment|industry|domain|coursework|projects?|program|class|course|one|two|three|four|five|six|both|brand|macros|college|university|school|not|production|international)\b/i;
 const places = /^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|india|europe|germany|uk|usa?|eu|canada|australia|ireland|austria|gulf|bengaluru|bangalore|mumbai|pune|chennai|hyderabad|delhi|noida|gurugram|gurgaon|kolkata|berlin|london|toronto|new york|remote|hybrid|lpa|ctc|inr|usd|eur|gbp|cad|aud|rs|wfo|wfh|asap|am|pm|b2b|b2c|d2c|saas|kpis?|okrs?|ceo|cto|cfo|hr|we|you|the|our|this|if|a|an|and|or|any|some|knowledge|experience|good|strong|solid|working|valid|current|proven|previous|prior|basic|advanced|hands-on|minimum|please|note|must|also|at|in|on|for|with|using|yes|no|both|either|candidate|candidates|bachelor|bachelors|master|masters|english-speaking|office|support|note|plus|bonus|they|it|to|as|have|has|having|are|is|used|comfort|comfortable|confident|understanding|exposure|familiarity|proficiency|proficient|expertise|expert|fluent|fluency|ability|daily|several|two|three|one|four|five|first|second|third|what|that|there|here|when|where|who|how|why|be|been|being|will|would|should|can|could|may|not|do|does|did|know|knowing|write|own|build|built|run|ran|lead|led|set|get|make|take|give|help|work|works|worked|design|designed)$/i;
 
 const months = /^(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|tember|ober|ember)?$/i;
-const lead = new RegExp(String.raw`^(?:(?:\d+\+?(?=\s)|(?:and|or|also|plus|with|in|of|on|using|including|especially|particularly|ideally|preferably|e\.g\.|such as|like|for example|any|some|a|an|the|our|very|really|you(?:['’]ve| have)?|have|having|has|can|must|should|be|are|is|to|at least|minimum|strong|solid|good|excellent|deep|advanced|basic|proven|practical|sound|confident|fluent|valid|current|previous|prior|recent|hands[- ]on|working|daily|real|sharp|clear|decent|thorough|in[- ]depth|general|great|full|real|demonstrated|extensive|professional|commercial|relevant|first|second)\b|(?:experience|knowledge|exposure|understanding|proficien(?:t|cy)|certification|certified|skills?|skilled|familiar(?:ity)?|expertise|expert|background|command|comfort(?:able)?|grasp|use|used|using|running|building|writing|managing|designing|developing|deploying|integrating|handling|written|worked|played|tried|studying|towards|fluency|competen(?:t|ce)|ease|years?)\b(?:\s+(?:with|of|in|to|using|on|as per|around|at|from|for|by))?)\s*)+`, "i");
+const lead = new RegExp(String.raw`^(?:(?:\d+\+?(?=\s)|(?:and|or|also|plus|with|in|of|on|using|including|especially|particularly|ideally|preferably|e\.g\.|such as|like|for example|any|some|a|an|the|our|very|really|know|knowing|knows|made|built|led|you(?:['’]ve| have)?|have|having|has|can|must|should|be|are|is|to|at least|minimum|strong|solid|good|excellent|deep|advanced|basic|proven|practical|sound|confident|fluent|valid|current|previous|prior|recent|hands[- ]on|working|daily|real|sharp|clear|decent|thorough|in[- ]depth|general|great|full|real|demonstrated|extensive|professional|commercial|relevant|first|second)\b|(?:experience|knowledge|exposure|understanding|proficien(?:t|cy)|certification|certified|skills?|skilled|familiar(?:ity)?|expertise|expert|background|command|comfort(?:able)?|grasp|use|used|using|running|building|writing|managing|designing|developing|deploying|integrating|handling|written|worked|played|tried|studying|towards|fluency|competen(?:t|ce)|ease|years?)\b(?:\s+(?:with|of|in|to|using|on|as per|around|at|from|for|by))?)\s*)+`, "i");
 
 function sectionOf(line: string): { section: Section; rest: string } | null {
   // "Mandatory skills - Python, SQL" is a heading too.
@@ -80,7 +82,7 @@ function items(clause: string): Item[] {
 }
 
 const listNoun = /^(?:casting|testing|pricing|marketing|forecasting|model+ing|accounting|budgeting|costing|machining|programming|scripting|wireframing|prototyping|welding|nursing|dosing|planning|sourcing|recruiting|copywriting|bookkeeping|editing|advertising|invoicing|scheduling|training|networking|engineering|tracking|reporting|mapping|auditing)$/i;
-const tail = /\s+(?:at (?:a )?(?:\w+ )?level|certifications?|certificates?|certified|designation|credentials?|skills?|knowledge|experience|exposure|concepts?|standards?|for|to|in|on|from|as|at|backed|by|that|which|where|because|so|when|during|across|inside|under|beyond|rather)\b.*$/i;
+const tail = /\s+(?:at (?:a )?(?:\w+ )?level|certifications?|certificates?|certified|designation|credentials?|skills?|knowledge|experience|exposure|concepts?|standards?|for|to|in|on|from|as|at|backed|by|that|which|where|because|so|when|during|across|inside|under|beyond|rather|well)\b.*$/i;
 
 function named(text: string, listed: boolean, start: boolean): string[] {
   let value = text.replace(/^["'“‘]|["'”’.]+$/g, "").trim();
@@ -122,13 +124,14 @@ function named(text: string, listed: boolean, start: boolean): string[] {
   return found;
 }
 
-export interface Requirements { required: string[]; preferred: string[]; unwanted: string[] }
+/** `mentioned` holds names from the duties, which the post never puts as a demand. */
+export interface Requirements { required: string[]; preferred: string[]; unwanted: string[]; mentioned: string[] }
 
 /** `detect` returns the known skills in a text. Names it doesn't know are kept as written. */
 export function readRequirements(lines: string[], detect: (text: string) => string[], company = ""): Requirements {
-  const needs: Record<Need, Map<string, string>> = { required: new Map(), preferred: new Map(), unwanted: new Map() };
+  const needs: Record<Need | "mentioned", Map<string, string>> = { required: new Map(), preferred: new Map(), unwanted: new Map(), mentioned: new Map() };
   let section: Section = "other";
-  const add = (need: Need, clause: string, listed: boolean) => {
+  const add = (need: Need | "mentioned", clause: string, listed: boolean) => {
     // A sentence isn't a list: "they write TypeScript with care" names one skill, not two.
     const pieces = clause.split(/,|\band\b/);
     const inline = need === "required" && pieces.length >= 3 && /^(?:you )?(?:must|should)\b|\b(?:required|mandatory|must)\b/i.test(clause)
@@ -162,9 +165,12 @@ export function readRequirements(lines: string[], detect: (text: string) => stri
       const parts = clauses(sentence);
       const said = parts.map((part): Need | null =>
         negated.test(part) ? "unwanted" : optional.test(part) ? "preferred" : demanded.test(part) || portrait.test(part) ? "required" : null);
+      const terms = (part: string) => detect(part).length || named(part, false, false).length;
+      const back = parts.findLastIndex((part, index) => index > 0 && said[index] === "required" && pointsBack.test(part) && !terms(part));
       parts.forEach((part, index) => {
         let need: Need | null = said[index];
         if (section === "unwanted") need = "unwanted";
+        else if (index < back && need !== "unwanted" && need !== "preferred" && !logistic.test(part)) need = "required";
         else if (section === "preferred") need = need === "unwanted" ? "unwanted" : "preferred";
         else if (section === "required") need ??= "required";
         else if (need === null && theirs.test(part)) need = "unwanted";
@@ -173,13 +179,16 @@ export function readRequirements(lines: string[], detect: (text: string) => stri
         else if (need === null && index > 0 && said[index - 1] === "required") need = "required";
         else if (need === null && section === "other" && theirs.test(sentence)) need = "unwanted";
         if (need) add(need, part, section === "required" || section === "preferred");
+        else if (/\byou(?:['’]ll| will)\b|\bwe (?:also )?(?:use|work|write|run|keep|test|deploy|document|track|qualify)\b/i.test(part)) add("mentioned", part, false);
       });
     }
   }
   if (company) for (const map of Object.values(needs)) map.delete(company.toLowerCase());
   for (const key of needs.unwanted.keys()) needs.preferred.delete(key);
   for (const key of needs.required.keys()) { needs.preferred.delete(key); needs.unwanted.delete(key); }
+  for (const need of ["required", "preferred"] as const) for (const key of needs[need].keys()) needs.mentioned.delete(key);
   return {
+    mentioned: [...needs.mentioned.values()],
     required: [...needs.required.values()], preferred: [...needs.preferred.values()], unwanted: [...needs.unwanted.values()],
   };
 }

@@ -1,5 +1,5 @@
 import { buildJobFitProfile, jobInRole } from "./job-fit";
-import { readRequirements } from "./job-requirements";
+import { readRequirements, type Requirements } from "./job-requirements";
 import { responsibilities } from "./skill-extractor";
 import type { JDAnalysis } from "@/types/mocklith";
 
@@ -132,15 +132,29 @@ function restoreBoundaries(text: string) {
 }
 
 /** No inference. Separate stated requirements, preferences and general evidence. */
-export function analyzeLocalJD(text: string): JDAnalysis {
-  const lines = joinWrappedLines(restoreBoundaries(text.trim()).replace(/â€[“”‘’]/g, "-").replace(/â€™/g, "’")
+function postLines(text: string): string[] {
+  return joinWrappedLines(restoreBoundaries(text.trim()).replace(/â€[“”‘’]/g, "-").replace(/â€™/g, "’")
     .replace(/[•▪●]/g, "\n• ").split(/\r?\n|\s{4,}(?=\p{Lu}[\p{L} ]{2,24}:\s)/u));
+}
+
+function requirementsIn(lines: string[], jobTitle: string): Requirements {
+  const quoted = new RegExp(jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  return readRequirements(lines.filter(line => !logistics.test(line) && !label.test(line)).map(line => line.replace(quoted, "")), skills);
+}
+
+/** What a job post demands, would like, rules out and only mentions. */
+export function jobRequirements(text: string): Requirements {
+  const lines = postLines(text);
+  return requirementsIn(lines, roleTitle(lines));
+}
+
+export function analyzeLocalJD(text: string): JDAnalysis {
+  const lines = postLines(text);
   const jobTitle = roleTitle(lines);
   const work: string[] = [];
   const focus: string[] = [];
   const scope: string[] = [];
-  const quoted = new RegExp(jobTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-  const read = readRequirements(lines.filter(line => !logistics.test(line) && !label.test(line)).map(line => line.replace(quoted, "")), skills);
+  const read = requirementsIn(lines, jobTitle);
   const must = new Set(read.required);
   const nice = new Set(read.preferred);
   const unwanted = new Set(read.unwanted);

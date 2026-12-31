@@ -58,7 +58,7 @@ Jul 2022 – Dec 2024
     expect(readResume(`Experience
 Bluepeak Software Pvt. Ltd., Pune       Jun 2018 – Jul 2021
 QA Engineer
-- Wrote 200 checks`).roles[0]).toMatchObject({ role: "QA Engineer", company: "Bluepeak Software Pvt. Ltd" });
+- Wrote 200 checks`).roles[0]).toMatchObject({ role: "QA Engineer", company: "Bluepeak Software Pvt. Ltd." });
   });
 
   it("does not take an employer's name for a heading, or a sentence for a job", () => {

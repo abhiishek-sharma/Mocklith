@@ -247,3 +247,35 @@ async def test_jd_deadline_cancels_a_stalled_provider(monkeypatch):
         )
     assert cancelled.is_set()
     assert error.value.category == "timeout" and error.value.status_code == 503
+
+
+async def test_jd_deadline_does_not_cut_off_a_persons_own_model(monkeypatch):
+    import asyncio
+
+    from app.analysis import service
+    from app.analysis.schemas import AnalyzeJDRequest
+
+    meta = {
+        "config_id": "own",
+        "provider_id": "openai",
+        "model": "m",
+        "operation": "jd_analysis",
+        "latency_ms": 200,
+    }
+
+    async def slow(*args, **kwargs):
+        await asyncio.sleep(0.2)
+        job = {"job_title": "Data Engineer", "seniority": "", "role_type": "", "raw_summary": ""}
+        return service.JDAnalysis(**job), meta
+
+    monkeypatch.setattr(service, "JD_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(service, "generate_structured_output", slow)
+    config = {
+        "provider_id": "openai",
+        "base_url": "https://api.openai.com/v1",
+        "selected_model": "m",
+    }
+    result = await service.analyze_job_description(
+        AnalyzeJDRequest(jd_text=JD, provider_configs=[config])
+    )
+    assert result.analysis.job_title == "Data Engineer"

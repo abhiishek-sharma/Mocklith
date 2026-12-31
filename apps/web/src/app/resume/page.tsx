@@ -14,6 +14,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { postJson } from "@/lib/api-client";
 import { db, saveDocument, type SavedDocument } from "@/lib/db/dexie";
 import { extractDocument } from "@/lib/document-upload";
+import { jobGaps } from "@/lib/job-gaps";
 import { toRuntimeProviderPayload } from "@/lib/mappers";
 import { downloadFile } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
@@ -28,7 +29,7 @@ interface GitHubSnapshot {
 }
 
 interface ResumeReview {
-  edits: Array<{ section: string; change: string; reason: string; repository: string; source_excerpt?: string; unsupported_figures?: string[] }>;
+  edits: Array<{ section: string; change: string; reason: string; repository: string; source_excerpt?: string; unsupported_figures?: string[]; warnings?: string[] }>;
   draft?: {
     name: string;
     contact: string[];
@@ -38,6 +39,8 @@ interface ResumeReview {
     }>;
   };
   unsupported_figures?: string[];
+  /** Where the draft says something the resume does not, or leaves something out. */
+  warnings?: Array<{ kind: string; text: string; message: string }>;
   latex: string;
 }
 
@@ -123,6 +126,8 @@ export default function ResumePage() {
     }, "Resume review failed");
     setReview(result);
   }
+
+  const gaps = review && target.trim() ? jobGaps(resumeText, target) : { required: [], other: [] };
 
   return (
     <WorkspacePage title="Resume Review" subtitle="Check your resume against a role, then practice with the same job description.">
@@ -311,6 +316,14 @@ export default function ResumePage() {
               )}
             </CardHeader>
             <CardContent className="space-y-4">
+              {(gaps.required.length > 0 || gaps.other.length > 0) && (
+                <div className="rounded-xl border border-edge bg-sand p-4 text-sm">
+                  <p className="font-semibold">Named in the job, not found in your resume</p>
+                  {gaps.required.length > 0 && <p className="mt-1">Required: {gaps.required.join(", ")}</p>}
+                  {gaps.other.length > 0 && <p className="mt-1">Also mentioned: {gaps.other.join(", ")}</p>}
+                  <p className="mt-1 text-body">Add one only if you have really used it.</p>
+                </div>
+              )}
               {review.edits.length ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {[
@@ -339,9 +352,9 @@ export default function ResumePage() {
                       </div>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">{edit.reason}</p>
-                    {!!edit.unsupported_figures?.length && (
+                    {!!edit.warnings?.length && (
                       <p className="mt-1 text-sm font-medium text-amber-800">
-                        Not in your resume: {edit.unsupported_figures.join(", ")}. Use it only if it is true.
+                        {edit.warnings.join(" ")} Use it only if it is true.
                       </p>
                     )}
                     {edit.repository && (
@@ -369,10 +382,12 @@ export default function ResumePage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              {!!review.unsupported_figures?.length && (
+              {!!review.warnings?.length && (
                 <Alert variant="warning">
-                  The AI wrote figures that are not in your resume: {review.unsupported_figures.join(", ")}. Correct or remove
-                  them before you send this draft to anyone.
+                  <p>Check these against your resume before you send this draft to anyone.</p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    {review.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}
+                  </ul>
                 </Alert>
               )}
               <Button onClick={() => downloadFile("main.tex", review.latex, "application/x-tex;charset=utf-8")}>

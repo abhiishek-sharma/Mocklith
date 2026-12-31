@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -23,6 +23,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { discoveryQuestion, localProfile, resumeFocus } from "@/lib/interview-background";
 import { ApiConnectionError, postJson } from "@/lib/api-client";
 import { analyzeLocalJD } from "@/lib/interview-jd";
+import { providerNotice, providerWait } from "@/lib/provider-wait";
 import { extractDocument } from "@/lib/document-upload";
 import { db, saveCandidateProfile, saveDocument, type SavedDocument } from "@/lib/db/dexie";
 import {
@@ -67,6 +68,8 @@ export default function NewInterviewPage() {
 
   // Step 1: JD Input
   const [jdNotice, setJdNotice] = useState("");
+  const skipProvider = useRef<AbortController | null>(null);
+  const [waitingOnProvider, setWaitingOnProvider] = useState(false);
   const [jdText, setJdText] = useState("");
   const [jdSourceType, setJdSourceType] = useState<"text" | "pdf" | "docx" | "txt">("text");
   const [jdFile, setJdFile] = useState<File>();
@@ -236,30 +239,40 @@ export default function NewInterviewPage() {
     }
   }
 
-  async function setupRequest(path: string, payload: object, timeout = 3000) {
-    const signal = AbortSignal.timeout(timeout);
+  /** Built-in steps, with no model behind them. They answer at once and are safe to replay. */
+  async function setupRequest(path: string, payload: object) {
+    const signal = AbortSignal.timeout(providerWait([]));
     const send = () => postJson<ApiResult>(`/api/v1/${path}`, payload, "Interview setup failed", undefined, signal);
     try {
       return await send();
     } catch (error) {
-      // Only the deterministic plan is safe to replay. Share one total deadline.
-      if (path !== "interview/plan" || enabledConfigs.length || !(error instanceof ApiConnectionError)) throw error;
+      if (!(error instanceof ApiConnectionError)) throw error;
       await new Promise(resolve => setTimeout(resolve, 350));
       return send();
     }
   }
 
-  async function providerAnalysis(endpoint: string, input: object) {
+  /** Ask the person's own provider. Returns nothing, and says why, when it does not deliver. */
+  async function providerRequest(path: string, input: object, instead: string) {
     if (!enabledConfigs.length) return;
+    const skip = new AbortController();
+    skipProvider.current = skip;
+    setWaitingOnProvider(true);
     try {
-      return await setupRequest(`analysis/${endpoint}`, {
+      return await postJson<ApiResult>(`/api/v1/${path}`, {
         ...input, provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
         preferred_config_id: selectedConfigId || undefined,
         allow_fallback: preferences.allowProviderFallback,
-      });
-    } catch {
-      setJdNotice("Your provider was unavailable. Using details extracted on this device.");
+      }, "Interview setup failed", undefined, AbortSignal.any([skip.signal, AbortSignal.timeout(providerWait(enabledConfigs))]));
+    } catch (error) {
+      setJdNotice(providerNotice(error, instead));
+    } finally {
+      setWaitingOnProvider(false);
     }
+  }
+
+  function providerAnalysis(endpoint: string, input: object) {
+    return providerRequest(`analysis/${endpoint}`, input, "Using details extracted on this device.");
   }
 
   function reviewProfile(profile: CandidateProfile) {
@@ -381,18 +394,19 @@ export default function NewInterviewPage() {
     setError(null);
     setLoading(true);
     try {
-      const data = await setupRequest("interview/plan", {
-        instant_opening: hosted,
-        ...(hosted ? { duration_minutes: duration } : {}),
+      setJdNotice("");
+      const request = {
         jd_analysis: mapJDAnalysisToApi(jdAnalysis),
         candidate_profile: mapProfileToApi(candidateProfile),
         interview_type: interviewType,
         intensity,
         company_environment: companyEnvironment,
-        provider_configs: enabledConfigs.map(toRuntimeProviderPayload),
-        preferred_config_id: selectedConfigId || undefined,
-        allow_fallback: preferences.allowProviderFallback,
-      }, enabledConfigs.length ? 8000 : 4000);
+      };
+      const data = await providerRequest("interview/plan", request, "This is the built-in plan. Your interview still uses your provider.")
+        ?? await setupRequest("interview/plan", {
+          ...request, instant_opening: true, provider_configs: [],
+          ...(hosted ? { duration_minutes: duration } : {}),
+        });
       setInterviewPlan(mapPlanFromApi(data.plan));
       setPlannedSetup(setup);
     } catch (err) {
@@ -519,6 +533,12 @@ export default function NewInterviewPage() {
         </ol>
 
         {error && <Alert variant="error">{error}</Alert>}
+        {waitingOnProvider && (
+          <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-body">
+            <span>Waiting for your provider. Larger and local models can take a few minutes.</span>
+            <Button variant="outline" size="sm" onClick={() => skipProvider.current?.abort()}>Continue without it</Button>
+          </div>
+        )}
         {jdNotice && step > 1 && <p role="status" className="text-sm text-body">{jdNotice}</p>}
 
         {/* Step 1: JD Input */}

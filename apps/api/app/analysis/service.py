@@ -24,6 +24,9 @@ from app.providers.schemas import ChatMessage
 
 async def analyze_job_description(req: AnalyzeJDRequest) -> AnalyzeJDResponse:
     """Analyze a job description into structured explicit vs inferred requirements."""
+    # People's own models may think for minutes. The provider call has its own limits.
+    if req.provider_configs:
+        return await _model_jd(req)
     # Bound the whole operation, including queueing, retries and JSON repair.
     try:
         async with asyncio.timeout(JD_TIMEOUT_SECONDS):
