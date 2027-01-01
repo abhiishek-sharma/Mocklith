@@ -74,6 +74,10 @@ Sold planning software in Texas since the team began. New customers in 2023 came
     expect(parts.roles[0].company).toBe("Cobaltleaf Software");
   });
 
+  it("does not list a sentence under the skills line as a skill", () => {
+    expect(readResume("Skills: Python, SQL\nI wrote data quality checks.").skills).toEqual(["Python", "SQL"]);
+  });
+
   it("returns nothing it cannot find", () => {
     expect(readResume("I like building things and have worked in many places.")).toEqual({ skills: [], roles: [], projects: [], education: [] });
   });

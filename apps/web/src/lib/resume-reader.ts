@@ -135,6 +135,8 @@ export function readResume(text: string): ResumeParts {
     if (kind === "skills") {
       const joined: string[] = [];
       for (const line of body) {
+        // "I wrote data quality checks." under a skills line is a sentence about work, not a skill.
+        if (/^\s*(?:I|We|My|Our)\b/.test(line)) continue;
         // A list that runs on ends in a comma, or starts in the middle of an item.
         if (joined.length && line.trim() && (/,\s*$/.test(joined.at(-1)!) || /^\s*[a-z]/.test(line) && !/:/.test(line) && joined.at(-1)!.length > 50)) joined[joined.length - 1] += " " + line.trim();
         else if (line.trim()) joined.push(line.trim());
